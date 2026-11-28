@@ -36,6 +36,7 @@ Every chapter pairs words, visuals, concrete numbers, concise math, and live-syn
 
 - **[Prologue — System Architecture and Contracts](/vision)** — How the six physical subsystems bolt directly into the final quadruped without circuit-board redesigns or throwaway bench builds.
 - **[Chapter 1 — Instruction Set Architecture](/brain/01_isa_and_binary_arithmetic)** — Software golden reference modeling, fixed-width modular binary arithmetic and two's complement, 32-bit instruction encoding, memory-mapped device registers, and fault or interrupt redirects (**traps**).
+- **[Chapter 2 — Combinational and Sequential Logic](/brain/02_combinational_and_sequential_logic)** — Carry-chain adders, shared comparison flags, logarithmic barrel shifters, and lockstep hardware verification (Part 1 of 2; sequential storage follows in `brain-03`).
 
 ## Complete Syllabus
 
@@ -50,7 +51,7 @@ Every combinational circuit, register file, arithmetic unit, and trap path is ve
 | Ch. | Title and Scope | Steps | Status |
 | :---: | :--- | :--- | :---: |
 | **1** | **[Instruction Set Architecture](/brain/01_isa_and_binary_arithmetic)**<br/>Golden reference modeling, modular binary arithmetic and two's complement, 32-bit instruction encoding, memory-mapped device registers, and hardware traps. | `brain-01` | <span class="book-status-live">Published</span> |
-| **2** | **Combinational and Sequential Logic**<br/>Carry-chain adders, single-cycle barrel shifters, signed and unsigned comparators, clocked flip-flops, timing windows, 32×32 register files, and sign extension. | `brain-02` to `brain-03` | <span class="book-status-upcoming">Upcoming</span> |
+| **2** | **[Combinational and Sequential Logic](/brain/02_combinational_and_sequential_logic)**<br/>Carry-chain adders, single-cycle barrel shifters, signed and unsigned comparators, clocked flip-flops, timing windows, 32×32 register files, and sign extension. | `brain-02` to `brain-03` | <span class="book-status-wip">In Progress</span> |
 | **3** | **Clock Domains and Serial Framing**<br/>Flip-flop metastability, two-stage synchronizers, 16×-oversampled serial framing with byte queues, and logic-analyzer hardware capture. | `brain-04` to `brain-05` | <span class="book-status-upcoming">Upcoming</span> |
 | **4** | **Single-Cycle Processor Design**<br/>Control-table decoding, conditional branches, little-endian byte and halfword alignment, on-chip static memory, and 10k-instruction lockstep verification. | `brain-06` to `brain-08` | <span class="book-status-upcoming">Upcoming</span> |
 | **5** | **Multi-Cycle Arithmetic and Traps**<br/>Valid/ready handshakes, shift-add multiply and restoring divide, two-lane 16-bit `mac` dot-product hardware, control registers, and 64-bit cycle timers. | `brain-09` to `brain-11` | <span class="book-status-upcoming">Upcoming</span> |

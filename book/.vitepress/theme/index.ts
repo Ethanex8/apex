@@ -15,6 +15,10 @@ import LuiBiasCarryDiagram from './components/brain01/LuiBiasCarryDiagram.vue'
 import TimerRolloverTearDiagram from './components/brain01/TimerRolloverTearDiagram.vue'
 import TruncatingDivisionComparator from './components/brain01/TruncatingDivisionComparator.vue'
 import XapexMacDatapath from './components/brain01/XapexMacDatapath.vue'
+import CarryAdderVisualizer from './components/brain02/CarryAdderVisualizer.vue'
+import AluComparatorDiagram from './components/brain02/AluComparatorDiagram.vue'
+import BarrelShifterVisualizer from './components/brain02/BarrelShifterVisualizer.vue'
+import AluDatapathExplorer from './components/brain02/AluDatapathExplorer.vue'
 import './custom.css'
 
 export default {
@@ -35,5 +39,9 @@ export default {
     app.component('TimerRolloverTearDiagram', TimerRolloverTearDiagram)
     app.component('TruncatingDivisionComparator', TruncatingDivisionComparator)
     app.component('XapexMacDatapath', XapexMacDatapath)
+    app.component('CarryAdderVisualizer', CarryAdderVisualizer)
+    app.component('AluComparatorDiagram', AluComparatorDiagram)
+    app.component('BarrelShifterVisualizer', BarrelShifterVisualizer)
+    app.component('AluDatapathExplorer', AluDatapathExplorer)
   },
 } satisfies Theme

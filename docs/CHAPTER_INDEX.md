@@ -46,3 +46,27 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) for i
 | ↳ `8.1` Unified 32-Bit Instruction Decoder | `L1071..L1096` (26, 2.3%) | `CAUSE_ILLEGAL_INSN`, `fence`, `beq`, `bgeu` | 8.2, 8.3 | <RiscvBitfieldDecoder /> |
 | ↳ `8.2` Deterministic Fetch and Retirement Priority | `L1097..L1114` (18, 1.6%) | Pre-Fetch Clock Advance, Pre-Fetch Interrupt Priority, Instruction-Fetch Alignment and Access Check, `StepTrace`, `MASK64`, `mcycle`, `_fetch_instruction` | 8.3 | — |
 | ↳ `8.3` Precise Faults and Inductive Trace Equivalence | `L1115..L1145` (31, 2.7%) | Precise Exception Atomicity, `next_pc`, `mret`, `rd_val`, `mem_addr` | — | <OracleStepTracer /> |
+
+## Chapter 2 Combinational and Sequential Logic (`systems/brain/chapters/02_combinational_and_sequential_logic.md`, 279 lines)
+
+| Section | Lines (% Ch.) | Newly Defined Terms & Symbols | First Later Consumers | Visuals |
+| :--- | :--- | :--- | :--- | :--- |
+| **Sec 1: 1. Stateless Combinational Circuits** | `L7..L53` (47, 16.8%) | — | — | — |
+| ↳ `1.1` Logic Gates and Multiplexers | `L12..L35` (24, 8.6%) | combinational circuit, boolean logic gates, AND gate, `sel` | 1.2, 4.1, 4.2, 4.3 | — |
+| ↳ `1.2` Combinational Logic in SystemVerilog | `L36..L53` (18, 6.5%) | continuous assignment, inferred latch, level-sensitive, `logic`, `assign`, `always_comb`, `case` | 2.2, 2.3, 2.4, 3.3 | — |
+| **Sec 2: 2. Binary Adders and Carry Propagation** | `L54..L128` (75, 26.9%) | — | — | — |
+| ↳ `2.1` Half Adders and Full Adders | `L59..L81` (23, 8.2%) | half adder, full adder | 2.2 | — |
+| ↳ `2.2` Ripple-Carry Delay Scaling | `L82..L91` (10, 3.6%) | ripple-carry adder | — | — |
+| ↳ `2.3` Carry Generate and Propagate Lookahead | `L92..L119` (28, 10.0%) | Carry Generate ($G_i = a_i \cdot b_i$), Carry Propagate ($P_i = a_i \oplus b_i$), carry-lookahead adder | 2.4 | <CarryAdderVisualizer /> |
+| ↳ `2.4` Dedicated Carry Chains on FPGA Fabric | `L120..L128` (9, 3.2%) | Field-Programmable Gate Array, Look-Up Tables, Yosys | — | — |
+| **Sec 3: 3. Unified Subtraction and Comparisons** | `L129..L189` (61, 21.9%) | — | — | — |
+| ↳ `3.1` Shared Adder and Subtractor Datapath | `L134..L142` (9, 3.2%) | `is_sub`, `ALU_ADD`, `sum`, `ALU_SUB` | 3.2, 3.3, 5.1, 5.2 | — |
+| ↳ `3.2` Unsigned Comparison from Carry Out | `L143..L158` (16, 5.7%) | No Borrow ($a \ge b$), Borrow Required ($a < b$), `carry_out` | 3.3, 4.2, 5.1, 5.2 | — |
+| ↳ `3.3` Signed Comparison and Overflow Correction | `L159..L189` (31, 11.1%) | `lt_signed`, `INT32_MAX`, `adder_subtractor`, `lt_unsigned` | 4.2, 5.2 | <AluComparatorDiagram /> |
+| **Sec 4: 4. Single-Cycle Logarithmic Barrel Shifter** | `L190..L225` (36, 12.9%) | — | — | — |
+| ↳ `4.1` Shift Latency Versus Multiplexer Area | `L195..L199` (5, 1.8%) | — | 4.2, 4.3, 5.1 | — |
+| ↳ `4.2` Five-Stage Binary Multiplexer Cascade | `L200..L209` (10, 3.6%) | `shamt` | 4.3, 5.1 | — |
+| ↳ `4.3` Shared Shifter with Bit Reversal | `L210..L225` (16, 5.7%) | `SRL`, `SLL`, `SRA`, `barrel_shifter` | — | <BarrelShifterVisualizer /> |
+| **Sec 5: 5. Complete ALU Integration and Verification** | `L226..L279` (54, 19.4%) | — | — | — |
+| ↳ `5.1` Four-Bit Operation Encoding and Multiplexer | `L231..L260` (30, 10.8%) | `funct3`, `alt`, `SLLI`, `SRLI` | — | <AluDatapathExplorer /> |
+| ↳ `5.2` Verilator Simulation and Oracle Lockstep | `L261..L279` (19, 6.8%) | Verilator, Cocotb, Carry and Overflow Boundaries, `Makefile`, `Oracle`, `zero`, `expected_alu` | — | — |
