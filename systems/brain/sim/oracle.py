@@ -58,7 +58,7 @@ Custom Xapex MAC Instruction (RISC-V custom-0 opcode 0x0B, funct7 = 0x00):
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 # ---------------------------------------------------------------------------
@@ -238,20 +238,49 @@ INSN_WFI = 0x1050_0073
 INSN_FENCE = 0x0000_000F
 INSN_FENCE_I = 0x0000_100F
 
-# Common 32-bit field masks, alignment constants, and hardware bounds
+# Common 32-bit field masks, bit shifts, alignment constants, and hardware bounds
 INSN_SIZE_BYTES = 4
+BITS_PER_BYTE = 8
+BYTE_MASK = 0xFF
 VALID_BUS_WIDTHS = (1, 2, 4)
+
+RD_SHIFT = 7
+FUNCT3_SHIFT = 12
+RS1_SHIFT = 15
+RS2_SHIFT = 20
+FUNCT7_SHIFT = 25
+IMM12_SHIFT = 20
+CSR_ADDR_SHIFT = 20
+
+INSN_SIGN_BIT_SHIFT = 31
+S_IMM_LO_BITS = 5
+B_IMM_5_SHIFT = 5
+B_IMM_4_1_SHIFT = 8
+J_IMM_19_12_SHIFT = 12
+J_IMM_11_SHIFT = 20
+J_IMM_10_1_SHIFT = 21
+
 OPCODE_MASK = 0x7F
 REG_MASK = 0x1F
+SHAMT_MASK = 0x1F
 FUNCT3_MASK = 0x7
 FUNCT7_MASK = 0x7F
 IMM12_MASK = 0xFFF
+IMM13_MASK = 0x1FFF
+IMM21_MASK = 0x1F_FFFF
 CSR_ADDR_MASK = IMM12_MASK
+
+SLICE_1BIT_MASK = 0x1
+SLICE_4BIT_MASK = 0xF
+SLICE_5BIT_MASK = 0x1F
+SLICE_6BIT_MASK = 0x3F
+SLICE_8BIT_MASK = 0xFF
+SLICE_10BIT_MASK = 0x3FF
 
 MASK32 = 0xFFFF_FFFF
 MASK64 = (1 << 64) - 1
 MASK64_HI32 = 0xFFFF_FFFF_0000_0000
-UINT32_MAX = 0xFFFF_FFFF
+UINT32_MAX = MASK32
 UINT64_MAX = MASK64
 WORD_ALIGN_MASK = 0xFFFF_FFFC
 WORD_ALIGN_LOW_BITS = 0x3
@@ -262,7 +291,7 @@ INT32_MAX = (1 << 31) - 1
 
 
 # ---------------------------------------------------------------------------
-# Bitwise Arithmetic & Instruction Encoding Helpers
+# Bitwise Arithmetic & Instruction Encoding/Decoding Helpers
 # ---------------------------------------------------------------------------
 def u32(val: int) -> int:
     """Wrap an arbitrary Python integer into unsigned 32-bit range [0, 2^32 - 1] (mod 2^32)."""
@@ -309,24 +338,26 @@ def trunc_div_s32(dividend: int, divisor: int) -> int:
     return -q if (dividend < 0) ^ (divisor < 0) else q
 
 
-def _set_u64_lo(cur: int, val: int) -> int:
-    """Replace Bits 31..0 of a 64-bit integer while preserving Bits 63..32."""
+def _get_u64_half(val: int, *, hi: bool) -> int:
+    """Return Bits 63..32 (`hi=True`) or Bits 31..0 (`hi=False`) of a 64-bit integer."""
+    return u32(val >> 32) if hi else u32(val)
+
+
+def _set_u64_half(cur: int, val: int, *, hi: bool) -> int:
+    """Replace Bits 63..32 (`hi=True`) or Bits 31..0 (`hi=False`) of a 64-bit integer."""
+    if hi:
+        return (cur & MASK32) | (u32(val) << 32)
     return (cur & MASK64_HI32) | u32(val)
-
-
-def _set_u64_hi(cur: int, val: int) -> int:
-    """Replace Bits 63..32 of a 64-bit integer while preserving Bits 31..0."""
-    return (cur & MASK32) | (u32(val) << 32)
 
 
 def enc_r(funct7: int, rs2: int, rs1: int, funct3: int, rd: int, opcode: int) -> int:
     """Encode a 32-bit R-type (register-register) RISC-V instruction word."""
     return (
-        ((funct7 & FUNCT7_MASK) << 25)
-        | ((rs2 & REG_MASK) << 20)
-        | ((rs1 & REG_MASK) << 15)
-        | ((funct3 & FUNCT3_MASK) << 12)
-        | ((rd & REG_MASK) << 7)
+        ((funct7 & FUNCT7_MASK) << FUNCT7_SHIFT)
+        | ((rs2 & REG_MASK) << RS2_SHIFT)
+        | ((rs1 & REG_MASK) << RS1_SHIFT)
+        | ((funct3 & FUNCT3_MASK) << FUNCT3_SHIFT)
+        | ((rd & REG_MASK) << RD_SHIFT)
         | (opcode & OPCODE_MASK)
     )
 
@@ -334,10 +365,10 @@ def enc_r(funct7: int, rs2: int, rs1: int, funct3: int, rd: int, opcode: int) ->
 def enc_i(imm: int, rs1: int, funct3: int, rd: int, opcode: int) -> int:
     """Encode a 32-bit I-type (12-bit immediate / load / `jalr` / CSR) RISC-V instruction word."""
     return (
-        ((imm & IMM12_MASK) << 20)
-        | ((rs1 & REG_MASK) << 15)
-        | ((funct3 & FUNCT3_MASK) << 12)
-        | ((rd & REG_MASK) << 7)
+        ((imm & IMM12_MASK) << IMM12_SHIFT)
+        | ((rs1 & REG_MASK) << RS1_SHIFT)
+        | ((funct3 & FUNCT3_MASK) << FUNCT3_SHIFT)
+        | ((rd & REG_MASK) << RD_SHIFT)
         | (opcode & OPCODE_MASK)
     )
 
@@ -347,11 +378,11 @@ def enc_s(imm: int, rs2: int, rs1: int, funct3: int, opcode: int = OPCODE_STORE)
     # Pins rs2 at Bits 24..20 and rs1 at Bits 19..15, splitting the 12-bit offset around them
     imm12 = imm & IMM12_MASK
     return (
-        ((imm12 >> 5) << 25)
-        | ((rs2 & REG_MASK) << 20)
-        | ((rs1 & REG_MASK) << 15)
-        | ((funct3 & FUNCT3_MASK) << 12)
-        | ((imm12 & 0x1F) << 7)
+        ((imm12 >> S_IMM_LO_BITS) << FUNCT7_SHIFT)
+        | ((rs2 & REG_MASK) << RS2_SHIFT)
+        | ((rs1 & REG_MASK) << RS1_SHIFT)
+        | ((funct3 & FUNCT3_MASK) << FUNCT3_SHIFT)
+        | ((imm12 & SLICE_5BIT_MASK) << RD_SHIFT)
         | (opcode & OPCODE_MASK)
     )
 
@@ -359,15 +390,15 @@ def enc_s(imm: int, rs2: int, rs1: int, funct3: int, opcode: int = OPCODE_STORE)
 def enc_b(imm: int, rs2: int, rs1: int, funct3: int, opcode: int = OPCODE_BRANCH) -> int:
     """Encode a 32-bit B-type conditional branch from a signed byte offset (omits Bit 0 = 0)."""
     # Keeps sign bit at Bit 31 and aligns middle/low offset slices with S-type bit positions
-    imm13 = imm & 0x1FFF
+    imm13 = imm & IMM13_MASK
     return (
-        ((imm13 >> 12) << 31)
-        | (((imm13 >> 5) & 0x3F) << 25)
-        | ((rs2 & REG_MASK) << 20)
-        | ((rs1 & REG_MASK) << 15)
-        | ((funct3 & FUNCT3_MASK) << 12)
-        | (((imm13 >> 1) & 0xF) << 8)
-        | (((imm13 >> 11) & 0x1) << 7)
+        ((imm13 >> 12) << INSN_SIGN_BIT_SHIFT)
+        | (((imm13 >> B_IMM_5_SHIFT) & SLICE_6BIT_MASK) << FUNCT7_SHIFT)
+        | ((rs2 & REG_MASK) << RS2_SHIFT)
+        | ((rs1 & REG_MASK) << RS1_SHIFT)
+        | ((funct3 & FUNCT3_MASK) << FUNCT3_SHIFT)
+        | (((imm13 >> 1) & SLICE_4BIT_MASK) << B_IMM_4_1_SHIFT)
+        | (((imm13 >> 11) & SLICE_1BIT_MASK) << RD_SHIFT)
         | (opcode & OPCODE_MASK)
     )
 
@@ -375,19 +406,19 @@ def enc_b(imm: int, rs2: int, rs1: int, funct3: int, opcode: int = OPCODE_BRANCH
 def enc_u(imm20_shifted: int, rd: int, opcode: int) -> int:
     """Encode a 32-bit U-type (`lui` / `auipc`) word from pre-shifted `imm20_shifted`."""
     # Caller supplies bits already aligned to Bits 31..12 (e.g., 0x1234_5000)
-    return (imm20_shifted & UPPER20_MASK) | ((rd & REG_MASK) << 7) | (opcode & OPCODE_MASK)
+    return (imm20_shifted & UPPER20_MASK) | ((rd & REG_MASK) << RD_SHIFT) | (opcode & OPCODE_MASK)
 
 
 def enc_j(imm: int, rd: int, opcode: int = OPCODE_JAL) -> int:
     """Encode a 32-bit J-type (`jal`) word from a signed 21-bit byte offset (omits Bit 0 = 0)."""
     # Keeps Offset Bit 20 at Bit 31 (sign) and Offset Bits 19..12 at Bits 19..12 (U-type match)
-    imm21 = imm & 0x1F_FFFF
+    imm21 = imm & IMM21_MASK
     return (
-        ((imm21 >> 20) << 31)
-        | (((imm21 >> 1) & 0x3FF) << 21)
-        | (((imm21 >> 11) & 0x1) << 20)
-        | (((imm21 >> 12) & 0xFF) << 12)
-        | ((rd & REG_MASK) << 7)
+        ((imm21 >> 20) << INSN_SIGN_BIT_SHIFT)
+        | (((imm21 >> 1) & SLICE_10BIT_MASK) << J_IMM_10_1_SHIFT)
+        | (((imm21 >> 11) & SLICE_1BIT_MASK) << J_IMM_11_SHIFT)
+        | (((imm21 >> J_IMM_19_12_SHIFT) & SLICE_8BIT_MASK) << J_IMM_19_12_SHIFT)
+        | ((rd & REG_MASK) << RD_SHIFT)
         | (opcode & OPCODE_MASK)
     )
 
@@ -397,18 +428,25 @@ def enc_mac(rd: int, rs1: int = 0, rs2: int = 0, funct3: int = MAC_F3_ACC) -> in
     return enc_r(F7_BASE, rs2, rs1, funct3, rd, OPCODE_CUSTOM0)
 
 
+def _dec_imm_i(insn: int) -> int:
+    """Sign-extend the 12-bit I-type immediate from instruction Bits 31..20."""
+    return sign_extend(insn >> IMM12_SHIFT, 12)
+
+
 def _dec_imm_s(insn: int) -> int:
     """Reassemble signed 12-bit store offset from instruction Bits 31..25 and Bits 11..7."""
-    return sign_extend(((insn >> 25) << 5) | ((insn >> 7) & 0x1F), 12)
+    return sign_extend(
+        ((insn >> FUNCT7_SHIFT) << S_IMM_LO_BITS) | ((insn >> RD_SHIFT) & SLICE_5BIT_MASK), 12
+    )
 
 
 def _dec_imm_b(insn: int) -> int:
     """Reassemble signed 13-bit even branch offset from scrambled B-type bit slices."""
     return sign_extend(
-        (((insn >> 31) & 1) << 12)
-        | (((insn >> 7) & 1) << 11)
-        | (((insn >> 25) & 0x3F) << 5)
-        | (((insn >> 8) & 0xF) << 1),
+        (((insn >> INSN_SIGN_BIT_SHIFT) & SLICE_1BIT_MASK) << 12)
+        | (((insn >> RD_SHIFT) & SLICE_1BIT_MASK) << 11)
+        | (((insn >> FUNCT7_SHIFT) & SLICE_6BIT_MASK) << B_IMM_5_SHIFT)
+        | (((insn >> B_IMM_4_1_SHIFT) & SLICE_4BIT_MASK) << 1),
         13,
     )
 
@@ -416,36 +454,49 @@ def _dec_imm_b(insn: int) -> int:
 def _dec_imm_j(insn: int) -> int:
     """Reassemble signed 21-bit even jump offset from scrambled J-type bit slices."""
     return sign_extend(
-        (((insn >> 31) & 1) << 20)
-        | (((insn >> 12) & 0xFF) << 12)
-        | (((insn >> 20) & 1) << 11)
-        | (((insn >> 21) & 0x3FF) << 1),
+        (((insn >> INSN_SIGN_BIT_SHIFT) & SLICE_1BIT_MASK) << 20)
+        | (((insn >> J_IMM_19_12_SHIFT) & SLICE_8BIT_MASK) << J_IMM_19_12_SHIFT)
+        | (((insn >> J_IMM_11_SHIFT) & SLICE_1BIT_MASK) << 11)
+        | (((insn >> J_IMM_10_1_SHIFT) & SLICE_10BIT_MASK) << 1),
         21,
     )
 
 
 # ---------------------------------------------------------------------------
-# Memory Model, Execution Outcomes & Commit Trace Types
+# Bus Devices, Memory Model & MMIO Peripherals
 # ---------------------------------------------------------------------------
 class MemoryAccessFault(Exception):
     """Raised internally when a bus access targets an unmapped, misaligned, or read-only region."""
 
 
-class SparseMemory:
+class AddressWindow:
+    """Half-open byte-address range `[base, base + size)` for memory and MMIO devices."""
+
+    def __init__(self, base: int, size: int) -> None:
+        """Initialize an address window spanning `base` up to `base + size`."""
+        self.base = base
+        self.size = size
+
+    def contains(self, addr: int, width: int) -> bool:
+        """Return True if `[addr, addr + width)` fits inside this window."""
+        return self.base <= addr and (addr + width) <= (self.base + self.size)
+
+
+class SparseMemory(AddressWindow):
     """On-demand 4 KB chunked little-endian memory backing large regions sparsely."""
 
     PAGE_SIZE = 4096
 
     def __init__(self, base: int, size: int, writable: bool = True) -> None:
         """Initialize a sparse memory region spanning `base` up to `base + size`."""
-        self.base = base
-        self.size = size
+        super().__init__(base, size)
         self.writable = writable
         self._pages: dict[int, bytearray] = {}
 
-    def contains(self, addr: int, width: int) -> bool:
-        """Return True if the access from `addr` up to `addr + width` fits inside this region."""
-        return self.base <= addr and (addr + width) <= (self.base + self.size)
+    def _validate_access(self, addr: int, width: int, op: str) -> None:
+        """Verify valid bus width and region bounds before reading or writing."""
+        if width not in VALID_BUS_WIDTHS or not self.contains(addr, width):
+            raise MemoryAccessFault(f"Out-of-bounds {op} at 0x{addr:08x} (width={width})")
 
     def _get_or_alloc_page(self, page_idx: int) -> bytearray:
         """Return existing 4 KB chunk for `page_idx`, allocating zeroed bytes on first write."""
@@ -457,27 +508,201 @@ class SparseMemory:
 
     def read_bytes(self, addr: int, width: int) -> int:
         """Read `width` bytes (1, 2, or 4) from `addr` in little-endian byte order."""
-        if width not in VALID_BUS_WIDTHS or not self.contains(addr, width):
-            raise MemoryAccessFault(f"Out-of-bounds read at 0x{addr:08x} (width={width})")
+        self._validate_access(addr, width, "read")
         val = 0
         # Byte-by-byte loop handles multi-byte accesses crossing 4 KB chunk boundaries cleanly
         for i in range(width):
-            offset = (addr + i) - self.base
-            page = self._pages.get(offset // self.PAGE_SIZE)
-            byte = page[offset % self.PAGE_SIZE] if page is not None else 0
-            val |= byte << (8 * i)
+            page_idx, page_off = divmod((addr + i) - self.base, self.PAGE_SIZE)
+            page = self._pages.get(page_idx)
+            byte = page[page_off] if page is not None else 0
+            val |= byte << (BITS_PER_BYTE * i)
         return val
 
     def write_bytes(self, addr: int, width: int, val: int, bypass_ro: bool = False) -> None:
         """Write `width` little-endian bytes of `val` to `addr` (`self.writable` or `bypass_ro`)."""
-        if width not in VALID_BUS_WIDTHS or not self.contains(addr, width):
-            raise MemoryAccessFault(f"Out-of-bounds write at 0x{addr:08x} (width={width})")
+        self._validate_access(addr, width, "write")
         if not self.writable and not bypass_ro:
             raise MemoryAccessFault(f"Write to read-only region at 0x{addr:08x}")
         for i in range(width):
-            offset = (addr + i) - self.base
-            page = self._get_or_alloc_page(offset // self.PAGE_SIZE)
-            page[offset % self.PAGE_SIZE] = (val >> (8 * i)) & 0xFF
+            page_idx, page_off = divmod((addr + i) - self.base, self.PAGE_SIZE)
+            page = self._get_or_alloc_page(page_idx)
+            page[page_off] = (val >> (BITS_PER_BYTE * i)) & BYTE_MASK
+
+
+# Maps CLINT 32-bit register byte offset -> (counter attribute name, high-word selector)
+_CLINT_REGS: dict[int, tuple[str, bool]] = {
+    CLINT_MTIME_LO: ("mtime", False),
+    CLINT_MTIME_HI: ("mtime", True),
+    CLINT_MTIMECMP_LO: ("mtimecmp", False),
+    CLINT_MTIMECMP_HI: ("mtimecmp", True),
+}
+
+
+class Clint(AddressWindow):
+    """Core-Local Interruptor (CLINT) exposing 64-bit `mtime` and `mtimecmp` over 32-bit bus."""
+
+    def __init__(self, base: int = CLINT_BASE, size: int = CLINT_SIZE) -> None:
+        """Initialize CLINT register window and power-on timer state."""
+        super().__init__(base, size)
+        self.mtime: int = 0
+        self.mtimecmp: int = UINT64_MAX
+
+    def reset(self) -> None:
+        """Reset `mtime` to 0 and `mtimecmp` to `UINT64_MAX` (avoids spurious boot IRQ)."""
+        self.mtime = 0
+        self.mtimecmp = UINT64_MAX
+
+    def tick(self) -> None:
+        """Advance the free-running 64-bit `mtime` counter by one step (mod 2^64)."""
+        self.mtime = (self.mtime + 1) & MASK64
+
+    def timer_irq_pending(self) -> bool:
+        """Return True while the live CLINT timer alarm condition (`mtime >= mtimecmp`) holds."""
+        return self.mtime >= self.mtimecmp
+
+    def _offset(self, addr: int, width: int) -> int:
+        """Validate 32-bit aligned access inside CLINT and return its register byte offset."""
+        # Hardware CLINT timer registers expose only full 32-bit aligned reads and writes
+        if not self.contains(addr, width) or width != 4 or (addr & WORD_ALIGN_LOW_BITS) != 0:
+            raise MemoryAccessFault(f"CLINT requires 32-bit aligned access at 0x{addr:08x}")
+        return addr - self.base
+
+    def read_bytes(self, addr: int, width: int) -> int:
+        """Read one 32-bit CLINT register (unused offsets inside the 64 KB window read 0)."""
+        spec = _CLINT_REGS.get(self._offset(addr, width))
+        if spec is None:
+            return 0
+        attr, hi = spec
+        return _get_u64_half(getattr(self, attr), hi=hi)
+
+    def write_bytes(self, addr: int, width: int, val: int) -> None:
+        """Read-modify-write the low or high 32-bit half of `mtime` or `mtimecmp`."""
+        spec = _CLINT_REGS.get(self._offset(addr, width))
+        if spec is not None:
+            # 32-bit CPU bus writes half a 64-bit counter at once, preserving the untouched half
+            attr, hi = spec
+            setattr(self, attr, _set_u64_half(getattr(self, attr), val, hi=hi))
+
+
+class Uart0(AddressWindow):
+    """UART0 serial debug console with TX/RX FIFOs, status flags, and baud clock divider."""
+
+    def __init__(
+        self,
+        base: int = UART0_BASE,
+        size: int = UART0_SIZE,
+        tx_callback: Callable[[int], None] | None = None,
+    ) -> None:
+        """Initialize UART0 register window, byte FIFOs, and optional TX byte callback."""
+        super().__init__(base, size)
+        self.tx_callback = tx_callback
+        self.tx_buf: bytearray = bytearray()
+        self.rx_fifo: deque[int] = deque()
+        self.bauddiv: int = SYS_CLK_HZ // UART_DEFAULT_BAUD
+
+    def reset(self) -> None:
+        """Clear TX/RX buffers and restore the default 115,200-baud clock divider."""
+        self.tx_buf.clear()
+        self.rx_fifo.clear()
+        self.bauddiv = SYS_CLK_HZ // UART_DEFAULT_BAUD
+
+    def push_rx(self, data: bytes | bytearray | str) -> None:
+        """Append bytes or Latin-1 text into the simulated UART0 receive FIFO."""
+        raw = data.encode("latin-1") if isinstance(data, str) else data
+        for b in raw:
+            self.rx_fifo.append(b & BYTE_MASK)
+
+    def read_tx(self, clear: bool = False) -> bytes:
+        """Return all bytes transmitted to UART0 so far, optionally clearing the buffer."""
+        out = bytes(self.tx_buf)
+        if clear:
+            self.tx_buf.clear()
+        return out
+
+    def _offset(self, addr: int, width: int) -> int:
+        """Validate UART0 bounds, alignment, and width rules, returning register byte offset."""
+        if (
+            not self.contains(addr, width)
+            or (addr & WORD_ALIGN_LOW_BITS) != 0
+            or width not in (1, 4)
+        ):
+            raise MemoryAccessFault(f"UART misaligned/unsupported access at 0x{addr:08x}")
+        off = addr - self.base
+        # Data registers allow 1- or 4-byte aligned accesses; control registers require 4 bytes
+        if width == 1 and off in (UART0_STATUS, UART0_BAUDDIV):
+            raise MemoryAccessFault(f"UART control register requires 32-bit access at 0x{addr:08x}")
+        return off
+
+    def read_bytes(self, addr: int, width: int) -> int:
+        """Read `UART0_RXDATA`, `UART0_STATUS`, or `UART0_BAUDDIV` (`UART0_TXDATA` reads 0)."""
+        offset = self._offset(addr, width)
+        if offset == UART0_RXDATA:
+            return self.rx_fifo.popleft() if self.rx_fifo else 0  # Destructive FIFO pop
+        if offset == UART0_STATUS:
+            rx_flag = UART0_STATUS_RX_VALID if self.rx_fifo else 0
+            return UART0_STATUS_TX_READY | UART0_STATUS_TX_EMPTY | rx_flag
+        if offset == UART0_BAUDDIV:
+            return self.bauddiv
+        return 0
+
+    def write_bytes(self, addr: int, width: int, val: int) -> None:
+        """Write `UART0_TXDATA` or `UART0_BAUDDIV` (read-only `UART0_STATUS` ignores writes)."""
+        offset = self._offset(addr, width)
+        if offset == UART0_TXDATA:
+            byte = val & BYTE_MASK
+            self.tx_buf.append(byte)
+            if self.tx_callback is not None:
+                self.tx_callback(byte)
+        elif offset == UART0_BAUDDIV:
+            self.bauddiv = max(1, u32(val))  # Clamp >= 1 to prevent hardware divide-by-zero
+
+
+# ---------------------------------------------------------------------------
+# Decoded Instruction, Execution Outcomes & Commit Trace Types
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True, slots=True)
+class DecodedInsn:
+    """Pre-sliced RISC-V instruction fields and latched 32-bit unsigned source operands.
+
+    `pc`, `insn`, `rs1_u`, `rs2_u`, and `link_pc` hold unsigned 32-bit integers in
+    [0, 2^32 - 1]. `opcode` and `funct7` are unsigned 7-bit selectors (0..127), `rd`/`rs1`/`rs2`
+    are 5-bit register indices (0..31), and `funct3` is a 3-bit sub-selector (0..7).
+    """
+
+    pc: int
+    insn: int
+    opcode: int
+    rd: int
+    funct3: int
+    rs1: int
+    rs2: int
+    funct7: int
+    rs1_u: int
+    rs2_u: int
+    link_pc: int
+
+    @classmethod
+    def decode(cls, pc: int, insn: int, regs: list[int]) -> DecodedInsn:
+        """Slice fixed RISC-V fields from `insn` and latch `rs1_u`/`rs2_u` pre-writeback."""
+        opcode = insn & OPCODE_MASK
+        rd = (insn >> RD_SHIFT) & REG_MASK
+        funct3 = (insn >> FUNCT3_SHIFT) & FUNCT3_MASK
+        rs1 = (insn >> RS1_SHIFT) & REG_MASK
+        rs2 = (insn >> RS2_SHIFT) & REG_MASK
+        funct7 = (insn >> FUNCT7_SHIFT) & FUNCT7_MASK
+        return cls(
+            pc=pc,
+            insn=insn,
+            opcode=opcode,
+            rd=rd,
+            funct3=funct3,
+            rs1=rs1,
+            rs2=rs2,
+            funct7=funct7,
+            rs1_u=regs[rs1],
+            rs2_u=regs[rs2],
+            link_pc=u32(pc + INSN_SIZE_BYTES),
+        )
 
 
 @dataclass
@@ -509,7 +734,10 @@ class ExecOutcome:
     """Pending register writeback, next PC, and StepTrace metadata from a non-trapping instruction.
 
     All fault/permission checks succeed before any bus write, CSR write, or `mac_acc` update
-    occurs; `rd_val` is normalized via `u32()` inside `Oracle._set_reg()` at retirement.
+    occurs. `rd` lies in 0..31, `rd_val` is normalized via `u32()` inside `Oracle._set_reg()`
+    at retirement, `next_pc` and `mem_addr` hold unsigned 32-bit addresses in [0, 2^32 - 1]
+    (or `None`), and `mem_val` holds a masked 8/16/32-bit payload on stores or `u32`-wrapped
+    value on loads (`None` on non-memory ops).
     """
 
     rd: int = 0
@@ -520,6 +748,85 @@ class ExecOutcome:
     mem_write: bool = False
     # True when a Zicsr write targets minstret/minstreth so step() does not overwrite it
     suppress_minstret: bool = False
+
+
+# ---------------------------------------------------------------------------
+# Declarative Instruction & CSR Dispatch Tables
+# ---------------------------------------------------------------------------
+_ALU_OPS: dict[int, Callable[[int, int, bool], int]] = {
+    F3_ADD_SUB: lambda lhs_u, rhs_u, alt: (lhs_u - rhs_u) if alt else (lhs_u + rhs_u),
+    F3_SLL: lambda lhs_u, rhs_u, _alt: lhs_u << (rhs_u & SHAMT_MASK),
+    F3_SLT: lambda lhs_u, rhs_u, _alt: 1 if s32(lhs_u) < s32(rhs_u) else 0,
+    F3_SLTU: lambda lhs_u, rhs_u, _alt: 1 if lhs_u < rhs_u else 0,
+    F3_XOR: lambda lhs_u, rhs_u, _alt: lhs_u ^ rhs_u,
+    F3_SRL_SRA: lambda lhs_u, rhs_u, alt: (s32(lhs_u) if alt else lhs_u) >> (rhs_u & SHAMT_MASK),
+    F3_OR: lambda lhs_u, rhs_u, _alt: lhs_u | rhs_u,
+    F3_AND: lambda lhs_u, rhs_u, _alt: lhs_u & rhs_u,
+}
+
+_BRANCH_PREDS: dict[int, Callable[[int, int], bool]] = {
+    F3_BEQ: lambda a, b: a == b,
+    F3_BNE: lambda a, b: a != b,
+    F3_BLT: lambda a, b: s32(a) < s32(b),
+    F3_BGE: lambda a, b: s32(a) >= s32(b),
+    F3_BLTU: lambda a, b: a < b,
+    F3_BGEU: lambda a, b: a >= b,
+}
+
+# Maps load funct3 -> (byte_width, sign_extend_result)
+_LOAD_SPECS: dict[int, tuple[int, bool]] = {
+    F3_LB: (1, True),
+    F3_LH: (2, True),
+    F3_LW: (4, False),
+    F3_LBU: (1, False),
+    F3_LHU: (2, False),
+}
+
+_STORE_WIDTHS: dict[int, int] = {
+    F3_SB: 1,
+    F3_SH: 2,
+    F3_SW: 4,
+}
+
+
+@dataclass(frozen=True, slots=True)
+class _CsrSpec:
+    """Read and optional WARL write behavior for one Machine-mode CSR."""
+
+    read: Callable[[Oracle], int]
+    write: Callable[[Oracle, int], None] | None = None
+
+
+def _attr_csr(attr: str, *, mask: int = MASK32) -> _CsrSpec:
+    """Build a CSR spec backed by an `Oracle` integer attribute with optional WARL `mask`."""
+    return _CsrSpec(
+        read=lambda cpu: getattr(cpu, attr),
+        write=lambda cpu, val: setattr(cpu, attr, val & mask),
+    )
+
+
+def _u64_csr(attr: str, *, hi: bool) -> _CsrSpec:
+    """Build a CSR spec exposing the low or high 32-bit half of a 64-bit `Oracle` counter."""
+    return _CsrSpec(
+        read=lambda cpu: _get_u64_half(getattr(cpu, attr), hi=hi),
+        write=lambda cpu, val: setattr(cpu, attr, _set_u64_half(getattr(cpu, attr), val, hi=hi)),
+    )
+
+
+def _write_mstatus(cpu: Oracle, val: int) -> None:
+    """Apply WARL `mstatus` masking: only MIE and MPIE are writable; MPP stays Machine."""
+    cpu._set_mstatus_irq_bits(bool(val & MSTATUS_MIE_BIT), bool(val & MSTATUS_MPIE_BIT))
+
+
+def _write_mtvec(cpu: Oracle, val: int) -> None:
+    """Apply WARL `mtvec` masking: 4-byte aligned base, reserved modes > 1 snap to Direct."""
+    mode = val & MTVEC_MODE_MASK
+    if mode > MTVEC_MODE_VECTORED:
+        mode = MTVEC_MODE_DIRECT
+    cpu.mtvec = (val & WORD_ALIGN_MASK) | mode
+
+
+_RO_ZERO_CSR = _CsrSpec(read=lambda _cpu: 0)
 
 
 # ---------------------------------------------------------------------------
@@ -536,7 +843,7 @@ class Oracle:
         `mepc`/`mcause`/`mtval` (saved trap context), `mscratch`, 64-bit `mcycle`/`minstret`
         counters, and read-only identification CSRs (`misa`, vendor/arch/impl/hart IDs).
       - Sparse memory regions (`rom`, `bram`, `qspi`, `sdram`, plus `mmio_stub`).
-      - Memory-mapped peripherals: CLINT 64-bit timer/alarm and UART0 TX/RX serial queues.
+      - Memory-mapped peripherals: `Clint` 64-bit timer/alarm and `Uart0` serial console.
 
     Primary entry points are `load_words()` / `load_bytes()`, `step()`, and `run()`.
     """
@@ -548,17 +855,45 @@ class Oracle:
     ) -> None:
         """Create an oracle booted to `reset_pc` with optional `uart_tx_callback`."""
         self.reset_pc = u32(reset_pc)
-        self.uart_tx_callback = uart_tx_callback
 
         self.rom = SparseMemory(BOOT_ROM_BASE, BOOT_ROM_SIZE, writable=False)
         self.bram = SparseMemory(BRAM_BASE, BRAM_SIZE, writable=True)
         self.qspi = SparseMemory(QSPI_BASE, QSPI_SIZE, writable=False)
         self.sdram = SparseMemory(SDRAM_BASE, SDRAM_SIZE, writable=True)
+        self.clint = Clint()
+        self.uart0 = Uart0(tx_callback=uart_tx_callback)
         self.mmio_stub = SparseMemory(MMIO_STUB_BASE, MMIO_STUB_END - MMIO_STUB_BASE, writable=True)
-        # Keep mmio_stub outside _mem_regions so loaders and instruction fetches stay in memory
+
+        # Keep MMIO devices outside _mem_regions so loaders and instruction fetches stay in memory
         self._mem_regions = (self.rom, self.bram, self.qspi, self.sdram)
+        self._bus_devices: tuple[SparseMemory | Clint | Uart0, ...] = (
+            *self._mem_regions,
+            self.clint,
+            self.uart0,
+            self.mmio_stub,
+        )
 
         self.reset()
+
+    @property
+    def mtime(self) -> int:
+        """Return the current 64-bit CLINT `mtime` tick counter."""
+        return self.clint.mtime
+
+    @mtime.setter
+    def mtime(self, val: int) -> None:
+        """Set the 64-bit CLINT `mtime` tick counter (delegates to `self.clint`)."""
+        self.clint.mtime = val
+
+    @property
+    def mtimecmp(self) -> int:
+        """Return the current 64-bit CLINT `mtimecmp` alarm threshold."""
+        return self.clint.mtimecmp
+
+    @mtimecmp.setter
+    def mtimecmp(self, val: int) -> None:
+        """Set the 64-bit CLINT `mtimecmp` alarm threshold (delegates to `self.clint`)."""
+        self.clint.mtimecmp = val
 
     def reset(self, reset_pc: int | None = None) -> None:
         """Reset all CPU registers, CSRs, timers, and UART FIFOs to power-on state."""
@@ -583,13 +918,8 @@ class Oracle:
         self.mcycle: int = 0                     # Counts every step() (instructions + traps)
         self.minstret: int = 0                   # Counts retired non-trapping instructions
 
-        self.mtime: int = 0                      # 64-bit CLINT clock counter (ticks pre-fetch)
-        self.mtimecmp: int = UINT64_MAX          # Max 64-bit ceiling avoids spurious boot IRQ
-
-        self.uart_tx_buf: bytearray = bytearray()                # Host log of UART0 TX bytes
-        self.uart_rx_fifo: deque[int] = deque()                  # Queued UART0 RX bytes
-        self.uart_bauddiv: int = SYS_CLK_HZ // UART_DEFAULT_BAUD  # 434 ticks/bit at 50 MHz
-
+        self.clint.reset()
+        self.uart0.reset()
         self.halted: bool = False                # Set True on `ebreak`; cleared on `run()`
 
     # -----------------------------------------------------------------------
@@ -602,147 +932,57 @@ class Oracle:
                 return region
         return None
 
+    def _load_chunks(
+        self, addr: int, values: Iterable[int], width: int, kind: str
+    ) -> None:
+        """Write 1-byte or 4-byte `values` sequentially into mapped memory, bypassing RO."""
+        for idx, raw in enumerate(values):
+            cur = u32(addr + idx * width)
+            region = self._find_mem_region(cur, width)
+            if region is None:
+                raise MemoryAccessFault(f"Cannot load {kind} to unmapped address 0x{cur:08x}")
+            region.write_bytes(cur, width, u32(raw), bypass_ro=True)
+
     def load_bytes(self, addr: int, data: bytes | bytearray) -> None:
         """Load raw bytes into any mapped memory region, bypassing read-only protection."""
-        for i, b in enumerate(data):
-            cur = u32(addr + i)
-            region = self._find_mem_region(cur, 1)
-            if region is None:
-                raise MemoryAccessFault(f"Cannot load byte to unmapped address 0x{cur:08x}")
-            region.write_bytes(cur, 1, b, bypass_ro=True)
+        self._load_chunks(addr, data, 1, "byte")
 
     def load_words(self, addr: int, words: list[int] | tuple[int, ...]) -> None:
         """Load 32-bit little-endian instruction or data words into any mapped memory region."""
-        for idx, word in enumerate(words):
-            cur = u32(addr + idx * INSN_SIZE_BYTES)
-            region = self._find_mem_region(cur, INSN_SIZE_BYTES)
-            if region is None:
-                raise MemoryAccessFault(f"Cannot load word to unmapped address 0x{cur:08x}")
-            region.write_bytes(cur, INSN_SIZE_BYTES, u32(word), bypass_ro=True)
+        self._load_chunks(addr, words, INSN_SIZE_BYTES, "word")
 
     def push_uart_rx(self, data: bytes | bytearray | str) -> None:
         """Append bytes or Latin-1 text into the simulated UART0 receive FIFO."""
-        raw = data.encode("latin-1") if isinstance(data, str) else data
-        for b in raw:
-            self.uart_rx_fifo.append(b & 0xFF)
+        self.uart0.push_rx(data)
 
     def read_uart_tx(self, clear: bool = False) -> bytes:
         """Return all bytes transmitted to UART0 so far, optionally clearing the buffer."""
-        out = bytes(self.uart_tx_buf)
-        if clear:
-            self.uart_tx_buf.clear()
-        return out
+        return self.uart0.read_tx(clear=clear)
 
     # -----------------------------------------------------------------------
     # Bus Read / Write (Memory + MMIO Peripherals)
     # -----------------------------------------------------------------------
-    def _in_clint_window(self, addr: int, width: int) -> bool:
-        """Return True if `addr` up to `addr + width` lies inside the CLINT peripheral window."""
-        return CLINT_BASE <= addr and (addr + width) <= CLINT_BASE + CLINT_SIZE
-
-    def _clint_offset(self, addr: int, width: int) -> int:
-        """Validate 32-bit CLINT alignment/width and return its register byte offset."""
-        # Hardware CLINT timer registers expose only full 32-bit aligned reads and writes
-        if width != 4 or (addr & WORD_ALIGN_LOW_BITS) != 0:
-            raise MemoryAccessFault(f"CLINT requires 32-bit aligned access at 0x{addr:08x}")
-        return addr - CLINT_BASE
-
-    def _clint_read(self, addr: int, width: int) -> int:
-        """Read one 32-bit CLINT register (unused offsets inside the 64 KB window read 0)."""
-        offset = self._clint_offset(addr, width)
-        if offset == CLINT_MTIME_LO:
-            return u32(self.mtime)
-        if offset == CLINT_MTIME_HI:
-            return u32(self.mtime >> 32)
-        if offset == CLINT_MTIMECMP_LO:
-            return u32(self.mtimecmp)
-        if offset == CLINT_MTIMECMP_HI:
-            return u32(self.mtimecmp >> 32)
-        return 0
-
-    def _clint_write(self, addr: int, width: int, val: int) -> None:
-        """Read-modify-write the low or high 32-bit half of `mtime` or `mtimecmp`."""
-        offset = self._clint_offset(addr, width)
-        # 32-bit CPU bus writes only half a 64-bit counter at once, preserving the untouched 32 bits
-        if offset == CLINT_MTIME_LO:
-            self.mtime = _set_u64_lo(self.mtime, val)
-        elif offset == CLINT_MTIME_HI:
-            self.mtime = _set_u64_hi(self.mtime, val)
-        elif offset == CLINT_MTIMECMP_LO:
-            self.mtimecmp = _set_u64_lo(self.mtimecmp, val)
-        elif offset == CLINT_MTIMECMP_HI:
-            self.mtimecmp = _set_u64_hi(self.mtimecmp, val)
-
-    def _in_uart_window(self, addr: int, width: int) -> bool:
-        """Return True if `addr` up to `addr + width` lies inside the UART0 peripheral window."""
-        return UART0_BASE <= addr and (addr + width) <= UART0_BASE + UART0_SIZE
-
-    def _uart_offset(self, addr: int, width: int) -> int:
-        """Validate UART0 alignment/width rules and return its register byte offset."""
-        off = addr - UART0_BASE
-        # Data registers allow 1- or 4-byte aligned accesses; control registers require 4 bytes
-        if (addr & WORD_ALIGN_LOW_BITS) != 0 or width not in (1, 4):
-            raise MemoryAccessFault(f"UART misaligned/unsupported access at 0x{addr:08x}")
-        if width == 1 and off in (UART0_STATUS, UART0_BAUDDIV):
-            raise MemoryAccessFault(f"UART control register requires 32-bit access at 0x{addr:08x}")
-        return off
-
-    def _uart_read(self, addr: int, width: int) -> int:
-        """Read `UART0_RXDATA`, `UART0_STATUS`, or `UART0_BAUDDIV` (`UART0_TXDATA` reads 0)."""
-        offset = self._uart_offset(addr, width)
-        if offset == UART0_RXDATA:
-            return self.uart_rx_fifo.popleft() if self.uart_rx_fifo else 0  # Destructive FIFO pop
-        if offset == UART0_STATUS:
-            rx_flag = UART0_STATUS_RX_VALID if self.uart_rx_fifo else 0
-            return UART0_STATUS_TX_READY | UART0_STATUS_TX_EMPTY | rx_flag
-        if offset == UART0_BAUDDIV:
-            return self.uart_bauddiv
-        return 0
-
-    def _uart_write(self, addr: int, width: int, val: int) -> None:
-        """Write `UART0_TXDATA` or `UART0_BAUDDIV` (read-only `UART0_STATUS` ignores writes)."""
-        offset = self._uart_offset(addr, width)
-        if offset == UART0_TXDATA:
-            byte = val & 0xFF
-            self.uart_tx_buf.append(byte)
-            if self.uart_tx_callback is not None:
-                self.uart_tx_callback(byte)
-        elif offset == UART0_BAUDDIV:
-            self.uart_bauddiv = max(1, u32(val))  # Clamp >= 1 to prevent hardware divide-by-zero
+    def _resolve_bus_device(
+        self, addr: int, width: int, op: str
+    ) -> tuple[SparseMemory | Clint | Uart0, int]:
+        """Validate bus width, wrap `addr`, and return `(device, addr_u32)` or fault."""
+        if width not in VALID_BUS_WIDTHS:
+            raise MemoryAccessFault(f"Unsupported {op} width {width} at 0x{addr:08x}")
+        addr_u = u32(addr)
+        for dev in self._bus_devices:
+            if dev.contains(addr_u, width):
+                return dev, addr_u
+        raise MemoryAccessFault(f"Bus {op} access fault at 0x{addr_u:08x}")
 
     def bus_read(self, addr: int, width: int) -> int:
         """Perform a CPU bus read of `width` bytes across memory regions and MMIO devices."""
-        if width not in VALID_BUS_WIDTHS:
-            raise MemoryAccessFault(f"Unsupported read width {width} at 0x{addr:08x}")
-        addr = u32(addr)
-        if (region := self._find_mem_region(addr, width)) is not None:
-            return region.read_bytes(addr, width)
-        if self._in_clint_window(addr, width):
-            return self._clint_read(addr, width)
-        if self._in_uart_window(addr, width):
-            return self._uart_read(addr, width)
-        if self.mmio_stub.contains(addr, width):
-            return self.mmio_stub.read_bytes(addr, width)
-        raise MemoryAccessFault(f"Load access fault at 0x{addr:08x}")
+        dev, addr_u = self._resolve_bus_device(addr, width, "read")
+        return dev.read_bytes(addr_u, width)
 
     def bus_write(self, addr: int, width: int, val: int) -> None:
         """Perform a CPU bus write of `width` bytes across memory regions and MMIO devices."""
-        if width not in VALID_BUS_WIDTHS:
-            raise MemoryAccessFault(f"Unsupported write width {width} at 0x{addr:08x}")
-        addr = u32(addr)
-        if (region := self._find_mem_region(addr, width)) is not None:
-            region.write_bytes(addr, width, val)
-            return
-        if self._in_clint_window(addr, width):
-            self._clint_write(addr, width, val)
-            return
-        if self._in_uart_window(addr, width):
-            self._uart_write(addr, width, val)
-            return
-        if self.mmio_stub.contains(addr, width):
-            self.mmio_stub.write_bytes(addr, width, val)
-            return
-        raise MemoryAccessFault(f"Store access fault at 0x{addr:08x}")
+        dev, addr_u = self._resolve_bus_device(addr, width, "write")
+        dev.write_bytes(addr_u, width, val)
 
     def read_u32(self, addr: int) -> int:
         """Convenience helper to read an aligned 32-bit word from the system bus."""
@@ -757,105 +997,17 @@ class Oracle:
     # -----------------------------------------------------------------------
     def _live_mip(self) -> int:
         """Compute `mip`: software/external pending latches OR live CLINT `mtime >= mtimecmp`."""
-        mtip = MIE_MTIE_BIT if (self.mtime >= self.mtimecmp) else 0
+        mtip = MIE_MTIE_BIT if self.clint.timer_irq_pending() else 0
         # Defensive mask ensures direct test mutations to `mip_sw_ext` expose only MSIP/MEIP
         return (self.mip_sw_ext & (MIE_MSIE_BIT | MIE_MEIE_BIT)) | mtip
 
     def _set_mstatus_irq_bits(self, mie: bool, mpie: bool) -> None:
-        """Update `self.mstatus` interrupt flags `mie` and `mpie`, keeping MPP fixed to Machine."""
-        # MASK32 ^ avoids Python negative infinite-precision ~ ints
-        clear_mask = MASK32 ^ (MSTATUS_MIE_BIT | MSTATUS_MPIE_BIT)
+        """Set `self.mstatus` interrupt flags `mie` and `mpie` with MPP hardwired to Machine."""
         self.mstatus = (
-            (self.mstatus & clear_mask)
+            MSTATUS_MPP_M
             | (MSTATUS_MIE_BIT if mie else 0)
             | (MSTATUS_MPIE_BIT if mpie else 0)
-            | MSTATUS_MPP_M
         )
-
-    def _read_csr(self, addr: int) -> int | None:
-        """Return the current 32-bit value of CSR `addr`, or None if unimplemented."""
-        if addr == CSR_MSTATUS:
-            return self.mstatus
-        if addr == CSR_MISA:
-            return self.misa
-        if addr == CSR_MIE:
-            return self.mie
-        if addr == CSR_MTVEC:
-            return self.mtvec
-        if addr == CSR_MSCRATCH:
-            return self.mscratch
-        if addr == CSR_MEPC:
-            return self.mepc
-        if addr == CSR_MCAUSE:
-            return self.mcause
-        if addr == CSR_MTVAL:
-            return self.mtval
-        if addr == CSR_MIP:
-            return self._live_mip()
-        if addr == CSR_MCYCLE:
-            return u32(self.mcycle)
-        if addr == CSR_MCYCLEH:
-            return u32(self.mcycle >> 32)
-        if addr == CSR_MINSTRET:
-            return u32(self.minstret)
-        if addr == CSR_MINSTRETH:
-            return u32(self.minstret >> 32)
-        if addr in (CSR_MVENDORID, CSR_MARCHID, CSR_MIMPID, CSR_MHARTID):
-            return 0
-        return None
-
-    def _write_csr(self, addr: int, val: int) -> bool:
-        """Write a known CSR using WARL masking; assumes `addr` was verified by `_read_csr()`.
-
-        Returns False only on read-only CSRs (`misa` and ID CSRs) so `_exec_zicsr()` traps cleanly.
-        """
-        val = u32(val)
-        if addr == CSR_MSTATUS:
-            # WARL: only MIE and MPIE are writable; MPP stays hardwired to Machine mode (0b11)
-            self._set_mstatus_irq_bits(bool(val & MSTATUS_MIE_BIT), bool(val & MSTATUS_MPIE_BIT))
-            return True
-        if addr == CSR_MIE:
-            # WARL: only Software (MSIE), Timer (MTIE), and External (MEIE) enables exist
-            self.mie = val & (MIE_MSIE_BIT | MIE_MTIE_BIT | MIE_MEIE_BIT)
-            return True
-        if addr == CSR_MTVEC:
-            # WARL: modes > 1 are reserved here and snap cleanly to Direct mode (0)
-            mode = val & MTVEC_MODE_MASK
-            if mode > MTVEC_MODE_VECTORED:
-                mode = MTVEC_MODE_DIRECT
-            self.mtvec = (val & WORD_ALIGN_MASK) | mode
-            return True
-        if addr == CSR_MSCRATCH:
-            self.mscratch = val
-            return True
-        if addr == CSR_MEPC:
-            # No 16-bit compressed instructions (4-byte alignment / IALIGN=32), so Bits 1..0 stay 0
-            self.mepc = val & WORD_ALIGN_MASK
-            return True
-        if addr == CSR_MCAUSE:
-            self.mcause = val
-            return True
-        if addr == CSR_MTVAL:
-            self.mtval = val
-            return True
-        if addr == CSR_MIP:
-            # Software/external pending bits act as writable latches; MTIP is wired live from CLINT
-            self.mip_sw_ext = val & (MIE_MSIE_BIT | MIE_MEIE_BIT)
-            return True
-        if addr == CSR_MCYCLE:
-            self.mcycle = _set_u64_lo(self.mcycle, val)
-            return True
-        if addr == CSR_MCYCLEH:
-            self.mcycle = _set_u64_hi(self.mcycle, val)
-            return True
-        if addr == CSR_MINSTRET:
-            self.minstret = _set_u64_lo(self.minstret, val)
-            return True
-        if addr == CSR_MINSTRETH:
-            self.minstret = _set_u64_hi(self.minstret, val)
-            return True
-        # Design choice: writes to `misa` (0x301) and ID CSRs (0xF11..0xF14) trap as illegal_insn
-        return False
 
     def _take_trap(self, cause: int, tval: int, is_interrupt: bool) -> int:
         """Execute atomic hardware trap entry: save context, disable interrupts, jump to `mtvec`."""
@@ -889,6 +1041,10 @@ class Oracle:
             trap_cause=u32(cause),
             interrupt=is_interrupt,
         )
+
+    def _illegal_insn(self, d: DecodedInsn) -> StepTrace:
+        """Record an illegal-instruction trap for decoded instruction `d`."""
+        return self._trap_trace(d.pc, d.insn, CAUSE_ILLEGAL_INSN, d.insn)
 
     def _set_reg(self, rd: int, val: int) -> int:
         """Write `u32(val)` to `rd` (`x0` stays hardwired to `0`) and return the committed word."""
@@ -926,136 +1082,95 @@ class Oracle:
             return self._trap_trace(cur_pc, 0, CAUSE_INSN_ACCESS_FAULT, cur_pc)
         return region.read_bytes(cur_pc, INSN_SIZE_BYTES)
 
-    def _exec_jal(self, insn: int, cur_pc: int, rd: int, link_pc: int) -> ExecOutcome | StepTrace:
-        """Execute `jal`, returning `ExecOutcome` or a misaligned-target trap."""
-        target = u32(cur_pc + _dec_imm_j(insn))
-        # Validate 4-byte target alignment before retiring return link (cur_pc + 4) into rd
-        if target & WORD_ALIGN_LOW_BITS:
-            return self._trap_trace(cur_pc, insn, CAUSE_INSN_MISALIGNED, target)
-        return ExecOutcome(rd=rd, rd_val=link_pc, next_pc=target)
-
-    def _exec_jalr(
-        self, insn: int, cur_pc: int, rd: int, rs1_u: int, funct3: int, link_pc: int
+    def _jump_to(
+        self, d: DecodedInsn, target: int, *, link: bool = False
     ) -> ExecOutcome | StepTrace:
-        """Execute `jalr`, returning `ExecOutcome` or an illegal/misaligned trap."""
-        if funct3 != F3_JALR:
-            return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
-        imm = sign_extend(insn >> 20, 12)
-        # Clears Bit 0 of (rs1 + imm); traps if Bit 1 stays set (4-byte alignment / IALIGN=32)
-        target = u32((rs1_u + imm) & JALR_TARGET_MASK)
+        """Validate 4-byte target alignment and return jump `ExecOutcome` or a trap."""
         if target & WORD_ALIGN_LOW_BITS:
-            return self._trap_trace(cur_pc, insn, CAUSE_INSN_MISALIGNED, target)
-        return ExecOutcome(rd=rd, rd_val=link_pc, next_pc=target)
-
-    def _exec_branch(
-        self, insn: int, cur_pc: int, rs1_u: int, rs2_u: int, funct3: int
-    ) -> ExecOutcome | StepTrace:
-        """Evaluate a B-type conditional branch and return `ExecOutcome` or a trap."""
-        rs1_s, rs2_s = s32(rs1_u), s32(rs2_u)
-        comparisons = {
-            F3_BEQ: rs1_u == rs2_u,
-            F3_BNE: rs1_u != rs2_u,
-            F3_BLT: rs1_s < rs2_s,
-            F3_BGE: rs1_s >= rs2_s,
-            F3_BLTU: rs1_u < rs2_u,
-            F3_BGEU: rs1_u >= rs2_u,
-        }
-        if funct3 not in comparisons:
-            return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
-        # An untaken branch ignores target alignment and advances cleanly to default_next_pc
-        if not comparisons[funct3]:
-            return ExecOutcome()
-        target = u32(cur_pc + _dec_imm_b(insn))
-        if target & WORD_ALIGN_LOW_BITS:
-            return self._trap_trace(cur_pc, insn, CAUSE_INSN_MISALIGNED, target)
+            return self._trap_trace(d.pc, d.insn, CAUSE_INSN_MISALIGNED, target)
+        if link:
+            return ExecOutcome(rd=d.rd, rd_val=d.link_pc, next_pc=target)
         return ExecOutcome(next_pc=target)
 
-    def _exec_load(
-        self, insn: int, cur_pc: int, rd: int, rs1_u: int, funct3: int
-    ) -> ExecOutcome | StepTrace:
-        """Execute `lb`/`lh`/`lw`/`lbu`/`lhu`, returning `ExecOutcome` or an alignment/bus trap."""
-        width_map = {F3_LB: 1, F3_LH: 2, F3_LW: 4, F3_LBU: 1, F3_LHU: 2}
-        width = width_map.get(funct3)
-        if width is None:
-            return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
+    def _exec_lui(self, d: DecodedInsn) -> ExecOutcome:
+        """Execute `lui` (`rd = insn[31:12] << 12`)."""
+        return ExecOutcome(rd=d.rd, rd_val=d.insn & UPPER20_MASK)
 
-        addr = u32(rs1_u + sign_extend(insn >> 20, 12))
+    def _exec_auipc(self, d: DecodedInsn) -> ExecOutcome:
+        """Execute `auipc` (`rd = pc + (insn[31:12] << 12)`)."""
+        return ExecOutcome(rd=d.rd, rd_val=d.pc + (d.insn & UPPER20_MASK))
+
+    def _exec_jal(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
+        """Execute `jal`, returning `ExecOutcome` or a misaligned-target trap."""
+        return self._jump_to(d, u32(d.pc + _dec_imm_j(d.insn)), link=True)
+
+    def _exec_jalr(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
+        """Execute `jalr`, returning `ExecOutcome` or an illegal/misaligned trap."""
+        if d.funct3 != F3_JALR:
+            return self._illegal_insn(d)
+        # Clears Bit 0 of (rs1 + imm); traps if Bit 1 stays set (4-byte alignment / IALIGN=32)
+        target = u32((d.rs1_u + _dec_imm_i(d.insn)) & JALR_TARGET_MASK)
+        return self._jump_to(d, target, link=True)
+
+    def _exec_branch(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
+        """Evaluate a B-type conditional branch and return `ExecOutcome` or a trap."""
+        pred = _BRANCH_PREDS.get(d.funct3)
+        if pred is None:
+            return self._illegal_insn(d)
+        # An untaken branch ignores target alignment and advances cleanly to default_next_pc
+        if not pred(d.rs1_u, d.rs2_u):
+            return ExecOutcome()
+        return self._jump_to(d, u32(d.pc + _dec_imm_b(d.insn)))
+
+    def _exec_load(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
+        """Execute `lb`/`lh`/`lw`/`lbu`/`lhu`, returning `ExecOutcome` or an alignment/bus trap."""
+        spec = _LOAD_SPECS.get(d.funct3)
+        if spec is None:
+            return self._illegal_insn(d)
+        width, is_signed = spec
+        addr = u32(d.rs1_u + _dec_imm_i(d.insn))
         # Natural alignment (addr & (width - 1)) is checked before bus lookup per privilege priority
         if (addr & (width - 1)) != 0:
-            return self._trap_trace(cur_pc, insn, CAUSE_LOAD_MISALIGNED, addr)
+            return self._trap_trace(d.pc, d.insn, CAUSE_LOAD_MISALIGNED, addr)
 
         try:
             raw = self.bus_read(addr, width)
         except MemoryAccessFault:
-            return self._trap_trace(cur_pc, insn, CAUSE_LOAD_ACCESS_FAULT, addr)
+            return self._trap_trace(d.pc, d.insn, CAUSE_LOAD_ACCESS_FAULT, addr)
 
-        if funct3 == F3_LB:
-            val = sign_extend(raw, 8)
-        elif funct3 == F3_LH:
-            val = s16(raw)
-        else:  # F3_LW, F3_LBU, and F3_LHU (`bus_read` already zero-extends 1/2/4-byte reads)
-            val = raw
+        u_val = u32(sign_extend(raw, 8 * width) if is_signed else raw)
+        return ExecOutcome(rd=d.rd, rd_val=u_val, mem_addr=addr, mem_val=u_val)
 
-        u_val = u32(val)
-        return ExecOutcome(rd=rd, rd_val=u_val, mem_addr=addr, mem_val=u_val)
-
-    def _exec_store(
-        self, insn: int, cur_pc: int, rs1_u: int, rs2_u: int, funct3: int
-    ) -> ExecOutcome | StepTrace:
+    def _exec_store(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
         """Execute `sb`/`sh`/`sw`, returning `ExecOutcome` or an alignment/bus trap."""
-        width_map = {F3_SB: 1, F3_SH: 2, F3_SW: 4}
-        width = width_map.get(funct3)
+        width = _STORE_WIDTHS.get(d.funct3)
         if width is None:
-            return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
-
-        addr = u32(rs1_u + _dec_imm_s(insn))
+            return self._illegal_insn(d)
+        addr = u32(d.rs1_u + _dec_imm_s(d.insn))
         if (addr & (width - 1)) != 0:
-            return self._trap_trace(cur_pc, insn, CAUSE_STORE_MISALIGNED, addr)
+            return self._trap_trace(d.pc, d.insn, CAUSE_STORE_MISALIGNED, addr)
 
         # Truncate rs2 down to 8, 16, or 32 low bits before writing little-endian bytes to bus
-        store_val = rs2_u & ((1 << (8 * width)) - 1)
+        store_val = d.rs2_u & ((1 << (8 * width)) - 1)
         try:
             self.bus_write(addr, width, store_val)
         except MemoryAccessFault:
-            return self._trap_trace(cur_pc, insn, CAUSE_STORE_ACCESS_FAULT, addr)
+            return self._trap_trace(d.pc, d.insn, CAUSE_STORE_ACCESS_FAULT, addr)
         return ExecOutcome(mem_addr=addr, mem_val=store_val, mem_write=True)
 
-    def _exec_op_imm(
-        self, insn: int, cur_pc: int, rd: int, rs1_u: int, funct3: int, funct7: int
-    ) -> ExecOutcome | StepTrace:
+    def _exec_op_imm(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
         """Execute RV32I immediate ALU instructions (`OPCODE_OP_IMM`), or return a trap."""
-        rs1_s = s32(rs1_u)
-        imm = sign_extend(insn >> 20, 12)
-        # Shift-immediates use the low 5 bits (shamt) and reserve Bits 31..25 (funct7) for mode
-        shamt = (insn >> 20) & REG_MASK
-        if funct3 == F3_ADD_SUB:
-            res = rs1_u + imm
-        elif funct3 == F3_SLT:
-            res = 1 if rs1_s < imm else 0
-        elif funct3 == F3_SLTU:
-            # `sltiu` sign-extends the 12-bit constant first, then compares unsigned
-            res = 1 if rs1_u < u32(imm) else 0
-        elif funct3 == F3_XOR:
-            res = rs1_u ^ u32(imm)
-        elif funct3 == F3_OR:
-            res = rs1_u | u32(imm)
-        elif funct3 == F3_AND:
-            res = rs1_u & u32(imm)
-        elif funct3 == F3_SLL:
-            if funct7 != F7_BASE:
-                return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
-            res = rs1_u << shamt
-        else:  # F3_SRL_SRA (all 3-bit funct3 values 0..7 handled)
-            if funct7 == F7_BASE:
-                res = rs1_u >> shamt
-            elif funct7 == F7_ALT:
-                res = rs1_s >> shamt  # Copies Bit 31; retirement truncates result to 32 bits
-            else:
-                return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
-        return ExecOutcome(rd=rd, rd_val=res)
+        if d.funct3 == F3_SLL and d.funct7 != F7_BASE:
+            return self._illegal_insn(d)
+        if d.funct3 == F3_SRL_SRA and d.funct7 not in (F7_BASE, F7_ALT):
+            return self._illegal_insn(d)
+        rhs_u = u32(_dec_imm_i(d.insn))
+        alt = d.funct3 == F3_SRL_SRA and d.funct7 == F7_ALT
+        return ExecOutcome(rd=d.rd, rd_val=_ALU_OPS[d.funct3](d.rs1_u, rhs_u, alt))
 
-    def _exec_muldiv(self, rd: int, rs1_u: int, rs2_u: int, funct3: int) -> ExecOutcome:
+    def _exec_muldiv(self, d: DecodedInsn) -> ExecOutcome:
         """Execute all 8 RV32M multiply/divide instructions with RISC-V overflow/zero semantics."""
+        rs1_u, rs2_u, funct3 = d.rs1_u, d.rs2_u, d.funct3
         rs1_s, rs2_s = s32(rs1_u), s32(rs2_u)
         if funct3 == F3_MUL:      # Lower 32 bits match across signed and unsigned products
             res = rs1_s * rs2_s
@@ -1078,115 +1193,95 @@ class Oracle:
                 res = rs1_s - trunc_div_s32(rs1_s, rs2_s) * rs2_s
         else:  # F3_REMU: RISC-V remainder by zero returns the original dividend unchanged
             res = rs1_u if rs2_u == 0 else (rs1_u % rs2_u)
-        return ExecOutcome(rd=rd, rd_val=res)
+        return ExecOutcome(rd=d.rd, rd_val=res)
 
-    def _exec_op_reg(
-        self,
-        insn: int,
-        cur_pc: int,
-        rd: int,
-        rs1_u: int,
-        rs2_u: int,
-        funct3: int,
-        funct7: int,
-    ) -> ExecOutcome | StepTrace:
+    def _exec_op_reg(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
         """Execute RV32I + RV32M register ALU instructions (`OPCODE_OP`), or return a trap."""
-        if funct7 == F7_MULDIV:
-            return self._exec_muldiv(rd, rs1_u, rs2_u, funct3)
-        rs1_s, rs2_s = s32(rs1_u), s32(rs2_u)
-        if funct7 == F7_BASE:
-            # 32-bit barrel shifters use only the low 5 bits (rs2 & REG_MASK) for shifts 0..31
-            ops = {
-                F3_ADD_SUB: rs1_u + rs2_u,
-                F3_SLL: rs1_u << (rs2_u & REG_MASK),
-                F3_SLT: 1 if rs1_s < rs2_s else 0,
-                F3_SLTU: 1 if rs1_u < rs2_u else 0,
-                F3_XOR: rs1_u ^ rs2_u,
-                F3_SRL_SRA: rs1_u >> (rs2_u & REG_MASK),
-                F3_OR: rs1_u | rs2_u,
-                F3_AND: rs1_u & rs2_u,
-            }
-            return ExecOutcome(rd=rd, rd_val=ops[funct3])
-        if funct7 == F7_ALT:
-            if funct3 == F3_ADD_SUB:
-                return ExecOutcome(rd=rd, rd_val=rs1_u - rs2_u)
-            if funct3 == F3_SRL_SRA:
-                return ExecOutcome(rd=rd, rd_val=rs1_s >> (rs2_u & REG_MASK))
-        return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
+        if d.funct7 == F7_MULDIV:
+            return self._exec_muldiv(d)
+        if d.funct7 == F7_BASE:
+            return ExecOutcome(rd=d.rd, rd_val=_ALU_OPS[d.funct3](d.rs1_u, d.rs2_u, False))
+        if d.funct7 == F7_ALT and d.funct3 in (F3_ADD_SUB, F3_SRL_SRA):
+            return ExecOutcome(rd=d.rd, rd_val=_ALU_OPS[d.funct3](d.rs1_u, d.rs2_u, True))
+        return self._illegal_insn(d)
 
-    def _exec_zicsr(
-        self, insn: int, cur_pc: int, rd: int, rs1: int, rs1_u: int, funct3: int
-    ) -> ExecOutcome | StepTrace:
+    def _exec_misc_mem(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
+        """Execute `fence` / `fence.i` barriers as sequential no-ops, trapping other encodings."""
+        # Single-core execution without caches commits in order, so `fence`/`fence.i` no-op
+        if d.funct3 in (F3_FENCE, F3_FENCE_I):
+            return ExecOutcome()
+        return self._illegal_insn(d)
+
+    def _exec_zicsr(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
         """Execute atomic Zicsr ops (`csrrw`, `csrrs`, `csrrc`, `csrrwi`, `csrrsi`, `csrrci`)."""
-        csr_addr = (insn >> 20) & CSR_ADDR_MASK
-        old_val = self._read_csr(csr_addr)
-        if old_val is None:
-            return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
+        csr_addr = (d.insn >> CSR_ADDR_SHIFT) & CSR_ADDR_MASK
+        spec = _CSR_SPECS.get(csr_addr)
+        if spec is None:
+            return self._illegal_insn(d)
 
+        old_val = spec.read(self)
         # Bit 2 of funct3 selects zero-extended 5-bit uimm encoded directly in the rs1 bitfield
-        src_val = rs1 if (funct3 & ZICSR_IMM_BIT) else rs1_u
-        op = funct3 & ZICSR_OP_MASK
+        src_val = d.rs1 if (d.funct3 & ZICSR_IMM_BIT) else d.rs1_u
+        op = d.funct3 & ZICSR_OP_MASK
         if op == ZICSR_OP_RW:     # csrrw / csrrwi always attempt a CSR write
             new_val, do_write = src_val, True
         elif op == ZICSR_OP_RS:   # csrrs / csrrsi skip write when rs1 == 0 (read-only query)
-            new_val, do_write = old_val | src_val, (rs1 != 0)
+            new_val, do_write = old_val | src_val, (d.rs1 != 0)
         else:                     # csrrc / csrrci clear bits via MASK32 XOR; skip if rs1 == 0
-            new_val, do_write = old_val & (MASK32 ^ src_val), (rs1 != 0)
+            new_val, do_write = old_val & (MASK32 ^ src_val), (d.rs1 != 0)
 
         wrote_minstret = False
         if do_write:
             # Trap before writing rd so faulted read-only CSR writes leave rd untouched;
             # rs1_u was latched before writeback so rd == rs1 swaps remain atomic.
-            if not self._write_csr(csr_addr, new_val):
-                return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
+            if spec.write is None:
+                return self._illegal_insn(d)
+            spec.write(self, u32(new_val))
             wrote_minstret = csr_addr in (CSR_MINSTRET, CSR_MINSTRETH)
 
-        return ExecOutcome(rd=rd, rd_val=old_val, suppress_minstret=wrote_minstret)
+        return ExecOutcome(rd=d.rd, rd_val=old_val, suppress_minstret=wrote_minstret)
 
-    def _exec_system(
-        self, insn: int, cur_pc: int, rd: int, rs1: int, rs1_u: int, funct3: int
-    ) -> ExecOutcome | StepTrace:
+    def _exec_system(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
         """Execute `ecall`/`ebreak`/`mret`/`wfi` and delegate Zicsr register accesses."""
-        if funct3 == F3_PRIV:
+        if d.funct3 == F3_PRIV:
             # Exact full-word matching enforces reserved rd=x0/rs1=x0 zeros per privileged spec
-            if insn == INSN_ECALL:
-                return self._trap_trace(cur_pc, insn, CAUSE_ECALL_M, 0)
-            if insn == INSN_EBREAK:
+            if d.insn == INSN_ECALL:
+                return self._trap_trace(d.pc, d.insn, CAUSE_ECALL_M, 0)
+            if d.insn == INSN_EBREAK:
                 self.halted = True
-                return self._trap_trace(cur_pc, insn, CAUSE_BREAKPOINT, cur_pc)
-            if insn == INSN_MRET:
+                return self._trap_trace(d.pc, d.insn, CAUSE_BREAKPOINT, d.pc)
+            if d.insn == INSN_MRET:
                 # Pop 1-deep IRQ-enable stack (MIE <- MPIE; MPIE <- 1) under 4-byte IALIGN=32 mask
                 mpie = bool(self.mstatus & MSTATUS_MPIE_BIT)
                 self._set_mstatus_irq_bits(mie=mpie, mpie=True)
                 return ExecOutcome(next_pc=self.mepc & WORD_ALIGN_MASK)
-            if insn == INSN_WFI:
+            if d.insn == INSN_WFI:
                 # Single-step emulation has no idle clock-gating wait, so `wfi` retires as a no-op
                 return ExecOutcome()
-            return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
+            return self._illegal_insn(d)
 
-        if funct3 in (F3_CSRRW, F3_CSRRS, F3_CSRRC, F3_CSRRWI, F3_CSRRSI, F3_CSRRCI):
-            return self._exec_zicsr(insn, cur_pc, rd, rs1, rs1_u, funct3)
-        return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
+        if d.funct3 in (F3_CSRRW, F3_CSRRS, F3_CSRRC, F3_CSRRWI, F3_CSRRSI, F3_CSRRCI):
+            return self._exec_zicsr(d)
+        return self._illegal_insn(d)
 
-    def _exec_mac(
-        self, insn: int, cur_pc: int, rd: int, rs1_u: int, rs2_u: int, funct3: int, funct7: int
-    ) -> ExecOutcome | StepTrace:
+    def _exec_mac(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
         """Execute Xapex custom-0 dual-int16 saturating MAC instructions, or return a trap."""
-        if funct7 != F7_BASE:
-            return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
-        if funct3 in (MAC_F3_ACC, MAC_F3_CLR):
+        if d.funct7 != F7_BASE or d.funct3 not in (
+            MAC_F3_ACC,
+            MAC_F3_CLR,
+            MAC_F3_SET,
+            MAC_F3_GET,
+        ):
+            return self._illegal_insn(d)
+        if d.funct3 in (MAC_F3_ACC, MAC_F3_CLR):
             # Split rs1 and rs2 into lower Bits 15..0 and upper Bits 31..16 signed int16 lanes
-            a0, a1 = s16(rs1_u), s16(rs1_u >> 16)
-            b0, b1 = s16(rs2_u), s16(rs2_u >> 16)
-            base_acc = 0 if funct3 == MAC_F3_CLR else self.mac_acc
+            a0, a1 = s16(d.rs1_u), s16(d.rs1_u >> 16)
+            b0, b1 = s16(d.rs2_u), s16(d.rs2_u >> 16)
+            base_acc = 0 if d.funct3 == MAC_F3_CLR else self.mac_acc
             self.mac_acc = sat32(base_acc + a0 * b0 + a1 * b1)
-            return ExecOutcome(rd=rd, rd_val=self.mac_acc)
-        if funct3 == MAC_F3_SET:
-            self.mac_acc = s32(rs1_u)
-            return ExecOutcome(rd=rd, rd_val=self.mac_acc)
-        if funct3 == MAC_F3_GET:
-            return ExecOutcome(rd=rd, rd_val=self.mac_acc)
-        return self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
+        elif d.funct3 == MAC_F3_SET:
+            self.mac_acc = s32(d.rs1_u)
+        return ExecOutcome(rd=d.rd, rd_val=self.mac_acc)
 
     # -----------------------------------------------------------------------
     # Single-Instruction Execution & Run Loop
@@ -1196,7 +1291,7 @@ class Oracle:
         cur_pc = self.pc
         # 1. Advance free-running 64-bit clocks pre-fetch (wrapped to 64 bits) so alarms fire
         self.mcycle = (self.mcycle + 1) & MASK64
-        self.mtime = (self.mtime + 1) & MASK64
+        self.clint.tick()
         if (irq_trace := self._check_pending_interrupt(cur_pc)) is not None:
             return irq_trace
 
@@ -1207,56 +1302,17 @@ class Oracle:
         insn = fetched
 
         # 3. Slice common RISC-V bitfields and latch unsigned 32-bit operands pre-writeback
-        opcode = insn & OPCODE_MASK
-        rd = (insn >> 7) & REG_MASK
-        funct3 = (insn >> 12) & FUNCT3_MASK
-        rs1 = (insn >> 15) & REG_MASK
-        rs2 = (insn >> 20) & REG_MASK
-        funct7 = (insn >> 25) & FUNCT7_MASK
-
-        rs1_u, rs2_u = self.regs[rs1], self.regs[rs2]
-        default_next_pc = u32(cur_pc + INSN_SIZE_BYTES)
+        d = DecodedInsn.decode(cur_pc, insn, self.regs)
 
         # 4. Dispatch by 7-bit major opcode under uniform ExecOutcome | StepTrace contract
-        result: ExecOutcome | StepTrace
-        if opcode == OPCODE_LUI:
-            result = ExecOutcome(rd=rd, rd_val=insn & UPPER20_MASK)
-        elif opcode == OPCODE_AUIPC:
-            result = ExecOutcome(rd=rd, rd_val=cur_pc + (insn & UPPER20_MASK))
-        elif opcode == OPCODE_JAL:
-            result = self._exec_jal(insn, cur_pc, rd, default_next_pc)
-        elif opcode == OPCODE_JALR:
-            result = self._exec_jalr(insn, cur_pc, rd, rs1_u, funct3, default_next_pc)
-        elif opcode == OPCODE_BRANCH:
-            result = self._exec_branch(insn, cur_pc, rs1_u, rs2_u, funct3)
-        elif opcode == OPCODE_LOAD:
-            result = self._exec_load(insn, cur_pc, rd, rs1_u, funct3)
-        elif opcode == OPCODE_STORE:
-            result = self._exec_store(insn, cur_pc, rs1_u, rs2_u, funct3)
-        elif opcode == OPCODE_OP_IMM:
-            result = self._exec_op_imm(insn, cur_pc, rd, rs1_u, funct3, funct7)
-        elif opcode == OPCODE_OP:
-            result = self._exec_op_reg(insn, cur_pc, rd, rs1_u, rs2_u, funct3, funct7)
-        elif opcode == OPCODE_MISC_MEM:
-            # Single-core execution without caches commits in order, so `fence`/`fence.i` no-op
-            result = (
-                ExecOutcome()
-                if funct3 in (F3_FENCE, F3_FENCE_I)
-                else self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
-            )
-        elif opcode == OPCODE_SYSTEM:
-            result = self._exec_system(insn, cur_pc, rd, rs1, rs1_u, funct3)
-        elif opcode == OPCODE_CUSTOM0:
-            result = self._exec_mac(insn, cur_pc, rd, rs1_u, rs2_u, funct3, funct7)
-        else:
-            result = self._trap_trace(cur_pc, insn, CAUSE_ILLEGAL_INSN, insn)
-
+        handler = _OPCODE_HANDLERS.get(d.opcode)
+        result = self._illegal_insn(d) if handler is None else handler(self, d)
         if isinstance(result, StepTrace):
             return result
 
         # 5. Retire: enforce hardwired x0 via _set_reg(), commit next_pc, and tick 64-bit minstret
         wb_val = self._set_reg(result.rd, result.rd_val)
-        next_pc = default_next_pc if result.next_pc is None else result.next_pc
+        next_pc = d.link_pc if result.next_pc is None else result.next_pc
         self.pc = next_pc
         if not result.suppress_minstret:
             self.minstret = (self.minstret + 1) & MASK64
@@ -1289,3 +1345,42 @@ class Oracle:
             if stop_on_ebreak and tr.trap_cause == CAUSE_BREAKPOINT:
                 break
         return traces
+
+
+_CSR_SPECS: dict[int, _CsrSpec] = {
+    CSR_MSTATUS: _CsrSpec(read=lambda cpu: cpu.mstatus, write=_write_mstatus),
+    CSR_MISA: _CsrSpec(read=lambda cpu: cpu.misa),
+    CSR_MIE: _attr_csr("mie", mask=MIE_MSIE_BIT | MIE_MTIE_BIT | MIE_MEIE_BIT),
+    CSR_MTVEC: _CsrSpec(read=lambda cpu: cpu.mtvec, write=_write_mtvec),
+    CSR_MSCRATCH: _attr_csr("mscratch"),
+    CSR_MEPC: _attr_csr("mepc", mask=WORD_ALIGN_MASK),
+    CSR_MCAUSE: _attr_csr("mcause"),
+    CSR_MTVAL: _attr_csr("mtval"),
+    CSR_MIP: _CsrSpec(
+        read=lambda cpu: cpu._live_mip(),
+        write=lambda cpu, val: setattr(cpu, "mip_sw_ext", val & (MIE_MSIE_BIT | MIE_MEIE_BIT)),
+    ),
+    CSR_MCYCLE: _u64_csr("mcycle", hi=False),
+    CSR_MCYCLEH: _u64_csr("mcycle", hi=True),
+    CSR_MINSTRET: _u64_csr("minstret", hi=False),
+    CSR_MINSTRETH: _u64_csr("minstret", hi=True),
+    CSR_MVENDORID: _RO_ZERO_CSR,
+    CSR_MARCHID: _RO_ZERO_CSR,
+    CSR_MIMPID: _RO_ZERO_CSR,
+    CSR_MHARTID: _RO_ZERO_CSR,
+}
+
+_OPCODE_HANDLERS: dict[int, Callable[[Oracle, DecodedInsn], ExecOutcome | StepTrace]] = {
+    OPCODE_LUI: Oracle._exec_lui,
+    OPCODE_AUIPC: Oracle._exec_auipc,
+    OPCODE_JAL: Oracle._exec_jal,
+    OPCODE_JALR: Oracle._exec_jalr,
+    OPCODE_BRANCH: Oracle._exec_branch,
+    OPCODE_LOAD: Oracle._exec_load,
+    OPCODE_STORE: Oracle._exec_store,
+    OPCODE_OP_IMM: Oracle._exec_op_imm,
+    OPCODE_OP: Oracle._exec_op_reg,
+    OPCODE_MISC_MEM: Oracle._exec_misc_mem,
+    OPCODE_SYSTEM: Oracle._exec_system,
+    OPCODE_CUSTOM0: Oracle._exec_mac,
+}
