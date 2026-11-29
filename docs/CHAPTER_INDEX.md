@@ -37,7 +37,7 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) for i
 | ↳ `5.5` Monotonic Timer and Serial Console | `L735..L800` (66, 5.8%) | First-In, First-Out, baud rate, 64-Bit Counter Lifetime and Rollover Tearing, `push_uart_rx`, `read_uart_tx`, `reset`, `mtime` | 6.2, 6.3, 8.2, 8.3 | <TimerRolloverTearDiagram /> |
 | **Sec 6: 6. Control Flow and Trap Handling** | `L801..L980` (180, 15.7%) | — | — | — |
 | ↳ `6.1` Conditional Branches and Subroutine Jumps | `L806..L841` (36, 3.1%) | link address, `Oracle._exec_branch`, `_exec_jal`, `_exec_jalr`, `imm13` | 8.1 | — |
-| ↳ `6.2` Control Registers and System Instructions | `L842..L905` (64, 5.6%) | hardware thread, hart, Control and Status Registers, `_write_csr`, `_read_csr`, `misa`, `mstatus` | 6.3, 7.1, 7.2, 8.2 | — |
+| ↳ `6.2` Control Registers and System Instructions | `L842..L905` (64, 5.6%) | hardware thread, hart, Control and Status Registers, `_CSR_SPECS`, `Oracle._exec_zicsr`, `misa`, `mstatus` | 6.3, 7.1, 7.2, 8.2 | — |
 | ↳ `6.3` Trap Entry and Return Choreography | `L906..L980` (75, 6.6%) | Atomic Interrupt Masking and Restore, Interrupt Service Routine, Exact Resume Offset, `mepc`, `mcause`, `mtval`, `mtvec` | 8.1, 8.3 | — |
 | **Sec 7: 7. Custom Neural Multiply-Accumulate Extension** | `L981..L1065` (85, 7.4%) | — | — | — |
 | ↳ `7.1` Saturating Clamping and Dual-Lane Datapath | `L992..L1028` (37, 3.2%) | saturating arithmetic, Register-File Port Limit, Hardwired 18-Bit Multiplier Blocks, `sat32`, `Oracle`, `s16`, `enc_mac` | 7.2, 8.2, 8.3 | <XapexMacDatapath /> |

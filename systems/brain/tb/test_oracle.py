@@ -155,17 +155,22 @@ from oracle import (  # noqa: E402 — sys.path adjusted for repo-local sim pack
     OPCODE_SYSTEM,
     QSPI_BASE,
     QSPI_SIZE,
-    REG_MASK,
     SDRAM_BASE,
     SDRAM_SIZE,
+    SHAMT_MASK,
+    SYS_CLK_HZ,
     UART0_BASE,
     UART0_BAUDDIV,
     UART0_RXDATA,
     UART0_SIZE,
     UART0_STATUS,
     UART0_STATUS_RX_VALID,
+    UART0_STATUS_TX_EMPTY,
+    UART0_STATUS_TX_READY,
     UART0_TXDATA,
+    UART_DEFAULT_BAUD,
     UINT32_MAX,
+    UINT64_MAX,
     WORD_ALIGN_MASK,
     MemoryAccessFault,
     Oracle,
@@ -193,6 +198,8 @@ RESERVED_ZICSR_FUNCT3 = 4
 RESERVED_MTVEC_MODE_2 = 2
 RESERVED_MTVEC_MODE_3 = 3
 INVALID_FUNCT7 = 0x7F
+MSTATUS_RESERVED_UIE_BIT = 1 << 0
+SHAMT_WIDTH = 5
 SYSTEM_UNKNOWN_PRIV = enc_i(0x7FF, 0, F3_PRIV, 0, OPCODE_SYSTEM)
 
 
@@ -208,7 +215,7 @@ def _alu_i(funct3: int, rd: int, rs1: int, imm: int) -> int:
 
 def _shift_i(funct3: int, rd: int, rs1: int, shamt: int, funct7: int = F7_BASE) -> int:
     """Encode a shift-immediate instruction (`slli`, `srli`, `srai`) with `funct7` mode bits."""
-    imm12 = ((funct7 & FUNCT7_MASK) << 5) | (shamt & REG_MASK)
+    imm12 = ((funct7 & FUNCT7_MASK) << SHAMT_WIDTH) | (shamt & SHAMT_MASK)
     return enc_i(imm12, rs1, funct3, rd, OPCODE_OP_IMM)
 
 
@@ -1105,12 +1112,15 @@ def test_csr_warl_masks_and_mret_stack() -> None:
     assert cpu.step().trap_cause == CAUSE_BREAKPOINT
     assert cpu.mstatus == (MSTATUS_MPIE_BIT | MSTATUS_MPP_M)
     cpu.pc = post_ebreak_pc
-    cpu.run(max_steps=4, stop_on_ebreak=False)
+    cpu.run(max_steps=3, stop_on_ebreak=False)
     assert cpu.regs[r_mip_rd] == (MIE_MSIE_BIT | MIE_MEIE_BIT)
+    assert (cpu.mtvec & MTVEC_MODE_MASK) == MTVEC_MODE_DIRECT
+    cpu.step()
     assert (cpu.mtvec & MTVEC_MODE_MASK) == MTVEC_MODE_DIRECT
 
     cpu.reset(reset_pc=BOOT_ROM_BASE)
-    cpu.mstatus = MSTATUS_MIE_BIT | MSTATUS_MPP_M
+    # Set unimplemented Bit 0 (UIE) to confirm WARL scrubbing clears stray bits across `mret`
+    cpu.mstatus = MSTATUS_MIE_BIT | MSTATUS_MPP_M | MSTATUS_RESERVED_UIE_BIT
     cpu.mepc = BRAM_BASE
     cpu.load_words(BOOT_ROM_BASE, [INSN_MRET])
     cpu.step()
@@ -1193,6 +1203,8 @@ def test_uart0_console_tx_rx_and_mmio_bounds() -> None:
     assert bytes(tx_seen) == b"Hi!"
     assert cpu.regs[r_baud_rd] == 25
     assert (cpu.regs[r_stat_pre] & UART0_STATUS_RX_VALID) == UART0_STATUS_RX_VALID
+    assert (cpu.regs[r_stat_pre] & UART0_STATUS_TX_READY) == UART0_STATUS_TX_READY
+    assert (cpu.regs[r_stat_pre] & UART0_STATUS_TX_EMPTY) == UART0_STATUS_TX_EMPTY
     assert cpu.regs[r_rx1] == ord("O")
     assert cpu.regs[r_rx2] == ord("K")
     assert cpu.regs[r_rx3] == ord("Z")
@@ -1207,6 +1219,21 @@ def test_uart0_console_tx_rx_and_mmio_bounds() -> None:
     cpu.write_u32(UART0_BASE + UNMAPPED_MMIO_OFFSET, 0x1234)
     assert cpu.read_u32(UART0_BASE + UNMAPPED_MMIO_OFFSET) == 0
     assert cpu.read_u32(UART0_BASE + UART0_RXDATA) == 0
+
+    # Mutate UART0 TX/RX/bauddiv and CLINT alarm state, then verify `reset()` clears all
+    cpu.write_u32(UART0_BASE + UART0_TXDATA, ord("X"))
+    cpu.push_uart_rx("Y")
+    cpu.mtime = 50
+    cpu.mtimecmp = 10
+    assert cpu.clint.timer_irq_pending()
+    cpu.reset()
+    assert cpu.read_uart_tx() == b""
+    assert (cpu.read_u32(UART0_BASE + UART0_STATUS) & UART0_STATUS_RX_VALID) == 0
+    assert cpu.read_u32(UART0_BASE + UART0_BAUDDIV) == SYS_CLK_HZ // UART_DEFAULT_BAUD
+    assert cpu.mtime == 0
+    assert cpu.mtimecmp == UINT64_MAX
+    assert not cpu.clint.timer_irq_pending()
+
     no_cb_cpu = Oracle()
     no_cb_cpu.write_u32(UART0_BASE + UART0_TXDATA, ord("!"))
     assert no_cb_cpu.read_uart_tx() == b"!"
@@ -1233,6 +1260,14 @@ def test_bus_invalid_widths_and_sparse_region_faults() -> None:
         cpu.bram.read_bytes(UNMAPPED_BUS_ADDR, 1)
     with pytest.raises(MemoryAccessFault):
         cpu.bram.write_bytes(UNMAPPED_BUS_ADDR, 1, 0)
+    with pytest.raises(MemoryAccessFault):
+        cpu.clint.read_bytes(UNMAPPED_BUS_ADDR, 4)
+    with pytest.raises(MemoryAccessFault):
+        cpu.clint.write_bytes(UNMAPPED_BUS_ADDR, 4, 0)
+    with pytest.raises(MemoryAccessFault):
+        cpu.uart0.read_bytes(UNMAPPED_BUS_ADDR, 1)
+    with pytest.raises(MemoryAccessFault):
+        cpu.uart0.write_bytes(UNMAPPED_BUS_ADDR, 1, 0)
 
 
 def test_cpu_mmio_width_traps_and_non_executable_fetches() -> None:
@@ -1312,6 +1347,24 @@ def test_xapex_custom_mac_dot_product_and_saturation() -> None:
     assert cpu.regs[r_neg_stay] == u32(INT32_MIN)
     assert cpu.mac_acc == INT32_MIN
 
+    # Verify `mac.set` sign-extends Bit 31 into negative `mac_acc` rather than unsigned +2^32
+    cpu.reset(reset_pc=BOOT_ROM_BASE)
+    cpu.regs[r_bias] = u32(-100)
+    cpu.regs[r_p1_a] = pack_i16(3, 4)
+    cpu.regs[r_p1_b] = pack_i16(5, 6)
+    cpu.load_words(
+        BOOT_ROM_BASE,
+        [
+            _mac_op(MAC_F3_SET, rd=r_set, rs1=r_bias),                # -100
+            _mac_op(MAC_F3_ACC, rd=r_acc1, rs1=r_p1_a, rs2=r_p1_b),   # -100 + 15 + 24 = -61
+            INSN_EBREAK,
+        ],
+    )
+    cpu.run()
+    assert cpu.regs[r_set] == u32(-100)
+    assert cpu.regs[r_acc1] == u32(-61)
+    assert cpu.mac_acc == -61
+
 
 def test_illegal_instructions_and_misaligned_pc_traps() -> None:
     """Verify illegal encodings, misaligned targets, and exact `mtval`/`mepc`/`mcause` values."""
@@ -1373,3 +1426,45 @@ def test_run_after_ebreak_trap_dispatch() -> None:
     cpu.run(max_steps=2, stop_on_ebreak=False)
     assert cpu.halted
     assert cpu.regs[r_handler_ran] == 99
+
+
+def test_independent_golden_riscv_machine_code() -> None:
+    """Verify encoders and Oracle execution against independently hand-assembled RV32IM words."""
+    # Canonical 32-bit machine words derived directly from the RISC-V bitfield layout spec
+    raw_lui_x1 = 0x1234_50B7       # lui x1, 0x12345
+    raw_addi_x2_m1 = 0xFFF0_8113   # addi x2, x1, -1
+    raw_sub_x3 = 0x4020_81B3       # sub x3, x1, x2
+    raw_sw_x3_m4_x4 = 0xFE32_2E23  # sw x3, -4(x4)
+    raw_bne_m16 = 0xFE20_98E3      # bne x1, x2, -16 (sign+bit11+bits10..5+bits4..1)
+    raw_beq_p2052 = 0x0000_02E3    # beq x0, x0, +2052 (bit11=1, bits4..1=2)
+    raw_jal_x1_m4100 = 0xFFDF_E0EF  # jal x1, -4100 (bit20=1, bits19..12=0xFE, bit11=1)
+    raw_jal_x5_p2804 = 0x0050_22EF  # jal x5, +0x2804 (bits19..12=2, bit11=1, bits10..1=2)
+    raw_mac_clr_x6 = 0x0020_930B   # mac.clr x6, x1, x2
+
+    assert enc_u(0x1234_5000, rd=1, opcode=OPCODE_LUI) == raw_lui_x1
+    assert enc_i(-1, rs1=1, funct3=F3_ADD_SUB, rd=2, opcode=OPCODE_OP_IMM) == raw_addi_x2_m1
+    assert enc_r(F7_ALT, rs2=2, rs1=1, funct3=F3_ADD_SUB, rd=3, opcode=OPCODE_OP) == raw_sub_x3
+    assert enc_s(-4, rs2=3, rs1=4, funct3=F3_SW) == raw_sw_x3_m4_x4
+    assert enc_b(-16, rs2=2, rs1=1, funct3=F3_BNE) == raw_bne_m16
+    assert enc_b(2052, rs2=0, rs1=0, funct3=F3_BEQ) == raw_beq_p2052
+    assert enc_j(-4100, rd=1) == raw_jal_x1_m4100
+    assert enc_j(0x2804, rd=5) == raw_jal_x5_p2804
+    assert enc_mac(rd=6, rs1=1, rs2=2, funct3=MAC_F3_CLR) == raw_mac_clr_x6
+
+    # Execute raw hardcoded machine words directly without using any enc_* helper
+    cpu = Oracle(reset_pc=BRAM_BASE)
+    cpu.regs[4] = BRAM_BASE + 0x100
+    cpu.load_words(BRAM_BASE, [raw_lui_x1, raw_addi_x2_m1, raw_sub_x3, raw_sw_x3_m4_x4])
+    cpu.load_words(BRAM_BASE + 0x10, [raw_jal_x5_p2804])
+    cpu.load_words(BRAM_BASE + 0x10 + 0x2804, [raw_beq_p2052])
+    cpu.load_words(BRAM_BASE + 0x10 + 0x2804 + 2052, [INSN_EBREAK])
+    cpu.run()
+
+    assert cpu.regs[1] == 0x1234_5000
+    assert cpu.regs[2] == 0x1234_4FFF
+    assert cpu.regs[3] == 1
+    assert cpu.read_u32(BRAM_BASE + 0xFC) == 1
+    assert cpu.regs[5] == BRAM_BASE + 0x14
+    assert cpu.halted
+    assert cpu.mepc == BRAM_BASE + 0x10 + 0x2804 + 2052
+
