@@ -1,9 +1,10 @@
 <!--
-  Purpose: Interactive 8-bit 3-stage logarithmic barrel shifter SVG schematic demonstrating
-           bit-reversal reuse for SLL and arithmetic sign-fill propagation for SRA.
-  Usage:   Embedded as <BarrelShifterVisualizer /> in Chapter 2 Section 4.
-  Outputs: Interactive mode (SLL/SRL/SRA), shamt (0..7) selector, bit toggles, and SVG
-           crossbar + 3-stage (>>1, >>2, >>4) multiplexer cascade.
+  Purpose: Spatial 8-lane bit-wire schematic demonstrating reversible shared barrel shifting:
+           crossing bit-reversal wires for SLL, shifted multi-lane hops (>>1, >>2, >>4), and
+           vacated upper-lane fill_bit injection for SRL vs. SRA.
+  Usage:   Embedded as <BarrelShifterVisualizer /> in Chapter 2 Section 4.2.
+  Outputs: Interactive SLL/SRL/SRA toggle, presets, bit toggles, shamt (0..7), and full 8-lane
+           SVG wire schematic showing every bit lane from Input Bits 7..0 to Output Bits 7..0.
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
@@ -25,26 +26,26 @@ const mode = ref<ShiftOp>('SRA')
 const inputByte = ref<number>(presets[0].val)
 const shamt = ref<number>(3)
 
-/** Toggle bit `bit` (`0..7`) of the 8-bit input operand. */
 function toggleBit(bit: number): void {
   inputByte.value = (inputByte.value ^ (1 << bit)) & 0xff
 }
 
-/** Reverse Bits 7..0 of an 8-bit value. */
 function reverseBits8(val: number): number {
   let out = 0
   for (let i = 0; i < 8; i++) {
-    if ((val >> i) & 1) {
-      out |= 1 << (7 - i)
-    }
+    if ((val >> i) & 1) out |= 1 << (7 - i)
   }
   return out
 }
 
-/** Format an 8-bit number as grouped binary `xxxx_xxxx`. */
 function bin8(val: number): string {
   const raw = (val & 0xff).toString(2).padStart(8, '0')
   return `${raw.slice(0, 4)}_${raw.slice(4)}`
+}
+
+// Y positions for bit lanes 7 (top) down to 0 (bottom)
+function laneY(bitIdx: number): number {
+  return 68 + (7 - bitIdx) * 24
 }
 
 const trace = computed(() => {
@@ -66,6 +67,39 @@ const trace = computed(() => {
   const s2 = b2 ? ((s1 >> 4) | fill4) & 0xff : s1
   const shiftOut = isLeft ? reverseBits8(s2) : s2
 
+  const lanes = [7, 6, 5, 4, 3, 2, 1, 0]
+
+  // Build crossing wires for Stage 0 (>>1), Stage 1 (>>2), Stage 2 (>>4)
+  const buildStageWires = (activeBit: number, dist: number, srcWord: number) =>
+    lanes.map((destBit) => {
+      if (!activeBit) {
+        return {
+          destBit,
+          srcY: laneY(destBit),
+          destY: laneY(destBit),
+          isFill: false,
+          bitVal: (srcWord >> destBit) & 1,
+        }
+      }
+      const srcBit = destBit + dist
+      if (srcBit < 8) {
+        return {
+          destBit,
+          srcY: laneY(srcBit),
+          destY: laneY(destBit),
+          isFill: false,
+          bitVal: (srcWord >> srcBit) & 1,
+        }
+      }
+      return {
+        destBit,
+        srcY: 42, // strictly below column headers (y=16) and flush on fill_bit rail
+        destY: laneY(destBit),
+        isFill: true,
+        bitVal: fillBit,
+      }
+    })
+
   return {
     isLeft,
     signBit,
@@ -78,6 +112,22 @@ const trace = computed(() => {
     s1,
     s2,
     shiftOut,
+    lanes,
+    revWires: lanes.map((bit) => ({
+      srcBit: bit,
+      srcY: laneY(bit),
+      destY: laneY(isLeft ? 7 - bit : bit),
+      bitVal: (inputByte.value >> bit) & 1,
+    })),
+    unrevWires: lanes.map((bit) => ({
+      srcBit: bit,
+      srcY: laneY(bit),
+      destY: laneY(isLeft ? 7 - bit : bit),
+      bitVal: (s2 >> bit) & 1,
+    })),
+    stage0Wires: buildStageWires(b0, 1, shiftIn),
+    stage1Wires: buildStageWires(b1, 2, s0),
+    stage2Wires: buildStageWires(b2, 4, s1),
   }
 })
 </script>
@@ -85,7 +135,7 @@ const trace = computed(() => {
 <template>
   <div class="hw-widget">
     <div class="hw-widget-header">
-      <div class="hw-widget-title">Three-Stage Logarithmic Barrel Shifter (8-Bit Model)</div>
+      <div class="hw-widget-title">Reversible 8-Lane Shared Barrel Shifter Wire Schematic</div>
     </div>
 
     <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center">
@@ -144,186 +194,126 @@ const trace = computed(() => {
       </div>
     </div>
 
-    <div class="hw-mobile-scroll-hint">Swipe horizontally to trace the bit-reversal and 3-stage MUX cascade</div>
+    <div class="hw-mobile-scroll-hint">Swipe horizontally to follow all 8 bit wires across reversal and shift stages</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
       <svg
-        viewBox="0 0 700 280"
+        viewBox="0 0 700 264"
         class="hw-svg-diagram"
         style="min-width: 580px"
         role="img"
-        aria-label="8-bit reversible 3-stage logarithmic barrel shifter showing bit-reversal, shift-by-1/2/4 stages, and fill bit"
+        aria-label="8-lane spatial barrel shifter schematic showing bit-reversal crossovers for SLL, >>1/>>2/>>4 lane shifts, and fill_bit injection"
       >
-        <defs>
-          <marker id="bs-arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--vp-c-brand-1)" />
-          </marker>
-          <marker id="bs-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-amber)" />
-          </marker>
-        </defs>
-
-        <!-- Fill bit rail across top -->
-        <rect x="195" y="10" width="310" height="32" rx="6" fill="var(--vp-c-bg)" :stroke="trace.fillBit ? 'var(--hw-amber)' : 'var(--vp-c-divider)'" />
-        <text x="350" y="30" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="trace.fillBit ? 'var(--hw-amber)' : 'var(--vp-c-text-2)'">
-          fill_bit = {{ trace.fillBit }} ({{ mode === 'SRA' ? `sign bit a[7] = ${trace.signBit}` : 'zero fill' }})
+        <!-- Column Headers strictly above y=24 -->
+        <text x="48" y="16" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-green)">a (7..0)</text>
+        <text x="115" y="16" text-anchor="middle" font-size="9" font-weight="700" :fill="trace.isLeft ? 'var(--hw-amber)' : 'var(--vp-c-text-2)'">
+          {{ trace.isLeft ? 'Rev In' : 'Pass' }}
         </text>
-        <line x1="252" y1="42" x2="252" y2="74" :stroke="trace.b0 ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'" stroke-dasharray="3,2" />
-        <line x1="352" y1="42" x2="352" y2="74" :stroke="trace.b1 ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'" stroke-dasharray="3,2" />
-        <line x1="452" y1="42" x2="452" y2="74" :stroke="trace.b2 ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'" stroke-dasharray="3,2" />
-
-        <!-- Input Box -->
-        <rect x="8" y="80" width="90" height="110" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-green)" stroke-width="1.4" />
-        <text x="53" y="102" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-green)">Input a</text>
-        <text x="53" y="122" text-anchor="middle" font-size="10" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">Bits 7..0</text>
-        <text x="53" y="148" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          {{ bin8(inputByte) }}
+        <text x="200" y="16" text-anchor="middle" font-size="9" font-weight="700" :fill="trace.b0 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'">
+          &gt;&gt;1 (b0={{ trace.b0 }})
         </text>
-        <text x="53" y="170" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          0x{{ inputByte.toString(16).toUpperCase().padStart(2, '0') }}
+        <text x="305" y="16" text-anchor="middle" font-size="9" font-weight="700" :fill="trace.b1 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'">
+          &gt;&gt;2 (b1={{ trace.b1 }})
         </text>
+        <text x="415" y="16" text-anchor="middle" font-size="9" font-weight="700" :fill="trace.b2 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'">
+          &gt;&gt;4 (b2={{ trace.b2 }})
+        </text>
+        <text x="530" y="16" text-anchor="middle" font-size="9" font-weight="700" :fill="trace.isLeft ? 'var(--hw-amber)' : 'var(--vp-c-text-2)'">
+          {{ trace.isLeft ? 'Rev Out' : 'Pass' }}
+        </text>
+        <text x="646" y="16" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--vp-c-brand-1)">shift_out</text>
 
-        <!-- Input Reversal -->
-        <line x1="98" y1="135" x2="112" y2="135" stroke="var(--vp-c-brand-1)" stroke-width="1.5" marker-end="url(#bs-arr-on)" />
-        <rect
-          x="116"
-          y="74"
-          width="74"
-          height="122"
-          rx="7"
-          fill="var(--vp-c-bg)"
-          :stroke="trace.isLeft ? 'var(--hw-amber)' : 'var(--vp-c-divider)'"
-          :stroke-width="trace.isLeft ? 1.8 : 1.1"
+        <!-- fill_bit Rail at y=42 cleanly below column headers -->
+        <text x="350" y="34" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="trace.fillBit ? 'var(--hw-amber)' : 'var(--vp-c-text-2)'">
+          fill_bit = {{ trace.fillBit }} ({{ mode === 'SRA' ? `sign bit a[7]=${trace.signBit}` : 'zero fill' }})
+        </text>
+        <line x1="156" y1="42" x2="484" y2="42" :stroke="trace.fillBit ? 'var(--hw-amber)' : 'var(--vp-c-divider)'" stroke-width="2" stroke-dasharray="4,2" />
+
+        <!-- Lane Labels & Nodes -->
+        <g v-for="bit in trace.lanes" :key="`ln-${bit}`">
+          <text x="14" :y="laneY(bit) + 3" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+            [{{ bit }}]
+          </text>
+          <text x="46" :y="laneY(bit) + 3" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+            {{ (inputByte >> bit) & 1 }}
+          </text>
+          <circle cx="72" :cy="laneY(bit)" r="3" fill="var(--hw-green)" />
+          <circle cx="156" :cy="laneY(bit)" r="2.8" fill="var(--vp-c-text-2)" />
+          <circle cx="244" :cy="laneY(bit)" r="2.8" fill="var(--vp-c-text-2)" />
+          <circle cx="366" :cy="laneY(bit)" r="2.8" fill="var(--vp-c-text-2)" />
+          <circle cx="484" :cy="laneY(bit)" r="2.8" fill="var(--vp-c-text-2)" />
+          <circle cx="576" :cy="laneY(bit)" r="3" fill="var(--vp-c-brand-1)" />
+          <text x="646" :y="laneY(bit) + 3" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
+            [{{ bit }}]={{ (trace.shiftOut >> bit) & 1 }}
+          </text>
+        </g>
+
+        <!-- Reversal Crossing Wires (x: 72 -> 156) -->
+        <line
+          v-for="w in trace.revWires"
+          :key="`rw-${w.srcBit}`"
+          x1="72"
+          :y1="w.srcY"
+          x2="156"
+          :y2="w.destY"
+          :stroke="trace.isLeft ? (w.bitVal ? 'var(--hw-amber)' : 'var(--vp-c-text-3)') : (w.bitVal ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)')"
+          :stroke-width="w.bitVal ? 1.8 : 1"
         />
-        <text x="153" y="96" text-anchor="middle" font-size="9.5" font-weight="700" :fill="trace.isLeft ? 'var(--hw-amber)' : 'var(--vp-c-text-2)'">
-          {{ trace.isLeft ? 'Reverse' : 'Pass' }}
-        </text>
-        <text x="153" y="114" text-anchor="middle" font-size="9" fill="var(--vp-c-text-2)">
-          {{ trace.isLeft ? 'a[7-i]' : 'a[i]' }}
-        </text>
-        <text x="153" y="146" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          {{ bin8(trace.shiftIn) }}
-        </text>
-        <text x="153" y="174" text-anchor="middle" font-size="8.5" fill="var(--vp-c-text-2)">8 MUXes</text>
 
-        <!-- Stage 0: >> 1 -->
-        <line x1="190" y1="135" x2="210" y2="135" stroke="var(--vp-c-brand-1)" stroke-width="1.5" marker-end="url(#bs-arr-on)" />
-        <rect
-          x="212"
-          y="74"
-          width="80"
-          height="122"
-          rx="7"
-          fill="var(--vp-c-bg)"
-          :stroke="trace.b0 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
-          :stroke-width="trace.b0 ? 1.8 : 1.1"
+        <!-- Stage 0 >>1 Wires (x: 156 -> 244) -->
+        <line
+          v-for="w in trace.stage0Wires"
+          :key="`s0w-${w.destBit}`"
+          :x1="w.isFill ? 200 : 156"
+          :y1="w.srcY"
+          x2="244"
+          :y2="w.destY"
+          :stroke="w.isFill ? 'var(--hw-amber)' : w.bitVal ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
+          :stroke-width="w.isFill || w.bitVal ? 1.8 : 1"
+          :stroke-dasharray="w.isFill ? '3,2' : undefined"
         />
-        <text x="252" y="96" text-anchor="middle" font-size="10" font-weight="700" :fill="trace.b0 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-2)'">
-          Stage 0 (&gt;&gt; 1)
-        </text>
-        <text x="252" y="116" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" :fill="trace.b0 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-2)'">
-          shamt[0] = {{ trace.b0 }}
-        </text>
-        <text x="252" y="146" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          s0={{ bin8(trace.s0) }}
-        </text>
-        <text x="252" y="174" text-anchor="middle" font-size="8.5" fill="var(--vp-c-text-2)">
-          {{ trace.b0 ? 'shifted 1' : 'bypassed' }}
-        </text>
 
-        <!-- Stage 1: >> 2 -->
-        <line x1="292" y1="135" x2="310" y2="135" stroke="var(--vp-c-brand-1)" stroke-width="1.5" marker-end="url(#bs-arr-on)" />
-        <rect
-          x="312"
-          y="74"
-          width="80"
-          height="122"
-          rx="7"
-          fill="var(--vp-c-bg)"
-          :stroke="trace.b1 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
-          :stroke-width="trace.b1 ? 1.8 : 1.1"
+        <!-- Stage 1 >>2 Wires (x: 244 -> 366) -->
+        <line
+          v-for="w in trace.stage1Wires"
+          :key="`s1w-${w.destBit}`"
+          :x1="w.isFill ? 305 : 244"
+          :y1="w.srcY"
+          x2="366"
+          :y2="w.destY"
+          :stroke="w.isFill ? 'var(--hw-amber)' : w.bitVal ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
+          :stroke-width="w.isFill || w.bitVal ? 1.8 : 1"
+          :stroke-dasharray="w.isFill ? '3,2' : undefined"
         />
-        <text x="352" y="96" text-anchor="middle" font-size="10" font-weight="700" :fill="trace.b1 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-2)'">
-          Stage 1 (&gt;&gt; 2)
-        </text>
-        <text x="352" y="116" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" :fill="trace.b1 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-2)'">
-          shamt[1] = {{ trace.b1 }}
-        </text>
-        <text x="352" y="146" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          s1={{ bin8(trace.s1) }}
-        </text>
-        <text x="352" y="174" text-anchor="middle" font-size="8.5" fill="var(--vp-c-text-2)">
-          {{ trace.b1 ? 'shifted 2' : 'bypassed' }}
-        </text>
 
-        <!-- Stage 2: >> 4 -->
-        <line x1="392" y1="135" x2="410" y2="135" stroke="var(--vp-c-brand-1)" stroke-width="1.5" marker-end="url(#bs-arr-on)" />
-        <rect
-          x="412"
-          y="74"
-          width="80"
-          height="122"
-          rx="7"
-          fill="var(--vp-c-bg)"
-          :stroke="trace.b2 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
-          :stroke-width="trace.b2 ? 1.8 : 1.1"
+        <!-- Stage 2 >>4 Wires (x: 366 -> 484) -->
+        <line
+          v-for="w in trace.stage2Wires"
+          :key="`s2w-${w.destBit}`"
+          :x1="w.isFill ? 425 : 366"
+          :y1="w.srcY"
+          x2="484"
+          :y2="w.destY"
+          :stroke="w.isFill ? 'var(--hw-amber)' : w.bitVal ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
+          :stroke-width="w.isFill || w.bitVal ? 1.8 : 1"
+          :stroke-dasharray="w.isFill ? '3,2' : undefined"
         />
-        <text x="452" y="96" text-anchor="middle" font-size="10" font-weight="700" :fill="trace.b2 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-2)'">
-          Stage 2 (&gt;&gt; 4)
-        </text>
-        <text x="452" y="116" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" :fill="trace.b2 ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-2)'">
-          shamt[2] = {{ trace.b2 }}
-        </text>
-        <text x="452" y="146" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          s2={{ bin8(trace.s2) }}
-        </text>
-        <text x="452" y="174" text-anchor="middle" font-size="8.5" fill="var(--vp-c-text-2)">
-          {{ trace.b2 ? 'shifted 4' : 'bypassed' }}
-        </text>
 
-        <!-- Output Reversal -->
-        <line x1="492" y1="135" x2="510" y2="135" stroke="var(--vp-c-brand-1)" stroke-width="1.5" marker-end="url(#bs-arr-on)" />
-        <rect
-          x="512"
-          y="74"
-          width="74"
-          height="122"
-          rx="7"
-          fill="var(--vp-c-bg)"
-          :stroke="trace.isLeft ? 'var(--hw-amber)' : 'var(--vp-c-divider)'"
-          :stroke-width="trace.isLeft ? 1.8 : 1.1"
+        <!-- Output Reversal Crossing Wires (x: 484 -> 576) -->
+        <line
+          v-for="w in trace.unrevWires"
+          :key="`uw-${w.srcBit}`"
+          x1="484"
+          :y1="w.srcY"
+          x2="576"
+          :y2="w.destY"
+          :stroke="trace.isLeft ? (w.bitVal ? 'var(--hw-amber)' : 'var(--vp-c-text-3)') : (w.bitVal ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)')"
+          :stroke-width="w.bitVal ? 1.8 : 1"
         />
-        <text x="549" y="96" text-anchor="middle" font-size="9.5" font-weight="700" :fill="trace.isLeft ? 'var(--hw-amber)' : 'var(--vp-c-text-2)'">
-          {{ trace.isLeft ? 'Un-Rev' : 'Pass' }}
-        </text>
-        <text x="549" y="114" text-anchor="middle" font-size="9" fill="var(--vp-c-text-2)">
-          {{ trace.isLeft ? 's2[7-i]' : 's2[i]' }}
-        </text>
-        <text x="549" y="146" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          {{ bin8(trace.shiftOut) }}
-        </text>
-        <text x="549" y="174" text-anchor="middle" font-size="8.5" fill="var(--vp-c-text-2)">8 MUXes</text>
-
-        <!-- Output Box -->
-        <line x1="586" y1="135" x2="600" y2="135" stroke="var(--vp-c-brand-1)" stroke-width="1.5" marker-end="url(#bs-arr-on)" />
-        <rect x="602" y="80" width="90" height="110" rx="7" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.8" />
-        <text x="647" y="102" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-brand-1)">shift_out</text>
-        <text x="647" y="122" text-anchor="middle" font-size="10" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">Bits 7..0</text>
-        <text x="647" y="148" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
-          {{ bin8(trace.shiftOut) }}
-        </text>
-        <text x="647" y="170" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          0x{{ trace.shiftOut.toString(16).toUpperCase().padStart(2, '0') }}
-        </text>
-
-        <!-- Summary Footer -->
-        <rect x="8" y="218" width="684" height="50" rx="7" fill="var(--vp-c-bg-soft)" stroke="var(--vp-c-divider)" />
-        <text x="350" y="238" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          shamt = {{ shamt }} = ({{ trace.b2 }} &lt;&lt; 2) | ({{ trace.b1 }} &lt;&lt; 1) | ({{ trace.b0 }} &lt;&lt; 0)
-        </text>
-        <text x="350" y="256" text-anchor="middle" font-size="10" fill="var(--vp-c-text-2)">
-          32-bit hardware scales this cascade to 5 shift stages (160 MUXes + 64 reversal MUXes) instead of 992 per direction.
-        </text>
       </svg>
+    </div>
+
+    <div class="hw-mono" style="margin-top: 8px; font-size: 12px; color: var(--vp-c-text-2)">
+      shift_in={{ bin8(trace.shiftIn) }} -&gt; stage0={{ bin8(trace.s0) }} -&gt; stage1={{ bin8(trace.s1) }} -&gt; stage2={{ bin8(trace.s2) }} -&gt; shift_out={{ bin8(trace.shiftOut) }}
     </div>
   </div>
 </template>

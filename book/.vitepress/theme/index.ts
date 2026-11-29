@@ -15,8 +15,14 @@ import LuiBiasCarryDiagram from './components/brain01/LuiBiasCarryDiagram.vue'
 import TimerRolloverTearDiagram from './components/brain01/TimerRolloverTearDiagram.vue'
 import TruncatingDivisionComparator from './components/brain01/TruncatingDivisionComparator.vue'
 import XapexMacDatapath from './components/brain01/XapexMacDatapath.vue'
-import CarryAdderVisualizer from './components/brain02/CarryAdderVisualizer.vue'
+import CmosGateVisualizer from './components/brain02/CmosGateVisualizer.vue'
+import FpgaLutVisualizer from './components/brain02/FpgaLutVisualizer.vue'
+import RippleCarryVisualizer from './components/brain02/RippleCarryVisualizer.vue'
+import CarryLookaheadTreeVisualizer from './components/brain02/CarryLookaheadTreeVisualizer.vue'
+import FpgaCarryChainVisualizer from './components/brain02/FpgaCarryChainVisualizer.vue'
+import AdderSubtractorMuxDiagram from './components/brain02/AdderSubtractorMuxDiagram.vue'
 import AluComparatorDiagram from './components/brain02/AluComparatorDiagram.vue'
+import BarrelShifterCascadeDiagram from './components/brain02/BarrelShifterCascadeDiagram.vue'
 import BarrelShifterVisualizer from './components/brain02/BarrelShifterVisualizer.vue'
 import AluDatapathExplorer from './components/brain02/AluDatapathExplorer.vue'
 import './custom.css'
@@ -39,8 +45,14 @@ export default {
     app.component('TimerRolloverTearDiagram', TimerRolloverTearDiagram)
     app.component('TruncatingDivisionComparator', TruncatingDivisionComparator)
     app.component('XapexMacDatapath', XapexMacDatapath)
-    app.component('CarryAdderVisualizer', CarryAdderVisualizer)
+    app.component('CmosGateVisualizer', CmosGateVisualizer)
+    app.component('FpgaLutVisualizer', FpgaLutVisualizer)
+    app.component('RippleCarryVisualizer', RippleCarryVisualizer)
+    app.component('CarryLookaheadTreeVisualizer', CarryLookaheadTreeVisualizer)
+    app.component('FpgaCarryChainVisualizer', FpgaCarryChainVisualizer)
+    app.component('AdderSubtractorMuxDiagram', AdderSubtractorMuxDiagram)
     app.component('AluComparatorDiagram', AluComparatorDiagram)
+    app.component('BarrelShifterCascadeDiagram', BarrelShifterCascadeDiagram)
     app.component('BarrelShifterVisualizer', BarrelShifterVisualizer)
     app.component('AluDatapathExplorer', AluDatapathExplorer)
   },

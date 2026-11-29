@@ -142,7 +142,7 @@ const evaluated = computed(() => {
     <div class="hw-mobile-scroll-hint">Swipe horizontally to inspect all three parallel ALU datapaths</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
       <svg
-        viewBox="0 0 700 276"
+        viewBox="0 0 700 290"
         class="hw-svg-diagram"
         style="min-width: 570px"
         role="img"
@@ -195,17 +195,33 @@ const evaluated = computed(() => {
         <line x1="180" y1="138" x2="208" y2="138" stroke="var(--hw-purple)" stroke-width="1.3" marker-end="url(#alu-arr-off)" />
         <line x1="180" y1="218" x2="208" y2="218" stroke="var(--hw-purple)" stroke-width="1.3" marker-end="url(#alu-arr-off)" />
 
-        <!-- op Selector Bus routed along bottom to Result MUX -->
+        <!-- op Selector Bus routed along bottom to Result MUX and Unit 1 / Unit 2 control inputs -->
         <path
-          d="M 138 228 L 194 228 L 194 266 L 478 266 L 478 183"
+          d="M 138 228 L 194 228 L 194 264 L 478 264 L 478 179"
           fill="none"
           stroke="var(--hw-amber)"
           stroke-width="1.4"
           stroke-dasharray="4,2"
           marker-end="url(#alu-arr-amber)"
         />
-        <text x="310" y="259" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
-          op[3:0] selector
+        <path
+          d="M 194 228 L 194 150 L 208 150"
+          fill="none"
+          stroke="var(--hw-amber)"
+          stroke-width="1.3"
+          stroke-dasharray="4,2"
+          marker-end="url(#alu-arr-amber)"
+        />
+        <path
+          d="M 194 150 L 194 72 L 208 72"
+          fill="none"
+          stroke="var(--hw-amber)"
+          stroke-width="1.3"
+          stroke-dasharray="4,2"
+          marker-end="url(#alu-arr-amber)"
+        />
+        <text x="336" y="281" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
+          op[3:0] selector (drives is_sub, is_left/fill_bit, and Result MUX)
         </text>
 
         <!-- Unit 1: Adder/Subtractor -->
@@ -226,8 +242,13 @@ const evaluated = computed(() => {
         <text x="310" y="54" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
           sum={{ hex32(evaluated.sum) }}
         </text>
-        <text x="310" y="72" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          lt_s={{ evaluated.ltSigned }} · lt_u={{ evaluated.ltUnsigned }}
+        <text x="310" y="72" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+          <template v-if="activeOp.code === 0b1000 || activeOp.code === 0b0010 || activeOp.code === 0b0011">
+            lt_signed={{ evaluated.ltSigned }} · lt_unsigned={{ evaluated.ltUnsigned }}
+          </template>
+          <template v-else>
+            is_sub=0 (compare flags sub-only)
+          </template>
         </text>
 
         <!-- Unit 2: Reversible Barrel Shifter -->
@@ -268,7 +289,7 @@ const evaluated = computed(() => {
           3. Bitwise Gate Bank (XOR/OR/AND)
         </text>
         <text x="310" y="216" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          logic_out = {{ hex32(evaluated.logicVal) }}
+          {{ activeOp.unit === 'logic' ? `${activeOp.name.toLowerCase()} = ` : 'bitwise = ' }}{{ hex32(evaluated.logicVal) }}
         </text>
         <text x="310" y="233" text-anchor="middle" font-size="9" fill="var(--vp-c-text-2)">32 parallel 1-bit gates</text>
 

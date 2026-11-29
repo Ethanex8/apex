@@ -4,7 +4,7 @@ Activate whenever a document includes headings, equations, derivations, quantita
 
 ## 1. Mathematical & Logical Soundness
 1. **Strict Dependency Order**: Flag any step citing an unestablished property, convention, forward corollary, or identity introduced later in the document (checking prior-section boundaries explicitly).
-2. **Just-in-Time Prerequisite Refreshers**: Flag non-trivial discrete, modular, algebraic, calculus, linear-algebra, or physics rules used without a brief 1–2 sentence intuitive refresher, operational boundaries (what holds vs. breaks), and a concrete check.
+2. **Just-in-Time Prerequisite Refreshers**: Flag non-trivial math or physics rules—including qualitative physical scaling limits asserted in prose (e.g., how physical elements combine in series or parallel)—used without a brief 1–2 sentence intuitive refresher, operational boundaries (what holds vs. breaks), and a concrete check.
 3. **Simple-to-Derived Ordering**: Flag lists or explanations that place implementation tricks ahead of simpler direct consequences they rely upon.
 4. **Strict Causal Entailment & Zero Logic Leaps**: Test every causal connective (*because*, *therefore*, *thus*, *so*), inequality step, and concluding claim on examples or derivations; flag any unstated domain, omitted discreteness condition, or leap from one concrete calculation to an unproven general property.
 5. **Exact Arithmetic & Boundary Verification**: Verify every domain bound, equivalence, identity, rounding convention, and worked numeric calculation for complete accuracy.
