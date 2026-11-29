@@ -320,12 +320,12 @@ Pre-assigning `result = 32'd0` ahead of the `case (op)` statement inside [`resul
 ### Verilator Simulation and Oracle Lockstep
 
 To verify [`alu.sv`](../rtl/core/alu.sv) with zero hand-waving, [`Makefile`](../tb/Makefile) invokes **Verilator** with strict `-Wall` lint checks to compile our SystemVerilog into native C++ driven by Python async coroutines under **Cocotb**.
-Every test vector drives `op`, `a`, and `b`, waits 1 ns for combinational propagation to settle, and asserts both `result` and `zero` against two independent references: a pure mathematical specification (`expected_alu`) and real instruction execution inside Chapter 1's [`Oracle`](../sim/oracle.py#L528-L1291).
+Every test vector drives `op`, `a`, and `b`, waits 1 ns for combinational propagation to settle, and asserts both `result` and `zero` against two independent references: a pure mathematical specification (`expected_alu`) and real instruction execution inside Chapter 1's [`Oracle`](../sim/oracle.py#L835-L1347).
 
 <!-- book-sync: oracle_alu_eval -->
 <<< @/systems/brain/tb/test_alu.py#L198-L214
 
-As shown in [`oracle_alu_eval`](../tb/test_alu.py#L198-L214), each lockstep check packs `a` and `b` into registers `TEST_RS1` and `TEST_RS2`, encodes an authentic 32-bit RV32I `OPCODE_OP` machine word, and returns [`Oracle.step()`](../sim/oracle.py#L1194-L1273)'s `rd_val` so the caller can assert bit-for-bit equality against the simulated hardware wire output.
+As shown in [`oracle_alu_eval`](../tb/test_alu.py#L198-L214), each lockstep check packs `a` and `b` into registers `TEST_RS1` and `TEST_RS2`, encodes an authentic 32-bit RV32I `OPCODE_OP` machine word, and returns [`Oracle.step()`](../sim/oracle.py#L1289-L1329)'s `rd_val` so the caller can assert bit-for-bit equality against the simulated hardware wire output.
 
 Six test coroutines in [`test_alu.py`](../tb/test_alu.py) exercise distinct hardware failure modes:
 1. **Carry and Overflow Boundaries**: Full 32-bit ripple (`0xFFFF_FFFF + 1`), borrow (`0 - 1`), and signed overflow wraps (`INT32_MAX + 1`, `INT32_MIN - 1`).
