@@ -10,6 +10,7 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
 const cInZero = ref<number>(0)
 const aVal = ref<number>(0b1111)
@@ -145,13 +146,14 @@ const cells = computed(() => {
         </text>
 
         <!-- MSB Exit Slice (Captures final COUT onto general fabric routing) -->
-        <rect x="20" y="170" width="68" height="78" rx="6" fill="var(--vp-c-bg-soft)" :stroke="cells.finalCarry ? 'var(--hw-amber)' : 'var(--vp-c-divider)'" stroke-width="1.4" />
+        <rect x="14" y="170" width="80" height="78" rx="6" fill="var(--vp-c-bg-soft)" :stroke="cells.finalCarry ? 'var(--hw-amber)' : 'var(--vp-c-divider)'" stroke-width="1.4" />
         <text x="54" y="188" text-anchor="middle" font-size="8.5" font-weight="700" fill="var(--vp-c-text-1)">Exit Slice</text>
         <text x="54" y="201" text-anchor="middle" font-size="8" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">(a=0, b=0)</text>
         <text x="54" y="220" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="cells.finalCarry ? 'var(--hw-amber)' : 'var(--vp-c-text-1)'">
           c4={{ cells.finalCarry }}
         </text>
-        <text x="54" y="236" text-anchor="middle" font-size="7.5" fill="var(--vp-c-text-2)">To Switch Matrix</text>
+        <text x="54" y="236" text-anchor="middle" font-size="7.5" fill="var(--vp-c-text-2)">Switch Out</text>
+        <line x1="54" y1="248" x2="54" y2="290" :stroke="cells.finalCarry ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'" stroke-width="1.4" :marker-end="cells.finalCarry ? 'url(#fg-arr-on)' : 'url(#fg-arr-muted)'" />
 
         <!-- 4 Cascaded Gowin Carry Slices -->
         <g v-for="s in cells.slices" :key="`fg-slice-${s.bit}`">
@@ -162,78 +164,115 @@ const cells = computed(() => {
             :x="s.x"
             y="154"
             width="108"
-            height="120"
+            height="124"
             rx="7"
             fill="var(--vp-c-bg)"
             :stroke="s.cOut ? 'var(--hw-amber)' : 'var(--vp-c-divider)'"
             :stroke-width="s.cOut ? 1.8 : 1.1"
           />
-          <text :x="s.x + 54" y="169" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--vp-c-brand-1)">
+          <text :x="s.x + 54" y="168" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--vp-c-brand-1)">
             ALU Slice {{ s.bit }}
           </text>
           <!-- Dual-Function LUT block -->
-          <rect :x="s.x + 7" y="174" width="94" height="32" rx="4" fill="var(--vp-c-bg-soft)" stroke="var(--vp-c-divider)" />
-          <text :x="s.x + 54" y="187" text-anchor="middle" font-size="8.2" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+          <rect :x="s.x + 7" y="173" width="94" height="30" rx="4" fill="var(--vp-c-bg-soft)" stroke="var(--vp-c-divider)" />
+          <text :x="s.x + 54" y="185" text-anchor="middle" font-size="8" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
             LUT P{{ s.bit }}={{ s.ai }}^{{ s.bi }}={{ s.pi }}
           </text>
-          <text :x="s.x + 54" y="200" text-anchor="middle" font-size="8.2" font-family="var(--vp-font-family-mono)" fill="var(--hw-green)">
+          <text :x="s.x + 54" y="198" text-anchor="middle" font-size="8" font-family="var(--vp-font-family-mono)" fill="var(--hw-green)">
             G{{ s.bit }}={{ s.ai }}&amp;{{ s.bi }}={{ s.gi }}
           </text>
 
-          <!-- Fast Carry MUX on Copper Spine -->
-          <rect
-            :x="s.x + 7"
-            y="211"
-            width="94"
-            height="34"
-            rx="4"
-            fill="var(--vp-c-bg)"
-            :stroke="s.cOut ? 'var(--hw-amber)' : 'var(--vp-c-brand-1)'"
-            stroke-width="1.2"
-          />
-          <text :x="s.x + 54" y="224" text-anchor="middle" font-size="8" font-weight="700" fill="var(--hw-amber)">
-            Carry Spine MUX
-          </text>
-          <text :x="s.x + 54" y="237" text-anchor="middle" font-size="8" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-            P?CIN({{ s.cIn }}):G={{ s.cOut }}
-          </text>
+          <!-- Internal LUT P_i/G_i -> MUX2 (select + G pin) & P_i -> XOR top input -->
+          <line :x1="s.x + 54" y1="203" :x2="s.x + 54" y2="211" stroke="var(--vp-c-brand-1)" stroke-width="1.2" />
+          <path :d="`M ${s.x + 84} 203 L ${s.x + 84} 217 L ${s.x + 76} 217`" fill="none" stroke="var(--hw-green)" stroke-width="1.2" />
+          <path :d="`M ${s.x + 12} 203 L ${s.x + 12} 254 L ${s.x + 33} 254`" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.2" />
 
-          <!-- Dedicated Local XOR Gate -->
-          <text :x="s.x + 54" y="261" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
-            XOR sum={{ s.pi }}^{{ s.cIn }}={{ s.sum }}
+          <!-- Incoming CIN right-edge tap -> BOTH MUX2 bottom-right pin (y=232) AND XOR bottom pin (y=264) -->
+          <path
+            :d="`M ${s.x + 108} 225 L ${s.x + 92} 225 L ${s.x + 92} 232 L ${s.x + 76} 232`"
+            fill="none"
+            :stroke="s.cIn ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+            :stroke-width="s.cIn ? 1.8 : 1.2"
+          />
+          <circle :cx="s.x + 92" cy="232" r="2.2" :fill="s.cIn ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'" />
+          <path
+            :d="`M ${s.x + 92} 232 L ${s.x + 92} 245 L ${s.x + 18} 245 L ${s.x + 18} 264 L ${s.x + 33} 264`"
+            fill="none"
+            :stroke="s.cIn ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+            :stroke-width="s.cIn ? 1.4 : 1.1"
+          />
+
+          <!-- Mirrored Right-to-Left Carry MUX on Copper Spine -->
+          <LogicGateSymbol
+            type="MUX2"
+            :x="s.x + 26"
+            :y="208"
+            :width="50"
+            :height="34"
+            :flip-x="true"
+            :stroke="s.cOut ? 'var(--hw-amber)' : 'var(--vp-c-brand-1)'"
+            :in-labels="['G', 'C']"
+            :label="`c${s.bit + 1}`"
+          />
+
+          <!-- Dedicated Local XOR Sum Gate (wired from P_i + CIN and out to bottom bus) -->
+          <LogicGateSymbol
+            type="XOR"
+            :x="s.x + 28"
+            :y="248"
+            :width="38"
+            :height="22"
+            stroke="var(--vp-c-brand-1)"
+          />
+          <polyline
+            :points="`${s.x + 66},259 ${s.x + 71},259 ${s.x + 71},275 ${s.x + 54},275`"
+            fill="none"
+            stroke="var(--vp-c-brand-1)"
+            stroke-width="1.3"
+          />
+          <text :x="s.x + 75" y="262" font-size="8.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
+            s={{ s.sum }}
           </text>
 
           <!-- Output drop wire into Switch-Matrix Output Bus -->
-          <line :x1="s.x + 54" y1="274" :x2="s.x + 54" y2="288" stroke="var(--vp-c-brand-1)" stroke-width="1.4" marker-end="url(#fg-arr-brand)" />
+          <line :x1="s.x + 54" y1="275" :x2="s.x + 54" y2="290" stroke="var(--vp-c-brand-1)" stroke-width="1.4" marker-end="url(#fg-arr-brand)" />
 
-          <!-- Dedicated Copper Carry Spine Wire (COUT -> CIN) -->
+          <!-- Dedicated Copper Carry Spine Wire (MUX narrow left exit -> next slice right CIN edge or Exit Slice) -->
           <line
-            :x1="s.x"
-            y1="228"
-            :x2="s.bit === 3 ? 91 : s.x - 16"
-            y2="228"
+            :x1="s.x + 26"
+            y1="225"
+            :x2="s.bit === 3 ? 96 : s.x - 16"
+            y2="225"
             :stroke="s.cOut ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
-            :stroke-width="s.cOut ? 2.6 : 1.4"
+            :stroke-width="s.cOut ? 2.4 : 1.3"
             :marker-end="s.cOut ? 'url(#fg-arr-on)' : 'url(#fg-arr-muted)'"
           />
         </g>
 
         <!-- Bit-0 Carry-In Initialization Feed -->
-        <line x1="636" y1="228" x2="595" y2="228" stroke="var(--hw-amber)" stroke-width="2.4" marker-end="url(#fg-arr-on)" />
-        <text x="642" y="220" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
+        <line
+          x1="636"
+          y1="225"
+          x2="594"
+          y2="225"
+          :stroke="cells.cInInit ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+          :stroke-width="cells.cInInit ? 2.4 : 1.4"
+          :marker-end="cells.cInInit ? 'url(#fg-arr-on)' : 'url(#fg-arr-muted)'"
+        />
+        <text x="642" y="217" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
           Bit 0 Init
         </text>
-        <text x="642" y="234" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+        <text x="642" y="231" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
           CIN[0]={{ cells.cInInit }}
         </text>
-        <text x="642" y="247" font-size="8" fill="var(--vp-c-text-2)">
+        <text x="642" y="244" font-size="8" fill="var(--vp-c-text-2)">
           (0 or c_in)
         </text>
 
-        <!-- Switch-Matrix Output Bus (Bottom) + Timing Readout -->
-        <rect x="20" y="290" width="700" height="28" rx="5" fill="var(--vp-c-bg-soft)" stroke="var(--hw-green)" stroke-width="1.2" />
-        <text x="370" y="308" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-green)">
-          Switch-Matrix Bus (sum Bits 3..0, c4): t_route_in + t_LUT + N*t_carry + t_XOR + t_route_out beats 6+ switch hops
+        <!-- Switch-Matrix Output Bus (Bottom) + Concrete Timing Comparison -->
+        <rect x="20" y="292" width="700" height="28" rx="5" fill="var(--vp-c-bg-soft)" stroke="var(--hw-green)" stroke-width="1.2" />
+        <text x="370" y="310" text-anchor="middle" font-size="8.8" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-green)">
+          Switch-Matrix Bus: 32 x ~0.1 ns copper carry (~3.2 ns) + 2 boundary hops &lt; 6+ switch hops (~6-12 ns)
         </text>
       </svg>
     </div>

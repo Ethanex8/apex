@@ -114,7 +114,7 @@ const calc = computed(() => {
         </text>
 
         <!-- Threshold Divider Line 2^32 -->
-        <line x1="358" y1="36" x2="358" y2="128" stroke="var(--vp-c-brand-1)" stroke-width="2" stroke-dasharray="4,2" />
+        <line x1="358" y1="36" x2="358" y2="112" stroke="var(--vp-c-brand-1)" stroke-width="2" stroke-dasharray="4,2" />
         <text x="358" y="28" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
           Threshold = 2^32 (0x1_0000_0000)
         </text>

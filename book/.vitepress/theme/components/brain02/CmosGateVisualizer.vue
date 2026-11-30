@@ -7,6 +7,7 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import MosfetSymbol from '../symbols/MosfetSymbol.vue'
 
 type GateKind = 'NOT' | 'NAND' | 'NOR' | 'AND'
 
@@ -122,16 +123,13 @@ const midNandOut = computed(() => (inA.value & inB.value) ^ 1)
 
         <!-- Mode 1: NOT Gate -->
         <g v-if="gate === 'NOT'">
-          <line x1="210" y1="22" x2="210" y2="118" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn ? 2.6 : 1.4" />
-          <rect x="174" y="48" width="72" height="44" rx="7" fill="var(--vp-c-bg)" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn ? 2 : 1.2" />
-          <circle cx="168" cy="70" r="4.5" fill="var(--vp-c-bg)" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'" stroke-width="1.5" />
-          <text x="210" y="67" text-anchor="middle" font-size="10" font-weight="700" :fill="pAOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">pMOS (A)</text>
-          <text x="210" y="83" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ pAOn ? 'ON' : 'OFF' }}</text>
+          <line x1="210" y1="22" x2="210" y2="46" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn ? 2.6 : 1.4" />
+          <line x1="210" y1="94" x2="210" y2="118" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn ? 2.6 : 1.4" />
+          <MosfetSymbol kind="pmos" :x="210" :y="70" :active="pAOn" :gate-len="38" gate-label="A" :state-text="pAOn ? 'ON' : 'OFF'" />
 
-          <line x1="210" y1="118" x2="210" y2="224" :stroke="nAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.6 : 1.4" />
-          <rect x="174" y="144" width="72" height="44" rx="7" fill="var(--vp-c-bg)" :stroke="nAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2 : 1.2" />
-          <text x="210" y="163" text-anchor="middle" font-size="10" font-weight="700" :fill="nAOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">nMOS (A)</text>
-          <text x="210" y="179" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ nAOn ? 'ON' : 'OFF' }}</text>
+          <line x1="210" y1="118" x2="210" y2="146" :stroke="nAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.6 : 1.4" />
+          <line x1="210" y1="194" x2="210" y2="224" :stroke="nAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.6 : 1.4" />
+          <MosfetSymbol kind="nmos" :x="210" :y="170" :active="nAOn" :gate-len="38" gate-label="A" :state-text="nAOn ? 'ON' : 'OFF'" />
 
           <line x1="210" y1="118" x2="394" y2="118" stroke="var(--vp-c-brand-1)" stroke-width="2.4" />
           <circle cx="210" cy="118" r="4" fill="var(--vp-c-brand-1)" />
@@ -140,29 +138,21 @@ const midNandOut = computed(() => (inA.value & inB.value) ^ 1)
         <!-- Mode 2 & 4: NAND and AND (NAND + NOT) -->
         <g v-else-if="gate === 'NAND' || gate === 'AND'">
           <!-- Parallel pMOS pull-ups -->
-          <line x1="142" y1="22" x2="142" y2="108" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn ? 2.4 : 1.3" />
-          <line x1="234" y1="22" x2="234" y2="108" :stroke="pBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pBOn ? 2.4 : 1.3" />
+          <line x1="142" y1="22" x2="142" y2="41" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn ? 2.4 : 1.3" />
+          <line x1="142" y1="89" x2="142" y2="108" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn ? 2.4 : 1.3" />
+          <line x1="234" y1="22" x2="234" y2="41" :stroke="pBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pBOn ? 2.4 : 1.3" />
+          <line x1="234" y1="89" x2="234" y2="108" :stroke="pBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pBOn ? 2.4 : 1.3" />
           <line x1="142" y1="108" x2="234" y2="108" stroke="var(--vp-c-brand-1)" stroke-width="2" />
 
-          <rect x="106" y="42" width="72" height="40" rx="6" fill="var(--vp-c-bg)" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn ? 1.9 : 1.1" />
-          <circle cx="101" cy="62" r="4" fill="var(--vp-c-bg)" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'" stroke-width="1.4" />
-          <text x="142" y="59" text-anchor="middle" font-size="9.5" font-weight="700" :fill="pAOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">pMOS (A)</text>
-          <text x="142" y="74" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ pAOn ? 'ON' : 'OFF' }}</text>
-
-          <rect x="198" y="42" width="72" height="40" rx="6" fill="var(--vp-c-bg)" :stroke="pBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pBOn ? 1.9 : 1.1" />
-          <circle cx="193" cy="62" r="4" fill="var(--vp-c-bg)" :stroke="pBOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'" stroke-width="1.4" />
-          <text x="234" y="59" text-anchor="middle" font-size="9.5" font-weight="700" :fill="pBOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">pMOS (B)</text>
-          <text x="234" y="74" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ pBOn ? 'ON' : 'OFF' }}</text>
+          <MosfetSymbol kind="pmos" :x="142" :y="65" :active="pAOn" :gate-len="30" gate-label="A" :state-text="pAOn ? 'ON' : 'OFF'" />
+          <MosfetSymbol kind="pmos" :x="234" :y="65" :active="pBOn" :gate-len="28" gate-label="B" :state-text="pBOn ? 'ON' : 'OFF'" />
 
           <!-- Series nMOS pull-downs -->
-          <line x1="188" y1="108" x2="188" y2="224" :stroke="nAOn && nBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn && nBOn ? 2.4 : 1.3" />
-          <rect x="152" y="122" width="72" height="36" rx="6" fill="var(--vp-c-bg)" :stroke="nAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 1.9 : 1.1" />
-          <text x="188" y="137" text-anchor="middle" font-size="9.5" font-weight="700" :fill="nAOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">nMOS (A)</text>
-          <text x="188" y="151" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ nAOn ? 'ON' : 'OFF' }}</text>
-
-          <rect x="152" y="172" width="72" height="36" rx="6" fill="var(--vp-c-bg)" :stroke="nBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nBOn ? 1.9 : 1.1" />
-          <text x="188" y="187" text-anchor="middle" font-size="9.5" font-weight="700" :fill="nBOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">nMOS (B)</text>
-          <text x="188" y="201" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ nBOn ? 'ON' : 'OFF' }}</text>
+          <line x1="188" y1="108" x2="188" y2="112" :stroke="nAOn && nBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn && nBOn ? 2.4 : 1.3" />
+          <line x1="188" y1="160" x2="188" y2="166" :stroke="nAOn && nBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn && nBOn ? 2.4 : 1.3" />
+          <line x1="188" y1="214" x2="188" y2="224" :stroke="nAOn && nBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn && nBOn ? 2.4 : 1.3" />
+          <MosfetSymbol kind="nmos" :x="188" :y="136" :active="nAOn" :gate-len="32" gate-label="A" :state-text="nAOn ? 'ON' : 'OFF'" />
+          <MosfetSymbol kind="nmos" :x="188" :y="190" :active="nBOn" :gate-len="32" gate-label="B" :state-text="nBOn ? 'ON' : 'OFF'" />
 
           <circle cx="188" cy="108" r="4" fill="var(--vp-c-brand-1)" />
           <template v-if="gate === 'NAND'">
@@ -170,23 +160,22 @@ const midNandOut = computed(() => (inA.value & inB.value) ^ 1)
           </template>
           <template v-else>
             <!-- Cleanly routed Stage-1 -> Stage-2 gate input rail -->
-            <line x1="188" y1="108" x2="318" y2="108" stroke="var(--vp-c-brand-1)" stroke-width="2" />
-            <text x="278" y="122" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+            <line x1="188" y1="108" x2="312" y2="108" stroke="var(--vp-c-brand-1)" stroke-width="2" />
+            <text x="268" y="122" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
               ~(A &amp; B)={{ midNandOut }}
             </text>
-            <polyline points="318,108 318,65 322,65" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.6" />
-            <polyline points="318,108 318,169 327,169" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.6" />
+            <polyline points="312,108 312,65 326,65" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.6" />
+            <polyline points="312,108 312,170 326,170" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.6" />
 
-            <line x1="360" y1="22" x2="360" y2="118" :stroke="midNandOut === 0 ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 0 ? 2.4 : 1.3" />
-            <rect x="327" y="46" width="66" height="38" rx="6" fill="var(--vp-c-bg)" :stroke="midNandOut === 0 ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 0 ? 1.9 : 1.1" />
-            <circle cx="322" cy="65" r="4" fill="var(--vp-c-bg)" :stroke="midNandOut === 0 ? 'var(--hw-green)' : 'var(--vp-c-text-2)'" stroke-width="1.4" />
-            <text x="360" y="63" text-anchor="middle" font-size="9" font-weight="700" :fill="midNandOut === 0 ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">Stage 2</text>
-            <text x="360" y="77" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">pMOS</text>
+            <line x1="360" y1="22" x2="360" y2="41" :stroke="midNandOut === 0 ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 0 ? 2.4 : 1.3" />
+            <line x1="360" y1="89" x2="360" y2="118" :stroke="midNandOut === 0 ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 0 ? 2.4 : 1.3" />
+            <MosfetSymbol kind="pmos" :x="360" :y="65" :active="midNandOut === 0" :gate-len="34" />
 
-            <line x1="360" y1="118" x2="360" y2="224" :stroke="midNandOut === 1 ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 1 ? 2.4 : 1.3" />
-            <rect x="327" y="150" width="66" height="38" rx="6" fill="var(--vp-c-bg)" :stroke="midNandOut === 1 ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 1 ? 1.9 : 1.1" />
-            <text x="360" y="167" text-anchor="middle" font-size="9" font-weight="700" :fill="midNandOut === 1 ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">Stage 2</text>
-            <text x="360" y="181" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">nMOS</text>
+            <line x1="360" y1="118" x2="360" y2="146" :stroke="midNandOut === 1 ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 1 ? 2.4 : 1.3" />
+            <line x1="360" y1="194" x2="360" y2="224" :stroke="midNandOut === 1 ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 1 ? 2.4 : 1.3" />
+            <MosfetSymbol kind="nmos" :x="360" :y="170" :active="midNandOut === 1" :gate-len="34" />
+
+            <text x="368" y="40" font-size="8.5" font-weight="700" fill="var(--vp-c-text-2)">Stg 2</text>
             <circle cx="360" cy="118" r="4" fill="var(--vp-c-brand-1)" />
             <line x1="360" y1="118" x2="394" y2="118" stroke="var(--vp-c-brand-1)" stroke-width="2.4" />
           </template>
@@ -194,28 +183,20 @@ const midNandOut = computed(() => (inA.value & inB.value) ^ 1)
 
         <!-- Mode 3: NOR Gate -->
         <g v-else>
-          <line x1="188" y1="22" x2="188" y2="128" :stroke="pAOn && pBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn && pBOn ? 2.4 : 1.3" />
-          <rect x="152" y="34" width="72" height="36" rx="6" fill="var(--vp-c-bg)" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn ? 1.9 : 1.1" />
-          <circle cx="147" cy="52" r="4" fill="var(--vp-c-bg)" :stroke="pAOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'" stroke-width="1.4" />
-          <text x="188" y="50" text-anchor="middle" font-size="9.5" font-weight="700" :fill="pAOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">pMOS (A)</text>
-          <text x="188" y="63" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ pAOn ? 'ON' : 'OFF' }}</text>
-
-          <rect x="152" y="82" width="72" height="36" rx="6" fill="var(--vp-c-bg)" :stroke="pBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pBOn ? 1.9 : 1.1" />
-          <circle cx="147" cy="100" r="4" fill="var(--vp-c-bg)" :stroke="pBOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'" stroke-width="1.4" />
-          <text x="188" y="98" text-anchor="middle" font-size="9.5" font-weight="700" :fill="pBOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">pMOS (B)</text>
-          <text x="188" y="111" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ pBOn ? 'ON' : 'OFF' }}</text>
+          <line x1="188" y1="22" x2="188" y2="26" :stroke="pAOn && pBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn && pBOn ? 2.4 : 1.3" />
+          <line x1="188" y1="74" x2="188" y2="78" :stroke="pAOn && pBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn && pBOn ? 2.4 : 1.3" />
+          <line x1="188" y1="126" x2="188" y2="128" :stroke="pAOn && pBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="pAOn && pBOn ? 2.4 : 1.3" />
+          <MosfetSymbol kind="pmos" :x="188" :y="50" :active="pAOn" :gate-len="32" gate-label="A" :state-text="pAOn ? 'ON' : 'OFF'" />
+          <MosfetSymbol kind="pmos" :x="188" :y="102" :active="pBOn" :gate-len="32" gate-label="B" :state-text="pBOn ? 'ON' : 'OFF'" />
 
           <line x1="142" y1="128" x2="234" y2="128" stroke="var(--vp-c-brand-1)" stroke-width="2" />
-          <line x1="142" y1="128" x2="142" y2="224" :stroke="nAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.4 : 1.3" />
-          <line x1="234" y1="128" x2="234" y2="224" :stroke="nBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nBOn ? 2.4 : 1.3" />
+          <line x1="142" y1="128" x2="142" y2="152" :stroke="nAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.4 : 1.3" />
+          <line x1="142" y1="200" x2="142" y2="224" :stroke="nAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.4 : 1.3" />
+          <line x1="234" y1="128" x2="234" y2="152" :stroke="nBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nBOn ? 2.4 : 1.3" />
+          <line x1="234" y1="200" x2="234" y2="224" :stroke="nBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nBOn ? 2.4 : 1.3" />
 
-          <rect x="106" y="154" width="72" height="40" rx="6" fill="var(--vp-c-bg)" :stroke="nAOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 1.9 : 1.1" />
-          <text x="142" y="172" text-anchor="middle" font-size="9.5" font-weight="700" :fill="nAOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">nMOS (A)</text>
-          <text x="142" y="186" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ nAOn ? 'ON' : 'OFF' }}</text>
-
-          <rect x="198" y="154" width="72" height="40" rx="6" fill="var(--vp-c-bg)" :stroke="nBOn ? 'var(--hw-green)' : 'var(--vp-c-divider)'" :stroke-width="nBOn ? 1.9 : 1.1" />
-          <text x="234" y="172" text-anchor="middle" font-size="9.5" font-weight="700" :fill="nBOn ? 'var(--hw-green)' : 'var(--vp-c-text-2)'">nMOS (B)</text>
-          <text x="234" y="186" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ nBOn ? 'ON' : 'OFF' }}</text>
+          <MosfetSymbol kind="nmos" :x="142" :y="176" :active="nAOn" :gate-len="30" gate-label="A" :state-text="nAOn ? 'ON' : 'OFF'" />
+          <MosfetSymbol kind="nmos" :x="234" :y="176" :active="nBOn" :gate-len="28" gate-label="B" :state-text="nBOn ? 'ON' : 'OFF'" />
 
           <circle cx="188" cy="128" r="4" fill="var(--vp-c-brand-1)" />
           <polyline points="188,128 394,128 394,118" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="2.4" />

@@ -7,6 +7,7 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
 type UnitKind = 'adder' | 'shifter' | 'logic' | 'reserved'
 
@@ -155,6 +156,12 @@ const evaluated = computed(() => {
           <marker id="alu-arr-off" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
             <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--vp-c-text-3)" />
           </marker>
+          <marker id="alu-arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-green)" />
+          </marker>
+          <marker id="alu-arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-purple)" />
+          </marker>
           <marker id="alu-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
             <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-amber)" />
           </marker>
@@ -185,19 +192,19 @@ const evaluated = computed(() => {
         <!-- Fanout Bus Lines: a (x=162) & b (x=180) feed all 3 parallel units -->
         <line x1="138" y1="44" x2="162" y2="44" stroke="var(--hw-green)" stroke-width="1.3" />
         <line x1="162" y1="44" x2="162" y2="198" stroke="var(--hw-green)" stroke-width="1.3" />
-        <line x1="162" y1="44" x2="208" y2="44" stroke="var(--hw-green)" stroke-width="1.3" marker-end="url(#alu-arr-off)" />
-        <line x1="162" y1="120" x2="208" y2="120" stroke="var(--hw-green)" stroke-width="1.3" marker-end="url(#alu-arr-off)" />
-        <line x1="162" y1="198" x2="208" y2="198" stroke="var(--hw-green)" stroke-width="1.3" marker-end="url(#alu-arr-off)" />
+        <line x1="162" y1="44" x2="208" y2="44" stroke="var(--hw-green)" stroke-width="1.3" marker-end="url(#alu-arr-green)" />
+        <line x1="162" y1="120" x2="208" y2="120" stroke="var(--hw-green)" stroke-width="1.3" marker-end="url(#alu-arr-green)" />
+        <line x1="162" y1="198" x2="208" y2="198" stroke="var(--hw-green)" stroke-width="1.3" marker-end="url(#alu-arr-green)" />
 
         <line x1="138" y1="138" x2="180" y2="138" stroke="var(--hw-purple)" stroke-width="1.3" />
         <line x1="180" y1="62" x2="180" y2="218" stroke="var(--hw-purple)" stroke-width="1.3" />
-        <line x1="180" y1="62" x2="208" y2="62" stroke="var(--hw-purple)" stroke-width="1.3" marker-end="url(#alu-arr-off)" />
-        <line x1="180" y1="138" x2="208" y2="138" stroke="var(--hw-purple)" stroke-width="1.3" marker-end="url(#alu-arr-off)" />
-        <line x1="180" y1="218" x2="208" y2="218" stroke="var(--hw-purple)" stroke-width="1.3" marker-end="url(#alu-arr-off)" />
+        <line x1="180" y1="62" x2="208" y2="62" stroke="var(--hw-purple)" stroke-width="1.3" marker-end="url(#alu-arr-purple)" />
+        <line x1="180" y1="138" x2="208" y2="138" stroke="var(--hw-purple)" stroke-width="1.3" marker-end="url(#alu-arr-purple)" />
+        <line x1="180" y1="218" x2="208" y2="218" stroke="var(--hw-purple)" stroke-width="1.3" marker-end="url(#alu-arr-purple)" />
 
         <!-- op Selector Bus routed along bottom to Result MUX and Unit 1 / Unit 2 control inputs -->
         <path
-          d="M 138 228 L 194 228 L 194 264 L 478 264 L 478 179"
+          d="M 138 228 L 194 228 L 194 264 L 491 264 L 491 178"
           fill="none"
           stroke="var(--hw-amber)"
           stroke-width="1.4"
@@ -322,18 +329,22 @@ const evaluated = computed(() => {
           :marker-end="activeOp.unit === 'logic' ? 'url(#alu-arr-on)' : 'url(#alu-arr-off)'"
         />
 
-        <!-- Result Multiplexer -->
-        <polygon
-          points="462,76 520,94 520,166 462,184"
-          fill="var(--vp-c-bg)"
-          stroke="var(--vp-c-brand-1)"
-          stroke-width="1.8"
+        <!-- Default 32'd0 wired tie-off into Result MUX -->
+        <line
+          x1="491"
+          y1="42"
+          x2="491"
+          y2="86"
+          :stroke="activeOp.unit === 'reserved' ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+          :stroke-width="activeOp.unit === 'reserved' ? 2 : 1.2"
+          :marker-end="activeOp.unit === 'reserved' ? 'url(#alu-arr-amber)' : 'url(#alu-arr-off)'"
         />
-        <text x="491" y="126" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-brand-1)">Result</text>
-        <text x="491" y="142" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-brand-1)">MUX</text>
-        <text x="491" y="68" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
+        <text x="491" y="34" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
           default: 32'd0
         </text>
+
+        <!-- Result Multiplexer Symbol -->
+        <LogicGateSymbol type="MUX2" :x="462" :y="76" :width="58" :height="108" label="MUX" />
 
         <!-- Result & Zero Outputs -->
         <line x1="520" y1="130" x2="554" y2="96" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#alu-arr-on)" />

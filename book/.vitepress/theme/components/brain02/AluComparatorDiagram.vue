@@ -7,6 +7,7 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
 type CmpMode = 'SLT' | 'SLTU' | 'SUB'
 
@@ -157,159 +158,183 @@ const evalState = computed(() => {
           {{ hex32(evalState.a) }}
         </text>
 
-        <!-- Operand B & Invert -->
-        <rect x="12" y="138" width="138" height="66" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-purple)" stroke-width="1.4" />
-        <text x="81" y="156" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-purple)">b (Bits 31..0)</text>
-        <text x="81" y="174" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+        <!-- Operand B & Inverter -->
+        <rect x="12" y="142" width="114" height="58" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-purple)" stroke-width="1.4" />
+        <text x="69" y="162" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-purple)">b (Bits 31..0)</text>
+        <text x="69" y="183" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
           {{ hex32(evalState.b) }}
         </text>
-        <text x="81" y="192" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          ~b = {{ hex32(evalState.bInv) }}
-        </text>
+        <line x1="126" y1="171" x2="140" y2="171" stroke="var(--hw-purple)" stroke-width="1.5" />
+        <LogicGateSymbol type="NOT" :x="140" :y="158" :width="30" :height="26" stroke="var(--hw-purple)" />
+        <line x1="170" y1="171" x2="190" y2="132" stroke="var(--vp-c-brand-1)" stroke-width="1.6" marker-end="url(#cmp-arr-brand)" />
 
-        <!-- Wires into 33-bit Subtractor -->
+        <!-- Wire from A into 33-bit Subtractor -->
         <line x1="150" y1="51" x2="190" y2="86" stroke="var(--vp-c-brand-1)" stroke-width="1.6" marker-end="url(#cmp-arr-brand)" />
-        <line x1="150" y1="170" x2="190" y2="132" stroke="var(--vp-c-brand-1)" stroke-width="1.6" marker-end="url(#cmp-arr-brand)" />
 
-        <!-- 33-Bit Adder/Subtractor Core (Widened for generous text padding) -->
-        <rect x="194" y="44" width="186" height="140" rx="9" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.8" />
-        <text x="287" y="66" text-anchor="middle" font-size="11" font-weight="700" fill="var(--vp-c-brand-1)">
+        <!-- 33-Bit Adder/Subtractor Core -->
+        <rect x="194" y="44" width="178" height="140" rx="9" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.8" />
+        <text x="283" y="66" text-anchor="middle" font-size="11" font-weight="700" fill="var(--vp-c-brand-1)">
           33-Bit Subtractor
         </text>
-        <text x="287" y="86" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+        <text x="283" y="86" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
           {carry_out, sum} = a + ~b + 1
         </text>
-        <line x1="208" y1="98" x2="366" y2="98" stroke="var(--vp-c-divider)" />
-        <text x="287" y="118" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+        <line x1="208" y1="98" x2="358" y2="98" stroke="var(--vp-c-divider)" />
+        <text x="283" y="118" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
           sum = {{ hex32(evalState.sum) }}
         </text>
-        <text x="287" y="140" text-anchor="middle" font-size="10" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
+        <text x="283" y="140" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
           carry_out (Bit 32) = {{ evalState.carryOut }}
         </text>
-        <text x="287" y="158" text-anchor="middle" font-size="10" font-family="var(--vp-font-family-mono)" fill="var(--hw-cyan)">
+        <text x="283" y="158" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-cyan)">
           sum[31] (sign) = {{ evalState.nFlag }}
         </text>
-        <text x="287" y="174" text-anchor="middle" font-size="10" font-family="var(--vp-font-family-mono)" fill="var(--hw-red)">
+        <text x="283" y="174" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-red)">
           V (overflow) = {{ evalState.vFlag }}
         </text>
 
-        <!-- Branch 1: SLTU (~carry_out) -->
+        <!-- Branch 1: SLTU (~carry_out) with NOT symbol -->
         <line
-          x1="380"
+          x1="372"
           y1="72"
-          x2="414"
+          x2="404"
           y2="48"
           :stroke="mode === 'SLTU' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
           :stroke-width="mode === 'SLTU' ? 2 : 1.2"
           :marker-end="mode === 'SLTU' ? 'url(#cmp-arr-brand)' : 'url(#cmp-arr-muted)'"
         />
         <rect
-          x="418"
+          x="408"
           y="22"
-          width="148"
+          width="136"
           height="52"
           rx="7"
           fill="var(--vp-c-bg)"
           :stroke="mode === 'SLTU' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
           :stroke-width="mode === 'SLTU' ? 1.8 : 1"
         />
-        <text x="492" y="42" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-text-1)">
-          SLTU = ~carry_out
+        <LogicGateSymbol
+          type="NOT"
+          :x="414"
+          :y="36"
+          :width="24"
+          :height="20"
+          :stroke="mode === 'SLTU' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-2)'"
+        />
+        <line x1="408" y1="46" x2="414" y2="46" :stroke="mode === 'SLTU' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'" stroke-width="1.2" />
+        <line x1="438" y1="46" x2="444" y2="46" :stroke="mode === 'SLTU' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'" stroke-width="1.2" />
+        <text x="492" y="42" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--vp-c-text-1)">
+          SLTU (~carry_out)
         </text>
-        <text x="492" y="61" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
-          lt_unsigned = {{ evalState.ltUnsigned }}
+        <text x="492" y="60" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
+          lt_u = {{ evalState.ltUnsigned }}
         </text>
 
         <!-- Branch 2: SUB (sum) -->
         <line
-          x1="380"
+          x1="372"
           y1="114"
-          x2="414"
+          x2="404"
           y2="114"
           :stroke="mode === 'SUB' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
           :stroke-width="mode === 'SUB' ? 2 : 1.2"
           :marker-end="mode === 'SUB' ? 'url(#cmp-arr-brand)' : 'url(#cmp-arr-muted)'"
         />
         <rect
-          x="418"
+          x="408"
           y="88"
-          width="148"
+          width="136"
           height="52"
           rx="7"
           fill="var(--vp-c-bg)"
           :stroke="mode === 'SUB' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
           :stroke-width="mode === 'SUB' ? 1.8 : 1"
         />
-        <text x="492" y="108" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-text-1)">
+        <text x="476" y="108" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-text-1)">
           SUB (sum[31:0])
         </text>
-        <text x="492" y="127" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
+        <text x="476" y="127" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
           {{ hex32(evalState.sum) }}
         </text>
 
-        <!-- Branch 3: SLT (sum[31] ^ V) -->
+        <!-- Branch 3: SLT (sum[31] ^ V) with XOR symbol -->
         <line
-          x1="380"
+          x1="372"
           y1="158"
-          x2="414"
+          x2="404"
           y2="180"
           :stroke="mode === 'SLT' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
           :stroke-width="mode === 'SLT' ? 2 : 1.2"
           :marker-end="mode === 'SLT' ? 'url(#cmp-arr-brand)' : 'url(#cmp-arr-muted)'"
         />
         <rect
-          x="418"
+          x="408"
           y="154"
-          width="148"
+          width="136"
           height="52"
           rx="7"
           fill="var(--vp-c-bg)"
           :stroke="mode === 'SLT' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
           :stroke-width="mode === 'SLT' ? 1.8 : 1"
         />
-        <text x="492" y="174" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-text-1)">
-          SLT = sum[31] ^ V
+        <LogicGateSymbol
+          type="XOR"
+          :x="413"
+          :y="169"
+          :width="26"
+          :height="20"
+          :stroke="mode === 'SLT' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-2)'"
+        />
+        <line x1="408" y1="175" x2="415" y2="175" :stroke="mode === 'SLT' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'" stroke-width="1.2" />
+        <line x1="408" y1="183" x2="415" y2="183" :stroke="mode === 'SLT' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'" stroke-width="1.2" />
+        <line x1="439" y1="179" x2="444" y2="179" :stroke="mode === 'SLT' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'" stroke-width="1.2" />
+        <text x="492" y="174" text-anchor="middle" font-size="8.8" font-weight="700" fill="var(--vp-c-text-1)">
+          SLT (sum[31] ^ V)
         </text>
-        <text x="492" y="193" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
-          lt_signed = {{ evalState.nFlag }} ^ {{ evalState.vFlag }} = {{ evalState.ltSigned }}
+        <text x="492" y="193" text-anchor="middle" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
+          {{ evalState.nFlag }} ^ {{ evalState.vFlag }} = {{ evalState.ltSigned }}
         </text>
 
-        <!-- Converging Branch Wires to Final Output Box -->
+        <!-- Converging Branch Wires into 3-to-1 Output MUX -->
         <line
-          x1="566"
+          x1="544"
           y1="48"
-          x2="588"
-          y2="92"
+          x2="560"
+          y2="90"
           :stroke="mode === 'SLTU' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
           :stroke-width="mode === 'SLTU' ? 2 : 1.1"
           :marker-end="mode === 'SLTU' ? 'url(#cmp-arr-brand)' : 'url(#cmp-arr-muted)'"
         />
         <line
-          x1="566"
+          x1="544"
           y1="114"
-          x2="588"
+          x2="560"
           y2="114"
           :stroke="mode === 'SUB' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
           :stroke-width="mode === 'SUB' ? 2 : 1.1"
           :marker-end="mode === 'SUB' ? 'url(#cmp-arr-brand)' : 'url(#cmp-arr-muted)'"
         />
         <line
-          x1="566"
+          x1="544"
           y1="180"
-          x2="588"
-          y2="136"
+          x2="560"
+          y2="138"
           :stroke="mode === 'SLT' ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
           :stroke-width="mode === 'SLT' ? 2 : 1.1"
           :marker-end="mode === 'SLT' ? 'url(#cmp-arr-brand)' : 'url(#cmp-arr-muted)'"
         />
 
-        <!-- Final Output Box (Wide enough for single-line 32-bit hex) -->
-        <rect x="592" y="64" width="98" height="100" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.8" />
-        <text x="641" y="86" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-text-2)">result</text>
-        <text x="641" y="114" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
+        <!-- 3-to-1 Output MUX Symbol -->
+        <LogicGateSymbol type="MUX2" :x="562" :y="74" :width="34" :height="80" label="op" />
+        <line x1="596" y1="114" x2="608" y2="114" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#cmp-arr-brand)" />
+
+        <!-- Final Output Box -->
+        <rect x="610" y="64" width="84" height="100" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.8" />
+        <text x="652" y="86" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-text-2)">result</text>
+        <text x="652" y="114" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
           {{ mode === 'SUB' ? hex32(evalState.result) : evalState.result }}
         </text>
-        <text x="641" y="144" text-anchor="middle" font-size="10" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+        <text x="652" y="144" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
           zero = {{ evalState.zero }}
         </text>
       </svg>

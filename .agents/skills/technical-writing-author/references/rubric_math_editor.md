@@ -17,4 +17,4 @@ Activate whenever a document includes headings, equations, derivations, quantita
 
 ## 3. Editorial Discipline & Clean Notation
 10. **Pacing, Proportional Lead-Ins & Formatting**: Verify calm 2–4 sentence bridges matching `<= 8`-word headings, proportional lead-ins across all groups in multi-category tables, Markdown tables over `3+` item prose catalogs, one-sentence-per-line formatting, and zero stiff `"Next we prove..."` announcements.
-11. **Clean Notation & Zero Standalone Example Headings**: Verify every symbol is defined before use and flag any standalone `### Example` / `#### Example` heading, exercise, problem set, or `<details>` toggle anywhere in the shard.
+11. **Clean Notation & Zero Standalone Example Headings**: Verify every symbol is defined before use, prefer compact power-of-two boundary notation ($2^{31}-1$) over 8+ digit decimal literals in derivations, and flag any standalone `### Example` / `#### Example` heading, exercise, problem set, or `<details>` toggle anywhere in the shard.

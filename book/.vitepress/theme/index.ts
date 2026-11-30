@@ -16,8 +16,10 @@ import TimerRolloverTearDiagram from './components/brain01/TimerRolloverTearDiag
 import TruncatingDivisionComparator from './components/brain01/TruncatingDivisionComparator.vue'
 import XapexMacDatapath from './components/brain01/XapexMacDatapath.vue'
 import CmosGateVisualizer from './components/brain02/CmosGateVisualizer.vue'
+import MuxCriticalPathDiagram from './components/brain02/MuxCriticalPathDiagram.vue'
 import FpgaFabricMatrixDiagram from './components/brain02/FpgaFabricMatrixDiagram.vue'
 import FpgaLutVisualizer from './components/brain02/FpgaLutVisualizer.vue'
+import HalfFullAdderDiagram from './components/brain02/HalfFullAdderDiagram.vue'
 import RippleCarryVisualizer from './components/brain02/RippleCarryVisualizer.vue'
 import CarryLookaheadTreeVisualizer from './components/brain02/CarryLookaheadTreeVisualizer.vue'
 import FpgaCarryChainVisualizer from './components/brain02/FpgaCarryChainVisualizer.vue'
@@ -27,6 +29,8 @@ import AluComparatorDiagram from './components/brain02/AluComparatorDiagram.vue'
 import BarrelShifterCascadeDiagram from './components/brain02/BarrelShifterCascadeDiagram.vue'
 import BarrelShifterVisualizer from './components/brain02/BarrelShifterVisualizer.vue'
 import AluDatapathExplorer from './components/brain02/AluDatapathExplorer.vue'
+import MosfetSymbol from './components/symbols/MosfetSymbol.vue'
+import LogicGateSymbol from './components/symbols/LogicGateSymbol.vue'
 import './custom.css'
 
 export default {
@@ -34,6 +38,8 @@ export default {
   Layout,
   enhanceApp({ app }) {
     app.component('MermaidDiagram', MermaidDiagram)
+    app.component('MosfetSymbol', MosfetSymbol)
+    app.component('LogicGateSymbol', LogicGateSymbol)
     app.component('BinaryAdditionCarryDiagram', BinaryAdditionCarryDiagram)
     app.component('UnsignedClockRing', UnsignedClockRing)
     app.component('ModularRingAdder', ModularRingAdder)
@@ -48,8 +54,10 @@ export default {
     app.component('TruncatingDivisionComparator', TruncatingDivisionComparator)
     app.component('XapexMacDatapath', XapexMacDatapath)
     app.component('CmosGateVisualizer', CmosGateVisualizer)
+    app.component('MuxCriticalPathDiagram', MuxCriticalPathDiagram)
     app.component('FpgaFabricMatrixDiagram', FpgaFabricMatrixDiagram)
     app.component('FpgaLutVisualizer', FpgaLutVisualizer)
+    app.component('HalfFullAdderDiagram', HalfFullAdderDiagram)
     app.component('RippleCarryVisualizer', RippleCarryVisualizer)
     app.component('CarryLookaheadTreeVisualizer', CarryLookaheadTreeVisualizer)
     app.component('FpgaCarryChainVisualizer', FpgaCarryChainVisualizer)

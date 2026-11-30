@@ -6,6 +6,7 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
 const shamt = ref<number>(13) // 8 + 4 + 1
 
@@ -78,46 +79,58 @@ const stageRows = computed(() =>
         </defs>
 
         <!-- Input Wire Bundle -->
-        <rect x="14" y="48" width="76" height="66" rx="6" fill="var(--vp-c-bg)" stroke="var(--hw-green)" stroke-width="1.4" />
-        <text x="52" y="75" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-green)">Input Word</text>
-        <text x="52" y="94" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">Bits 31..0</text>
-        <line x1="90" y1="81" x2="108" y2="81" stroke="var(--vp-c-brand-1)" stroke-width="2" marker-end="url(#cas-arr)" />
+        <rect x="12" y="48" width="76" height="66" rx="6" fill="var(--vp-c-bg)" stroke="var(--hw-green)" stroke-width="1.4" />
+        <text x="50" y="75" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-green)">Input Word</text>
+        <text x="50" y="94" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">Bits 31..0</text>
+        <line x1="88" y1="81" x2="108" y2="81" stroke="var(--vp-c-brand-1)" stroke-width="2" marker-end="url(#cas-arr)" />
 
         <g v-for="st in stageRows" :key="`st-${st.idx}`">
-          <rect
-            :x="st.x"
-            y="28"
-            width="92"
-            height="104"
-            rx="7"
-            :fill="st.active ? 'var(--vp-c-brand-soft)' : 'var(--vp-c-bg)'"
-            :stroke="st.active ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
-            :stroke-width="st.active ? 1.8 : 1.1"
-          />
-          <text :x="st.x + 46" y="48" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-text-1)">
+          <text :x="st.x + 46" y="26" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-text-1)">
             Stage {{ st.idx }}
           </text>
-          <text :x="st.x + 46" y="65" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-            32 x 2:1 MUX
-          </text>
-          <!-- Bypass vs Shifted Wire inside stage box -->
-          <line :x1="st.x + 12" y1="84" :x2="st.x + 80" y2="84" :stroke="!st.active ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'" :stroke-width="!st.active ? 2 : 1" />
-          <line :x1="st.x + 12" y1="98" :x2="st.x + 80" y2="112" :stroke="st.active ? 'var(--hw-amber)' : 'var(--vp-c-divider)'" :stroke-width="st.active ? 2.2 : 1" />
-          <text :x="st.x + 46" y="124" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="st.active ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'">
-            {{ st.active ? `Shift >> ${st.weight}` : 'Bypass (+0)' }}
+
+          <!-- Incoming bus splits into Bypass (pin 0) and Shifted >> weight (pin 1) -->
+          <circle :cx="st.x + 4" cy="81" r="2.6" fill="var(--vp-c-brand-1)" />
+          <path
+            :d="`M ${st.x + 4} 81 L ${st.x + 12} 66 L ${st.x + 24} 66`"
+            fill="none"
+            :stroke="!st.active ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
+            :stroke-width="!st.active ? 2 : 1.1"
+          />
+          <path
+            :d="`M ${st.x + 4} 81 L ${st.x + 12} 96 L ${st.x + 24} 96`"
+            fill="none"
+            :stroke="st.active ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+            :stroke-width="st.active ? 2 : 1.1"
+          />
+
+          <LogicGateSymbol
+            type="MUX2"
+            :x="st.x + 26"
+            :y="44"
+            :width="52"
+            :height="74"
+            :stroke="st.active ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
+            :fill="st.active ? 'var(--vp-c-brand-soft)' : 'var(--vp-c-bg)'"
+            :label-color="st.active ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-2)'"
+            :in-labels="['0', '1']"
+            :label="`>>${st.weight}`"
+          />
+          <text :x="st.x + 58" y="138" text-anchor="start" font-size="8.5" font-family="var(--vp-font-family-mono)" :fill="st.active ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'">
+            {{ st.active ? 'shift' : 'bypass' }}
           </text>
 
-          <!-- Control line from shamt bit -->
-          <line :x1="st.x + 46" y1="152" :x2="st.x + 46" y2="136" :stroke="st.active ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'" stroke-width="1.5" :marker-end="st.active ? 'url(#cas-arr-amber)' : 'url(#cas-arr-muted)'" />
-          <text :x="st.x + 46" y="168" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="st.active ? 'var(--hw-amber)' : 'var(--vp-c-text-2)'">
+          <!-- Control line from shamt bit into MUX2 select base -->
+          <line :x1="st.x + 52" y1="154" :x2="st.x + 52" y2="112" :stroke="st.active ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'" stroke-width="1.4" :marker-end="st.active ? 'url(#cas-arr-amber)' : 'url(#cas-arr-muted)'" />
+          <text :x="st.x + 52" y="169" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="st.active ? 'var(--hw-amber)' : 'var(--vp-c-text-2)'">
             shamt[{{ st.idx }}]={{ st.active ? 1 : 0 }}
           </text>
 
-          <!-- Bus wire to next stage -->
+          <!-- Bus wire from MUX output to next stage -->
           <line
-            :x1="st.x + 92"
+            :x1="st.x + 78"
             y1="81"
-            :x2="st.idx === 4 ? 668 : st.x + 108"
+            :x2="st.idx === 4 ? 668 : st.x + 112"
             y2="81"
             stroke="var(--vp-c-brand-1)"
             stroke-width="2"

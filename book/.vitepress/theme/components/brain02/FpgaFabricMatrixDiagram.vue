@@ -64,20 +64,20 @@ const routeMode = ref<RouteMode>('matrix')
           Perimeter Programmable I/O Banks (Board Pin Buffers)
         </text>
         <text x="370" y="298" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-text-2)">
-          Perimeter Programmable I/O Banks + Global Clock Tree (PLL Spine)
+          Perimeter Programmable I/O Banks + Global Clock-Synthesis Spine
         </text>
 
         <!-- Inner Silicon Die Core -->
         <rect x="28" y="38" width="684" height="242" rx="7" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" stroke-width="1.2" />
 
-        <!-- Hardened Block RAM & DSP Columns on Left -->
+        <!-- Hardened Block RAM & Multiplier Columns on Left -->
         <rect x="40" y="50" width="74" height="104" rx="6" fill="var(--vp-c-bg-soft)" stroke="var(--hw-purple)" stroke-width="1.4" />
         <text x="77" y="92" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-purple)">Block RAM</text>
         <text x="77" y="108" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">SRAM Arrays</text>
         <text x="77" y="122" text-anchor="middle" font-size="8" fill="var(--vp-c-text-3)">(Kilobit Mem)</text>
 
         <rect x="40" y="166" width="74" height="102" rx="6" fill="var(--vp-c-bg-soft)" stroke="var(--hw-cyan)" stroke-width="1.4" />
-        <text x="77" y="206" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-cyan)">18x18 DSP</text>
+        <text x="77" y="206" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-cyan)">18x18 Mult</text>
         <text x="77" y="222" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">Multipliers</text>
         <text x="77" y="236" text-anchor="middle" font-size="8" fill="var(--vp-c-text-3)">(Arithmetic)</text>
 
