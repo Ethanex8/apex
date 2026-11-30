@@ -2,7 +2,7 @@
   Purpose: Interactive Gowin GW2A 4-input Look-Up Table (LUT4) visualizer demonstrating how
            functions with varying CMOS transistor counts (AND, XOR, MUX, 3-Input Odd Parity)
            occupy one identical 16-bit SRAM LUT4 tile.
-  Usage:   Embedded as <FpgaLutVisualizer /> in Chapter 2 Section 1.2.
+  Usage:   Embedded as <FpgaLutVisualizer /> in Chapter 2 Section 1.3.
   Outputs: Single-column 16-row SRAM truth table with zero occluded wires feeding directly
            into the 16-to-1 multiplexer trapezoid, plus CMOS vs. FPGA comparison.
 -->
@@ -38,7 +38,7 @@ const SPECS: LutSpec[] = [
     id: 'MUX2',
     label: '2-to-1 MUX',
     cmosCount: '12T CMOS',
-    formula: 'F = I2 ? I1 : I0',
+    formula: 'F = (~I2 & I0) | (I2 & I1)',
     evalFn: (_i3, i2, i1, i0) => (i2 ? i1 : i0),
   },
   {
@@ -203,7 +203,7 @@ const outBit = computed<number>(() => activeRow.value.bitVal)
         <!-- Address Select Line I3..I0 -->
         <line x1="365" y1="296" x2="365" y2="262" stroke="var(--hw-amber)" stroke-width="1.8" marker-end="url(#lut-arr-amber)" />
         <text x="365" y="311" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
-          I[3:0] = 0b{{ inputs.toString(2).padStart(4, '0') }}
+          Inputs I3..I0 = 0b{{ inputs.toString(2).padStart(4, '0') }}
         </text>
 
         <!-- Output Wire F -->

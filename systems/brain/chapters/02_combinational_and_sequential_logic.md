@@ -9,11 +9,11 @@ The first half of this chapter constructs the 32-bit combinational **Arithmetic 
 Every physical logic signal inside the `brain` processor travels along microscopic copper tracks carrying either a low voltage (0 V) representing binary 0 or a high supply voltage ($V_{\text{DD}}$) representing binary 1.
 Because no circuit can charge wire voltages instantaneously, hardware separates stateless gate networks that continuously recompute values from clocked memory elements that capture results at discrete ticks.
 
-### Transistors, RC Delay, and CMOS Gates
+### MOSFET Switches and CMOS Gates
 
 A **combinational circuit** connects voltage-controlled switches whose steady output depends strictly on the current voltages at its inputs, never on past inputs.
 Inside modern digital chips, each physical switch is a **Metal-Oxide-Semiconductor Field-Effect Transistor** (**MOSFET**) arranged in complementary pull-up and pull-down pairs (**Complementary Metal-Oxide-Semiconductor**, or CMOS).
-In that pair, an **nMOS** transistor connects an output wire downward to ground (`GND`, 0) when its input is HIGH (1), whereas a **pMOS** transistor connects upward to supply $V_{\text{DD}}$ (1) when its input is LOW (0).
+In that pair, an **nMOS** transistor connects an output wire downward to ground (GND, 0 V) when its input is HIGH (1), whereas a **pMOS** transistor connects upward to supply $V_{\text{DD}}$ (1) when its input is LOW (0).
 
 Every conducting transistor channel resists current flow (**resistance**, $R$), while every transistor output terminal (**drain**, capacitance $C_d$) plus copper wire attached to the output node stores electric charge (**capacitance**, $C$).
 When transistors wire in **series**, current flows through each channel one after another so their resistances add ($R_{\text{total}} = R_1 + R_2 + \dots + R_k$); when transistor drains share one output wire in **parallel**, all charge buckets charge to the same node voltage simultaneously so their capacitances add ($C_{\text{total}} = C_1 + C_2 + \dots + C_k$).
@@ -24,21 +24,24 @@ Wiring pMOS pull-ups above the output wire and complementary nMOS pull-downs bel
 - **NAND Gate (4 Transistors)**: Two parallel pMOS transistors pull HIGH if either input is 0, while two series nMOS transistors pull LOW only when both inputs equal 1 (`~(a & b)`).
 - **NOR Gate (4 Transistors)**: Two series pMOS transistors pull HIGH only when both inputs equal 0, while two parallel nMOS transistors pull LOW if either input equals 1 (`~(a | b)`).
 
-Extending a single NAND or NOR gate to $k$ inputs (**fan-in** $k$) stacks $k$ series transistors on one side ($R_{\text{total}} = k R$) while hanging $k + 1$ transistor drains on the output node ($C_{\text{total}} = (k + 1) C_d$, counting all $k$ parallel transistors plus the single output-side transistor of the series stack).
-Under that scaling, doubling fan-in from $k = 2$ to $k = 4$ doubles path resistance ($2R \to 4R$) while raising output drain capacitance from $3 C_d$ to $5 C_d$, multiplying worst-case $R_{\text{total}} \times C_{\text{total}}$ switching delay from $6 R C_d$ to $20 R C_d$ ($3.33\times$, more than three times) unless large gates are factored into shallow trees.
-
-Because single CMOS stages naturally invert inputs, non-inverting gates and compound selectors are **composite circuits** built by combining primitives:
+Because single CMOS stages naturally invert inputs, non-inverting gates and compound selectors are **composite circuits** built either by cascading inverting primitives or by wiring **pass-transistor switches**.
+Unlike rail-to-rail pull-up/pull-down inverters, a pass-transistor switch places a MOSFET inline between an input wire and an output wire to steer a signal across when enabled, while **cross-coupled switches** route true and inverted input copies symmetrically:
 
 | Gate | Construction and Behavior | CMOS Transistors |
 | :--- | :--- | :---: |
 | **AND** | Four-transistor NAND stage followed by an inverter (1 when `a = 1` and `b = 1`) | 6 |
 | **OR** | Four-transistor NOR stage followed by an inverter (1 when `a = 1` or `b = 1`) | 6 |
-| **Exclusive-OR** (**XOR**) | Cross-coupled switches (1 when `a != b`) | 12 |
+| **Exclusive-OR** (**XOR**) | Cross-coupled pass-transistor switches (1 when `a != b`) | 12 |
 | **2-to-1 Multiplexer** (**MUX**) | Pass-transistor switch cell outputting `a` when `sel = 0` or `b` when `sel = 1` | 12 (20 as discrete gates) |
 
 <CmosGateVisualizer />
 
 Clicking `NOT`, `NAND`, `NOR`, and `AND` in the CMOS visualizer above illustrates why NAND and NOR execute in one inverting transistor stage while non-inverting AND must pay the combined RC switching delay of two sequential stages.
+
+### Fan-In Scaling and Critical Paths
+
+Extending a single NAND or NOR gate to $k$ inputs (**fan-in** $k$) stacks $k$ series transistors on one side ($R_{\text{total}} = k R$) while hanging $k + 1$ transistor drains on the output node ($C_{\text{total}} = (k + 1) C_d$, counting all $k$ parallel transistors plus the single output-side transistor of the series stack).
+Under that scaling, doubling fan-in from $k = 2$ to $k = 4$ doubles path resistance ($2R \to 4R$) while raising output drain capacitance from $3 C_d$ to $5 C_d$, multiplying worst-case $R_{\text{total}} \times C_{\text{total}}$ switching delay from $6 R C_d$ to $20 R C_d$ ($3.33\times$, more than three times) unless large gates are factored into shallow trees.
 Chaining logic stages from primary inputs to output `y` creates competing signal paths whose slowest end-to-end sequence sets overall **propagation delay** ($t_{\text{pd}}$) along the **critical path**.
 
 ```mermaid
@@ -53,19 +56,27 @@ flowchart TD
     OR1 -->|"Slowest Chain Sets t_pd"| OUT["Output Wire y"]
 ```
 
-As shown in the four-gate 2-to-1 MUX schematic above (inverter, two AND gates, and an OR gate totaling $2 + 6 + 6 + 6 = 20$ transistors rather than a compact 12-transistor pass-transistor cell), the upper select path from `sel` through the inverter (`~sel`), upper AND gate, and final OR gate traverses three gate stages while the lower `sel & b` path traverses two, making that three-stage upper branch the critical path that sets $t_{\text{pd}}$.
+As shown in the four-gate 2-to-1 MUX schematic above (inverter, two AND gates, and an OR gate totaling $2 + 6 + 6 + 6 = 20$ transistors rather than a compact 12-transistor pass-transistor cell), the inverted select path from `sel` through the inverter (`~sel`), the `~sel & a` AND gate, and the final OR gate traverses three gate stages while the `sel & b` branch traverses two, making that three-stage `~sel & a` branch the critical path that sets $t_{\text{pd}}$.
 
-### Mapping Logic onto FPGA Look-Up Tables
+### Mapping Logic onto the FPGA Fabric
 
-Rather than fabricating custom transistor masks for every gate, our Gowin GW2A target **Field-Programmable Gate Array**, or FPGA, implements combinational logic inside a grid of uniform **4-input Look-Up Tables** (**LUT4s**).
-Each LUT4 stores all 16 rows of an arbitrary 4-input truth table inside 16 microscopic Static Random-Access Memory (**SRAM**) configuration bits and uses the four input wires `I3..I0` to drive an internal 16-to-1 multiplexer selecting output bit `F` in one fixed lookup pass.
+Rather than fabricating custom transistor masks for every gate, our Gowin GW2A target **Field-Programmable Gate Array**, or FPGA, is organized as a two-dimensional silicon grid integrating four cooperating subsystems:
+- **Configurable Logic Tiles**: Identical logic cells arranged in columns, each pairing 4-input lookup tables (**LUT4s**) with dedicated local multiplexers (`MUX2_LUT5` through `MUX2_LUT8`, merging 5..8 inputs inside the tile), a hardwired carry slice, and clocked 1-bit registers for sequential state.
+- **Programmable Routing Switch Matrix**: Horizontal and vertical copper routing channels intersecting at **switch-matrix** junction boxes configured by microscopic **Static Random-Access Memory** (**SRAM**) switches, adding multi-nanosecond resistance and wire capacitance on every inter-tile hop.
+- **Hardened Memory, Arithmetic, and Clock Blocks**: Dedicated **Block RAM** arrays for kilobit tables, **Digital Signal Processing** (**DSP**) 18x18 multiplier blocks for fast integer products, and **Phase-Locked Loop** (**PLL**) clock generators driving a tightly aligned (low-skew) global clock spine.
+- **Perimeter I/O Banks**: Programmable pin buffers ringing the outer die edge to connect internal logic tracks to physical circuit-board pins.
 
-When a combinational equation uses five to eight inputs, neighboring LUT4 tiles pair through dedicated local multiplexers (`MUX2_LUT5` through `MUX2_LUT8`) inside the same logic tile before ever touching slower chip-wide routing wires.
+<FpgaFabricMatrixDiagram />
+
+Toggling between `Inter-Tile Switch-Matrix Route` and `Intra-Tile Local Merge` in the FPGA architecture map above shows why staying inside one tile avoids slow programmable switch-matrix hops.
+Inside each logic tile, every LUT4 stores all 16 rows of an arbitrary 4-input truth table inside 16 microscopic SRAM configuration bits and uses the four input wires `I3..I0` to drive an internal 16-to-1 multiplexer selecting output bit `F` in one fixed lookup pass.
+When a combinational equation requires five inputs, `MUX2_LUT5` uses the fifth input wire as a 2-to-1 selector between two neighboring LUT4 outputs inside the same tile (`MUX2_LUT6` through `MUX2_LUT8` cascade pairs of those merged stages up to eight inputs without crossing the switch matrix).
+
 On FPGA silicon, therefore, a 24-transistor 3-input odd-parity XOR (two cascaded 12-transistor XOR gates) or 12-transistor 2-to-1 MUX consumes the exact same single LUT4 tile and lookup latency as a 6-transistor AND gate because every $\le 4$-input truth table compiles to one 16-bit SRAM table.
 
 <FpgaLutVisualizer />
 
-Switching between `2-Input AND`, `2-Input XOR`, `2-to-1 MUX`, and `3-Input Odd Parity` in the LUT4 schematic above demonstrates how four distinct CMOS transistor counts map uniformly onto one identically sized 16-to-1 SRAM lookup tile.
+Switching between `2-Input AND`, `2-Input XOR`, `2-to-1 MUX`, and `3-Input Odd Parity` in the LUT4 schematic above demonstrates how four logic functions spanning three distinct CMOS transistor counts (6, 12, and 24 transistors) map uniformly onto one identically sized 16-to-1 SRAM lookup tile.
 
 ### Combinational Logic in SystemVerilog
 
@@ -78,7 +89,7 @@ Leaving an output wire unassigned along any conditional path inside an `always_c
 Because hardware cannot leave a driven wire undefined when an unhandled branch is active, the compiler inserts a **level-sensitive** storage element that passes inputs continuously while enabled and freezes its last output whenever the enable turns off, leaking stale state across operations.
 Assigning an explicit default value at the top of every `always_comb` block and closing every `case` statement with a `default:` branch eliminates latch inference completely.
 
-[`alu.sv`](../rtl/core/alu.sv) exposes five ports matching the 32-bit Base Integer (**RV32I**) datapath: two 32-bit operands `a` and `b`, a 4-bit operation selector `op` (selecting among the ten RV32I operations tabulated in Section 5.1), a 32-bit `result`, and a 1-bit `zero` flag indicating whether `result` equals zero so downstream branch comparisons avoid adding a separate equality comparator.
+[`alu.sv`](../rtl/core/alu.sv) exposes five ports matching the 32-bit Base Integer (**RV32I**) datapath: two 32-bit operands `a` and `b`, a 4-bit operation selector `op` (selecting among the ten RV32I operations via named `ALU_*` constants defined in Section 5.1), a 32-bit `result`, and a 1-bit `zero` flag indicating whether `result` equals zero so downstream branch comparisons avoid adding a separate equality comparator.
 
 <!-- book-sync: alu["module alu".."ALU module port list"] -->
 <<< @/systems/brain/rtl/core/alu.sv#L30-L36
@@ -135,7 +146,7 @@ Each column behaves in one of two active roles:
 - **Carry Generate ($G_i = a_i \cdot b_i$)**: When both $a_i = 1$ and $b_i = 1$, column $i$ unconditionally produces outgoing carry $c_{i+1} = 1$ regardless of incoming carry $c_i$.
 - **Carry Propagate ($P_i = a_i \oplus b_i$)**: When exactly one of $a_i$ or $b_i$ equals 1, column $i$ forwards incoming carry $c_i$ untouched to $c_{i+1}$ (and when both inputs equal 0, $G_i = P_i = 0$ kills any incoming carry).
 
-Writing the outgoing carry $c_{i+1}$ of column $i$ in terms of those two precomputed flags gives the boolean recurrence $c_{i+1} = G_i \lor (P_i \cdot c_i)$.
+Writing the outgoing carry $c_{i+1}$ of column $i$ in terms of those two precomputed flags gives the boolean recurrence $c_{i+1} = G_i \lor (P_i \cdot c_i)$, starting from boundary carry-in $c_0$ (`0` for plain addition, or an external `c_in`).
 Unrolling that recurrence from $c_0$ across a 4-bit group replaces serial ripple wires with direct parallel logic driven strictly by $c_0$ and the local $G_i, P_i$ signals.
 
 For Bit 0, $c_1 = G_0 \lor (P_0 \cdot c_0)$ settles directly from primary inputs.
@@ -149,38 +160,55 @@ $$c_3 = G_2 \lor (P_2 \cdot G_1) \lor (P_2 \cdot P_1 \cdot G_0) \lor (P_2 \cdot 
 
 $$c_4 = G_3 \lor (P_3 \cdot G_2) \lor (P_3 \cdot P_2 \cdot G_1) \lor (P_3 \cdot P_2 \cdot P_1 \cdot G_0) \lor (P_3 \cdot P_2 \cdot P_1 \cdot P_0 \cdot c_0)$$
 
-Remembering Section 1.1's RC fan-in law explains why flat unrolling cannot continue straight to 32 bits: a flat 33-input gate stacks 33 series transistors ($33 R$) while loading the output with 34 parallel drains ($34 C_d$), stalling switching far worse than a ripple chain.
-Instead, wide adders keep fan-in capped at 5 inputs by organizing 4-bit blocks into a **hierarchical carry-lookahead adder tree**: Block 0 (Bits 3..0) exports one **group propagate** flag ($P^*_0 = P^*_{[3:0]}$) signaling that every column in the group propagates.
+Remembering Section 1.2's RC fan-in law explains why flat unrolling cannot continue straight to 32 bits: a flat 33-input gate stacks 33 series transistors ($33 R$) while loading the output with 34 parallel drains ($34 C_d$), stalling switching far worse than a ripple chain.
+Instead, wide adders keep fan-in capped at 5 inputs by organizing 4-bit blocks into a **hierarchical carry-lookahead adder tree** running in three cooperating phases from inputs to final sum bits.
 
-$$P^*_0 = P^*_{[3:0]} = P_3 \cdot P_2 \cdot P_1 \cdot P_0$$
+**Phase 1 (Upward Reduction Tree)**: Every bit column $i \in [0, N-1]$ computes $G_i$ and $P_i$ simultaneously in 1 gate delay, and each 4-bit leaf block $k$ summarizes whether all four bits propagate ($P^*_k$) or generate a carry internally ($G^*_k$):
 
-Block 0 simultaneously exports one **group generate** flag ($G^*_0 = G^*_{[3:0]}$) signaling that the 4-bit slice creates a carry internally.
+$$P^*_k = P_{4k+3} \cdot P_{4k+2} \cdot P_{4k+1} \cdot P_{4k}$$
 
-$$G^*_0 = G^*_{[3:0]} = G_3 \lor (P_3 \cdot G_2) \lor (P_3 \cdot P_2 \cdot G_1) \lor (P_3 \cdot P_2 \cdot P_1 \cdot G_0)$$
+$$G^*_k = G_{4k+3} \lor (P_{4k+3} \cdot G_{4k+2}) \lor (P_{4k+3} \cdot P_{4k+2} \cdot G_{4k+1}) \lor (P_{4k+3} \cdot P_{4k+2} \cdot P_{4k+1} \cdot G_{4k})$$
 
-In a 16-bit two-level tree, four 4-bit leaf blocks (`k = 0..3`) feed their $(G^*_k, P^*_k)$ pairs upward into one second-level lookahead block using the exact same recurrence to emit block carries $c_4, c_8, c_{12}, c_{16}$ in parallel and feed them back down.
+In a 16-bit two-level tree, four leaf blocks ($k = 0..3$) send $(G^*_k, P^*_k)$ upward into one Level-2 unit; at $N = 32$ bits, two 16-bit Level-2 groups compute super-group pairs $(G^{**}_0, P^{**}_0)$ and $(G^{**}_1, P^{**}_1)$ via the same recurrence and feed a single Level-3 root, finishing the upward tree in $\lceil \log_4 32 \rceil = 3$ bounded-fan-in levels.
 
-$$c_4 = G^*_0 \lor (P^*_0 \cdot c_0), \qquad c_8 = G^*_1 \lor (P^*_1 \cdot G^*_0) \lor (P^*_1 \cdot P^*_0 \cdot c_0)$$
+**Phase 2 (Downward Carry Tree)**: Starting from $c_0$, the Level-3 root computes $c_{16}$ and $c_{32}$, both Level-2 units compute every 4-bit boundary carry ($c_4, c_8, c_{12}$ from $c_0$, and $c_{20}, c_{24}, c_{28}$ from $c_{16}$) in parallel using the identical lookahead recurrence, and each 4-bit block resolves internal carries $(c_{4k+1}, c_{4k+2}, c_{4k+3})$ simultaneously:
 
-Scaling to 32 bits repeats the same 4-way grouping one more level: eight 4-bit blocks feed two 16-bit Level-2 groups whose summaries feed a single Level-3 root, achieving $\lceil \log_4 32 \rceil = 3$ bounded-fan-in levels ($O(\log N)$).
+$$c_4 = G^*_0 \lor (P^*_0 \cdot c_0), \qquad c_{16} = G^{**}_0 \lor (P^{**}_0 \cdot c_0)$$
+
+$$c_8 = G^*_1 \lor (P^*_1 \cdot G^*_0) \lor (P^*_1 \cdot P^*_0 \cdot c_0)$$
+
+**Phase 3 (Parallel Sum Ladder)**: Every column already holds $P_i = a_i \oplus b_i$ from Phase 1, so once $c_i$ arrives from Phase 2, all $N$ columns evaluate their kept sum bits $s_i = P_i \oplus c_i$ simultaneously in one final parallel XOR gate stage.
+
+Counting bounded-fan-in gate levels (up to 5 inputs) quantifies the latency gain: a naive $N$-bit ripple adder pays 1 initial XOR stage, $N - 1$ two-level AND-OR carry hops ($2N - 2$), and 1 final XOR sum ($T_{\text{ripple}}(N) = 2N$ gate delays), whereas a 4-way lookahead tree pays 1 leaf stage, $2\lceil \log_4 N \rceil - 1$ two-level lookahead passes, and 1 final XOR ($T_{\text{CLA}}(N) = 4\lceil \log_4 N \rceil$ gate delays) in exchange for extra $O(N)$ lookahead gates and multi-track wiring:
+
+| Word Width $N$ | Ripple Delays ($2N$) | 4-Way CLA ($4\lceil \log_4 N \rceil$) | Speedup |
+| :---: | :---: | :---: | :---: |
+| 4 bits | 8 stages | 4 stages | $2.0\times$ |
+| 16 bits | 32 stages | 8 stages | $4.0\times$ |
+| 32 bits | 64 stages | 12 stages | $5.3\times$ |
 
 <CarryLookaheadTreeVisualizer />
 
-Testing `Full Tree Carry (0xFFFF + 1)` in the 16-bit hierarchical tree above shows Block 0 (`0xF + 0x1`) exporting $G^*_0 = 1$ ($P^*_0 = 0$) while Blocks 1 through 3 simultaneously export $P^* = 1$.
-Receiving those four pairs at once lets the Level-2 unit assert $c_4 = c_8 = c_{12} = c_{16} = 1$ in a single parallel pass before each block resolves its internal bit carries.
+Testing `Full Tree Carry (0xFFFF + 1)` in the 16-bit hierarchical tree above traces all three phases end-to-end: Phase 1 exports $G^*_0 = 1$ ($P^*_0 = 0$) and $P^*_1 = P^*_2 = P^*_3 = 1$, Phase 2 asserts $c_4 = c_8 = c_{12} = c_{16} = 1$ downward into internal carries, and Phase 3 drives the final XOR ladder $s_i = P_i \oplus c_i$ to `0x0000` (`c16 = 1`).
 
 ### Dedicated Carry Chains on FPGA Fabric
 
-While a hierarchical lookahead tree achieves $O(\log N)$ delay on custom silicon chips with dedicated wires, implementing multi-level tree wiring over an FPGA's programmable switch-matrix routing grid forces signals to hop through slow inter-tile switches that negate the lookahead speedup.
-To keep FPGA addition fast without spending extra LUT4 tiles on tree routing, Gowin GW2A silicon hardwires a dedicated high-speed copper carry spine directly between adjacent logic slices, turning each slice into a 1-bit **Gowin carry slice** (labeled an ALU cell in vendor documentation, distinct from our processor ALU).
+While a hierarchical lookahead tree achieves $O(\log N)$ delay on custom silicon chips with dedicated wires, routing multi-level tree buses across an FPGA's programmable switch matrix forces signals through slow inter-tile SRAM switches that negate the lookahead speedup.
+Instead, our open-source hardware compiler **Yosys** implements a complete $N$-bit FPGA adder across one vertically aligned column of configurable logic slices (**Gowin carry slices**, labeled ALU cells in vendor manuals) using four cooperating hardware pieces:
+- **Switch-Matrix Operand Delivery**: General routing channels deliver operand bits `a` and `b` from surrounding logic into all $N$ aligned slices simultaneously (incurring one boundary input routing delay $t_{\text{route\_in}}$), while a dedicated Bit-0 initialization feed supplies `CIN[0]` (`0` for plain addition, or `1` when injecting a carry-in).
+- **Per-Slice Lookup Logic**: Each slice's programmable lookup cells evaluate local propagate $P_i = a_i \oplus b_i$ and generate $G_i = a_i \cdot b_i$ in parallel across all $N$ columns in one lookup pass ($t_{\text{LUT}}$).
+- **Dedicated Copper Carry Spine**: A hardwired carry multiplexer (`COUT = P_i ? CIN : G_i`) sends `COUT` straight over direct intra-column copper to slice $i+1$'s `CIN` (paying one picosecond-scale hop $t_{\text{carry}}$ per bit), bypassing switch-matrix routing completely.
+- **Parallel Sum and Exit Slice**: Each slice pairs its carry multiplexer with a dedicated local XOR gate ($t_{\text{XOR}}$) computing `sum[i] = P_i ^ CIN` onto switch-matrix output tracks (paying one boundary exit routing delay $t_{\text{route\_out}}$), and when a wider circuit reads the final carry-out, Yosys appends one dummy top slice (`a = 0, b = 0`) to copy `COUT[N-1]` off the copper spine back into general routing.
 
-Inside each Gowin carry slice, programmable lookup logic evaluates the local propagate bit $P_i = a_i \oplus b_i$ and generate bit $G_i = a_i \cdot b_i$.
-A dedicated hardwired carry multiplexer (`COUT = P_i ? CIN : G_i`) sends `COUT` straight along the adjacent copper spine into `CIN` of Bit $i+1$, bypassing general switch-matrix routing completely while a local XOR gate computes `sum[i] = P_i ^ CIN`.
-Our open-source hardware compiler **Yosys** detects 32-bit binary addition patterns (`a + b`) automatically and chains 32 hardwired carry slices together at speeds beating LUT lookahead trees.
+Because an intra-column copper carry hop $t_{\text{carry}}$ is tens of picoseconds—roughly 10 to 20 times faster than crossing a programmable switch-matrix junction ($t_{\text{switch}}$)—while $t_{\text{route\_in}}$ and $t_{\text{route\_out}}$ together incur only boundary entry/exit routing (on the order of two $t_{\text{switch}}$ hops total), total FPGA adder delay settles cleanly:
+
+$$T_{\text{FPGA-adder}}(N) = t_{\text{route\_in}} + t_{\text{LUT}} + N \, t_{\text{carry}} + t_{\text{XOR}} + t_{\text{route\_out}}$$
+
+Chaining 32 intra-column copper carry hops under that formula finishes faster and in fewer tiles than a 3-level LUT4 lookahead tree forced across 6+ switch-matrix hops.
 
 <FpgaCarryChainVisualizer />
 
-Toggling `CIN[0]` and individual bits of `a` and `b` in the FPGA fabric diagram above contrasts slow general LUT4 switch-matrix hops against direct `COUT -> CIN` carry propagation along the dedicated copper spine.
+Toggling `CIN[0]` and individual bits of `a` and `b` in the full-column FPGA diagram above contrasts multi-nanosecond switch-matrix hops against single-boundary switch-matrix operand delivery and exit routing around zero-switch-hop LUT $P_i/G_i$ evaluation, the copper carry spine, and local XOR sum gates.
 
 ## 3. Unified Subtraction and Comparisons
 
@@ -193,12 +221,12 @@ Chapter 1 proved that negating a 32-bit two's-complement integer equals invertin
 Because subtracting $b$ means adding $-b$, hardware toggles a single control bit `is_sub` to invert all 32 bits of `b` (`b_eff = is_sub ? ~b : b`) and injects `is_sub` directly into Bit 0's carry-in.
 
 Extending both operands to 33 bits (`{1'b0, a}` and `{1'b0, b_eff}`) prevents Bit 31's carry-out from dropping off the end of the word, capturing it in Bit 32 via `{carry_out, sum} = {1'b0, a} + {1'b0, b_eff} + {32'd0, is_sub}`.
-When `op` selects addition (`ALU_ADD`, defined alongside the other operation constants in Section 5.1), `is_sub` equals 0, so the unit evaluates `a + b + 0` and writes the lower 32 bits into `sum`.
-When `op` selects subtraction or comparison (`ALU_SUB`, `ALU_SLT`, or `ALU_SLTU`), `is_sub` equals 1, feeding `a + ~b + 1` through the exact same hardwired Gowin carry chain (plus one extra slice capturing Bit 32).
+When `op` selects addition (`ADD`), `is_sub` equals 0, so the unit evaluates `a + b + 0` and writes the lower 32 bits into `sum`.
+When `op` selects subtraction or comparison (`SUB`, `SLT`, or `SLTU`), `is_sub` equals 1, feeding `a + ~b + 1` through the exact same hardwired Gowin carry chain (plus one extra slice capturing Bit 32).
 
 <AdderSubtractorMuxDiagram />
 
-Switching `is_sub` between `0` (`ALU_ADD`) and `1` (`SUB / SLT / SLTU`) in the datapath schematic above shows one control wire steering both the 2-to-1 `~b` inversion multiplexer and the Bit-0 `c_in` wire simultaneously.
+Switching `is_sub` between `0` (`ADD`) and `1` (`SUB / SLT / SLTU`) in the datapath schematic above shows one control wire steering both the 2-to-1 `~b` inversion multiplexer and the Bit-0 `c_in` wire simultaneously.
 
 ### Unsigned Comparison from Carry Out
 
@@ -215,6 +243,10 @@ Because $a - b$ lies within $[-(2^{32} - 1), +(2^{32} - 1)]$, the exact sum $S_{
 
 Testing `a = 0` and `b = 1` confirms this rule concretely: $\bar{1} = 2^{32} - 2$ (`0xFFFF_FFFE`), so $S_{33} = 0 + (2^{32} - 2) + 1 = 2^{32} - 1$, giving `carry_out = 0` and `lt_unsigned = 1`.
 Testing equal operands `a = 5` and `b = 5` gives $S_{33} = 5 + (2^{32} - 6) + 1 = 2^{32}$, setting `carry_out = 1` and `lt_unsigned = 0`.
+
+<UnsignedBorrowThresholdDiagram />
+
+Selecting `0 vs 1 (Borrow)` versus `5 vs 5 (Equal)` on the 33-bit number line above shows Bit 32 (`carry_out`) flipping at exact threshold $2^{32}$ to distinguish unsigned borrow from no-borrow comparisons.
 
 ### Signed Comparison and Overflow Correction
 
@@ -268,10 +300,12 @@ Toggling individual bits of `shamt[4:0]` in the five-stage cascade schematic abo
 
 ### Shared Shifter with Bit Reversal
 
-Instead of duplicating a 160-multiplexer cascade for left shifts alongside right shifts, [`alu.sv`](../rtl/core/alu.sv) exploits symmetry: reversing input bits (`shift_in[i] = a[31-i]`), shifting right by $k$ through intermediate stages `s0` through `s4`, and reversing `s4` back (`shift_out[i] = s4[31-i]`) maps every source bit $i$ with $i + k \le 31$ to $(31 - i) - k$ and back to $31 - ((31 - i) - k) = i + k$, while bits with $i + k \ge 32$ shift out and `fill_bit = 0` fills vacated low lanes `k-1..0`, yielding an exact left shift by $k$.
-As noted in Section 1.3, each constant-bound `for` loop inside `always_comb` expands statically during synthesis into 32 parallel 2-to-1 multiplexers (one reversal layer on the input and one on the output), cutting total shifter multiplexers from 320 (two separate 5-stage cascades) down to 224 (160 shift-stage multiplexers plus 64 reversal multiplexers).
+Instead of duplicating a 160-multiplexer cascade for left shifts alongside right shifts, [`alu.sv`](../rtl/core/alu.sv) exploits symmetry by reversing input bits (`shift_in[i] = a[31-i]`), shifting right by $k$ through intermediate stages `s0` through `s4`, and reversing `s4` back (`shift_out[i] = s4[31-i]`).
+Across every bit position satisfying $i + k \le 31$, that round-trip maps source bit $i$ to $(31 - i) - k$ and back to $31 - ((31 - i) - k) = i + k$.
+Meanwhile, upper bits with $i + k \ge 32$ shift out past index 31 while `fill_bit = 0` fills the vacated low $k$ lanes (Bits $k-1..0$), yielding an exact left shift by $k$.
+As noted in Section 1.4, each constant-bound `for` loop inside `always_comb` expands statically during synthesis into 32 parallel 2-to-1 multiplexers (one reversal layer on the input and one on the output), cutting total shifter multiplexers from 320 (two separate 5-stage cascades) down to 224 (160 shift-stage multiplexers plus 64 reversal multiplexers).
 
-Selecting `fill_bit = (op == ALU_SRA) ? a[31] : 1'b0` injects 0 into vacated upper lanes during both logical right (`SRL`) and reversed left (`SLL`) shifts, while replicating sign bit `a[31]` during arithmetic right shifts (`SRA`).
+During arithmetic right shifts (`SRA`), hardware drives `fill_bit = a[31]` to replicate the sign bit, while logical right (`SRL`) and reversed left (`SLL`) shifts drive `fill_bit = 1'b0` to inject zeros into vacated lanes.
 
 <BarrelShifterVisualizer />
 

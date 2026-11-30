@@ -16,11 +16,13 @@ import TimerRolloverTearDiagram from './components/brain01/TimerRolloverTearDiag
 import TruncatingDivisionComparator from './components/brain01/TruncatingDivisionComparator.vue'
 import XapexMacDatapath from './components/brain01/XapexMacDatapath.vue'
 import CmosGateVisualizer from './components/brain02/CmosGateVisualizer.vue'
+import FpgaFabricMatrixDiagram from './components/brain02/FpgaFabricMatrixDiagram.vue'
 import FpgaLutVisualizer from './components/brain02/FpgaLutVisualizer.vue'
 import RippleCarryVisualizer from './components/brain02/RippleCarryVisualizer.vue'
 import CarryLookaheadTreeVisualizer from './components/brain02/CarryLookaheadTreeVisualizer.vue'
 import FpgaCarryChainVisualizer from './components/brain02/FpgaCarryChainVisualizer.vue'
 import AdderSubtractorMuxDiagram from './components/brain02/AdderSubtractorMuxDiagram.vue'
+import UnsignedBorrowThresholdDiagram from './components/brain02/UnsignedBorrowThresholdDiagram.vue'
 import AluComparatorDiagram from './components/brain02/AluComparatorDiagram.vue'
 import BarrelShifterCascadeDiagram from './components/brain02/BarrelShifterCascadeDiagram.vue'
 import BarrelShifterVisualizer from './components/brain02/BarrelShifterVisualizer.vue'
@@ -46,11 +48,13 @@ export default {
     app.component('TruncatingDivisionComparator', TruncatingDivisionComparator)
     app.component('XapexMacDatapath', XapexMacDatapath)
     app.component('CmosGateVisualizer', CmosGateVisualizer)
+    app.component('FpgaFabricMatrixDiagram', FpgaFabricMatrixDiagram)
     app.component('FpgaLutVisualizer', FpgaLutVisualizer)
     app.component('RippleCarryVisualizer', RippleCarryVisualizer)
     app.component('CarryLookaheadTreeVisualizer', CarryLookaheadTreeVisualizer)
     app.component('FpgaCarryChainVisualizer', FpgaCarryChainVisualizer)
     app.component('AdderSubtractorMuxDiagram', AdderSubtractorMuxDiagram)
+    app.component('UnsignedBorrowThresholdDiagram', UnsignedBorrowThresholdDiagram)
     app.component('AluComparatorDiagram', AluComparatorDiagram)
     app.component('BarrelShifterCascadeDiagram', BarrelShifterCascadeDiagram)
     app.component('BarrelShifterVisualizer', BarrelShifterVisualizer)

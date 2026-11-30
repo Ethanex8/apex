@@ -46,7 +46,7 @@ const trace = computed(() => {
     <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center">
       <span class="hw-label" style="margin: 0">Control:</span>
       <button type="button" class="hw-btn hw-mono" :class="{ active: !isSub }" @click="isSub = false">
-        is_sub = 0 (ALU_ADD)
+        is_sub = 0 (ADD)
       </button>
       <button type="button" class="hw-btn hw-mono" :class="{ active: isSub }" @click="isSub = true">
         is_sub = 1 (SUB / SLT / SLTU)

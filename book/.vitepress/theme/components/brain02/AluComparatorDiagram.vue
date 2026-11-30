@@ -99,7 +99,7 @@ const evalState = computed(() => {
 <template>
   <div class="hw-widget">
     <div class="hw-widget-header">
-      <div class="hw-widget-title">Comparison Flags from the 33-Bit Subtractor (SLT and SLTU)</div>
+      <div class="hw-widget-title">Signed Overflow Correction & Unified 33-Bit Output (SLT, SUB, SLTU)</div>
     </div>
 
     <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px">
@@ -125,7 +125,7 @@ const evalState = computed(() => {
         :class="{ active: mode === m }"
         @click="mode = m"
       >
-        ALU_{{ m }}
+        {{ m }}
       </button>
       <span class="hw-mono" style="font-size: 12px; color: var(--vp-c-text-2); margin-left: 6px">
         signed: {{ toSigned32(evalState.a) }} vs {{ toSigned32(evalState.b) }}
@@ -222,7 +222,7 @@ const evalState = computed(() => {
 
         <!-- Branch 2: SUB (sum) -->
         <line
-          x1="376"
+          x1="380"
           y1="114"
           x2="414"
           y2="114"
@@ -249,7 +249,7 @@ const evalState = computed(() => {
 
         <!-- Branch 3: SLT (sum[31] ^ V) -->
         <line
-          x1="376"
+          x1="380"
           y1="158"
           x2="414"
           y2="180"

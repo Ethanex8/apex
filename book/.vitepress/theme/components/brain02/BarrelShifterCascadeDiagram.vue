@@ -1,7 +1,7 @@
 <!--
   Purpose: Spatial 5-stage power-of-two barrel shifter cascade diagram showing how shamt = b[4:0]
            decomposes any 0..31 shift into 5 stages of 32 parallel 2:1 multiplexers (160 total vs 992).
-  Usage:   Embedded as <BarrelShifterCascadeDiagram /> in Chapter 2 Section 4.2.
+  Usage:   Embedded as <BarrelShifterCascadeDiagram /> in Chapter 2 Section 4.1.
   Outputs: Interactive shamt (0..31) selector showing active shift-by-1/2/4/8/16 stages and total shift distance.
 -->
 <script setup lang="ts">
