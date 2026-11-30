@@ -1,14 +1,14 @@
 <!--
-  Purpose: End-to-end 16-bit 2-level hierarchical Carry-Lookahead Adder Tree visualizer showing
-           Phase 1 (Leaf G_i/P_i + Upward G*/P* tree), Phase 2 (Level-2 parallel block carries c4..c16
-           + downward intra-block carries c_i), Phase 3 (Final XOR sum ladder s_i = P_i ^ c_i), and
-           explicit gate-delay comparison against naive ripple carry.
-  Usage:   Embedded as <CarryLookaheadTreeVisualizer /> in Chapter 2 Section 2.3.
-  Outputs: Presets (0xFFFF + 1, 0x0FFF + 1, etc.), clickable 4-bit block selector, full 3-phase
-           connected schematic with explicit s_i = P_i ^ c_i readout and ripple-vs-CLA timing bar.
+  Purpose: End-to-end 16-bit 2-level hierarchical Carry-Lookahead Adder Tree visualizer ordered strictly
+           top-to-bottom: Phase 1 (Leaf G_i/P_i & Group G*/P*), Phase 2 (Root Carry Tree c4..c16),
+           and Phase 3 (Selected Leaf Carries & Final XOR Sum Ladder s_i = P_i XOR c_i).
+  Usage:   Embedded as <CarryLookaheadTreeVisualizer /> in Chapter 2 Section 2.
+  Outputs: Collapsible presets, block selector, mobile-first sum readout, and phase-ordered SVG tree.
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import HwSvgDefs from '../symbols/HwSvgDefs.vue'
+import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
 interface TreePreset {
   label: string
@@ -24,7 +24,7 @@ const presets: TreePreset[] = [
 ]
 
 const selectedPresetIdx = ref<number>(0)
-const selectedBlock = ref<number>(0) // 0..3
+const selectedBlock = ref<number>(0)
 
 const activePreset = computed<TreePreset>(() => presets[selectedPresetIdx.value])
 
@@ -67,7 +67,6 @@ const tree = computed(() => {
     })
   }
 
-  // Phase 2: Level-2 Lookahead Unit evaluates block carries c0=0, c4, c8, c12, c16 in parallel.
   const blockCarries = [0]
   for (let blk = 0; blk < 4; blk++) {
     const prevC = blockCarries[blk]
@@ -81,7 +80,6 @@ const tree = computed(() => {
       const sums = []
       for (let i = 0; i < 4; i++) {
         const bitObj = blkObj.bitsAsc[i]
-        // Phase 3: Final sum bit s_i = P_i ^ c_i
         sums.push(bitObj.pi ^ carries[i])
         carries.push(bitObj.gi | (bitObj.pi & carries[i]))
       }
@@ -98,10 +96,9 @@ const tree = computed(() => {
         ...blkObj,
         cIn,
         cOut: blockCarries[idx + 1],
-        bitCarries: carries,
         bits: bitsWithSum,
         sum4,
-        x: [555, 385, 215, 45][idx], // B3 left -> B0 right
+        x: [552, 386, 220, 54][idx], // Block 3 left .. Block 0 right
       }
     })
     .reverse()
@@ -113,6 +110,7 @@ const tree = computed(() => {
     b,
     sum16,
     c16: blockCarries[4],
+    blockCarries,
     blocks: enrichedBlocks,
     detail,
   }
@@ -122,10 +120,13 @@ const tree = computed(() => {
 <template>
   <div class="hw-widget">
     <div class="hw-widget-header">
-      <div class="hw-widget-title">Complete 3-Phase Carry-Lookahead Adder Tree &amp; Sum Ladder (16-Bit View)</div>
+      <div class="hw-widget-title">16-Bit 3-Phase Carry-Lookahead Tree (Inputs → Root → XOR Sum Ladder)</div>
+    </div>
+    <div class="hw-widget-subtitle">
+      Select an input pair and 4-bit leaf block to follow upward (G*, P*) summaries, downward block carries, and parallel XOR sums
     </div>
 
-    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px">
+    <div class="hw-preset-pills is-collapsible" style="margin-bottom: 8px">
       <button
         v-for="(p, idx) in presets"
         :key="p.label"
@@ -137,9 +138,12 @@ const tree = computed(() => {
         {{ p.label }}
       </button>
     </div>
+    <select v-model="selectedPresetIdx" class="hw-preset-select hw-mono" aria-label="Lookahead input preset">
+      <option v-for="(p, idx) in presets" :key="p.label" :value="idx">{{ p.label }}</option>
+    </select>
 
-    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center">
-      <span class="hw-label" style="margin: 0">Inspect 4-Bit Leaf Block:</span>
+    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center">
+      <span class="hw-label" style="margin: 0">Inspect Block:</span>
       <button
         v-for="b in [3, 2, 1, 0]"
         :key="`sel-blk-${b}`"
@@ -148,150 +152,232 @@ const tree = computed(() => {
         :class="{ active: selectedBlock === b }"
         @click="selectedBlock = b"
       >
-        Block {{ b }} (Bits {{ b * 4 + 3 }}..{{ b * 4 }})
+        Block {{ b }} ({{ b * 4 + 3 }}..{{ b * 4 }})
       </button>
-      <span class="hw-mono" style="font-size: 12px; color: var(--vp-c-text-2); margin-left: 6px">
-        {{ hex4(tree.a) }} + {{ hex4(tree.b) }} = {{ hex4(tree.sum16) }} (c16={{ tree.c16 }})
-      </span>
     </div>
 
-    <div class="hw-mobile-scroll-hint">Swipe horizontally to trace Phase 1 up-tree, Phase 2 carries down, and Phase 3 XOR sum ladder</div>
+    <div class="hw-result-strip hw-mono">
+      <span style="color: var(--hw-sig-a)">{{ hex4(tree.a) }}</span>
+      <span>+</span>
+      <span style="color: var(--hw-sig-b)">{{ hex4(tree.b) }}</span>
+      <span style="color: var(--hw-sig-active); font-weight: 700">= {{ hex4(tree.sum16) }} (c₁₆={{ tree.c16 }})</span>
+      <span style="color: var(--hw-sig-carry)">carries: c₁₂={{ tree.blockCarries[3] }}, c₈={{ tree.blockCarries[2] }}, c₄={{ tree.blockCarries[1] }}</span>
+    </div>
+
+    <div class="hw-mobile-scroll-hint">Swipe horizontally to inspect all four 4-bit blocks and the XOR ladder</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
       <svg
-        viewBox="0 0 740 386"
+        viewBox="0 0 740 404"
         class="hw-svg-diagram"
         style="min-width: 580px"
         role="img"
-        aria-label="3-phase carry-lookahead adder showing upward group G*/P* reduction, Level-2 parallel carries, final XOR sum ladder s_i = P_i ^ c_i, and gate-delay speedup over ripple carry"
+        aria-label="Top-to-bottom 3-phase carry-lookahead tree: Phase 1 leaf G and P summaries, Phase 2 root carry resolution with c16 exit, Phase 3 per-block stubs, and parallel XOR sum gates"
       >
-        <defs>
-          <marker id="cla-up" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-green)" />
-          </marker>
-          <marker id="cla-dn" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-amber)" />
-          </marker>
-        </defs>
+        <HwSvgDefs prefix="cla" />
 
-        <!-- Phase Labels along Left Margin -->
-        <text x="16" y="42" font-size="8.5" font-weight="700" fill="var(--hw-amber)">P2</text>
-        <text x="16" y="158" font-size="8.5" font-weight="700" fill="var(--hw-green)">P1</text>
-        <text x="16" y="254" font-size="8.5" font-weight="700" fill="var(--vp-c-brand-1)">P3</text>
+        <!-- Phase markers strictly top-to-bottom: P1 -> P2 -> P3 -->
+        <text x="18" y="48" font-size="10" font-weight="700" fill="var(--hw-sig-a)">P1</text>
+        <text x="18" y="148" font-size="10" font-weight="700" fill="var(--hw-sig-carry)">P2</text>
+        <text x="18" y="294" font-size="10" font-weight="700" fill="var(--hw-sig-active)">P3</text>
 
-        <!-- Phase 2 Top: Level 2 Group Lookahead Unit -->
-        <rect x="38" y="12" width="666" height="58" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.8" />
-        <text x="371" y="32" text-anchor="middle" font-size="11" font-weight="700" fill="var(--vp-c-brand-1)">
-          Phase 2 (Top): Level-2 Super-Lookahead Unit (c0 = 0 Boundary -&gt; Parallel Block Carries)
-        </text>
-        <text x="371" y="52" text-anchor="middle" font-size="10" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          c4 = G0* | P0*·c0 = {{ tree.blocks[3].cOut }};  c8 = {{ tree.blocks[2].cOut }};  c12 = {{ tree.blocks[1].cOut }};  c16 = {{ tree.c16 }}
-        </text>
-
-        <!-- Four Level-1 4-Bit Blocks (Phase 1 Up & Phase 3 Sum Out) -->
+        <!-- Phase 1 (Top): 4-Bit Leaf Summary Blocks exporting G*, P* only -->
         <g v-for="blk in tree.blocks" :key="`tree-blk-${blk.blk}`">
-          <!-- Upward wire: G* / P* into Level-2 -->
-          <line
-            :x1="blk.x + 34"
-            y1="122"
-            :x2="blk.x + 34"
-            y2="74"
-            :stroke="blk.gGroup || blk.pGroup ? 'var(--hw-green)' : 'var(--vp-c-text-3)'"
-            :stroke-width="blk.gGroup || blk.pGroup ? 1.8 : 1.1"
-            marker-end="url(#cla-up)"
+          <rect
+            :x="blk.x"
+            y="14"
+            width="142"
+            height="64"
+            rx="7"
+            :fill="selectedBlock === blk.blk ? 'var(--vp-c-brand-soft)' : 'var(--vp-c-bg)'"
+            :stroke="selectedBlock === blk.blk ? 'var(--hw-sig-active)' : 'var(--vp-c-divider)'"
+            :stroke-width="selectedBlock === blk.blk ? 2 : 1.2"
           />
+          <text :x="blk.x + 71" y="33" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--vp-c-text-1)">
+            Block {{ blk.blk }} ({{ blk.range }})
+          </text>
+          <text :x="blk.x + 71" y="50" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+            a=0x{{ blk.a4.toString(16).toUpperCase() }}, b=0x{{ blk.b4.toString(16).toUpperCase() }}
+          </text>
           <text
-            :x="blk.x + 40"
-            y="96"
-            font-size="9"
+            :x="blk.x + 71"
+            y="68"
+            text-anchor="middle"
+            font-size="9.5"
             font-weight="700"
             font-family="var(--vp-font-family-mono)"
-            :fill="blk.gGroup ? 'var(--hw-green)' : blk.pGroup ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
+            :fill="blk.gGroup ? 'var(--hw-sig-a)' : blk.pGroup ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'"
           >
-            G*={{ blk.gGroup }} P*={{ blk.pGroup }}
+            G*{{ blk.blk }}={{ blk.gGroup }}, P*{{ blk.blk }}={{ blk.pGroup }}
           </text>
 
-          <!-- Downward wire: c_in from Level-2 -->
+          <!-- Tree edge down into Level-2 Root Lookahead -->
           <line
-            :x1="blk.x + 104"
-            y1="70"
-            :x2="blk.x + 104"
-            y2="118"
-            :stroke="blk.cIn ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
-            :stroke-width="blk.cIn ? 1.9 : 1.1"
-            marker-end="url(#cla-dn)"
+            :x1="blk.x + 42"
+            y1="78"
+            :x2="blk.x + 42"
+            y2="114"
+            :stroke="blk.gGroup || blk.pGroup ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'"
+            :stroke-width="blk.gGroup || blk.pGroup ? 1.8 : 1.1"
+            :marker-end="blk.gGroup || blk.pGroup ? 'url(#cla-arrow-a)' : 'url(#cla-arrow-muted)'"
+          />
+
+          <!-- Carry fanout down from Root Lookahead into each block's own Phase 3 stub -->
+          <line
+            :x1="blk.x + 71"
+            y1="172"
+            :x2="blk.x + 71"
+            y2="200"
+            :stroke="blk.cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'"
+            :stroke-width="selectedBlock === blk.blk || blk.cIn ? 2 : 1.2"
+            :marker-end="blk.cIn ? 'url(#cla-arrow-ctrl)' : 'url(#cla-arrow-muted)'"
           />
           <text
-            :x="blk.x + 110"
-            y="108"
-            font-size="9"
+            :x="blk.x + 79"
+            y="191"
+            font-size="9.5"
             font-weight="700"
             font-family="var(--vp-font-family-mono)"
-            :fill="blk.cIn ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+            :fill="blk.cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'"
           >
             c{{ blk.blk * 4 }}={{ blk.cIn }}
           </text>
 
-          <!-- 4-bit Leaf Block Rect -->
+          <!-- Phase 3 Per-Block Stub (each block consumes ONLY its own boundary carry c_{4k}) -->
           <rect
             :x="blk.x"
-            y="122"
-            width="136"
-            height="68"
-            rx="7"
+            y="204"
+            width="142"
+            height="30"
+            rx="6"
+            style="cursor: pointer"
             :fill="selectedBlock === blk.blk ? 'var(--vp-c-brand-soft)' : 'var(--vp-c-bg)'"
-            :stroke="selectedBlock === blk.blk ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
-            :stroke-width="selectedBlock === blk.blk ? 2 : 1.2"
+            :stroke="selectedBlock === blk.blk ? 'var(--hw-sig-active)' : 'var(--vp-c-divider)'"
+            :stroke-width="selectedBlock === blk.blk ? 1.8 : 1.1"
+            @click="selectedBlock = blk.blk"
           />
-          <text :x="blk.x + 68" y="140" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--vp-c-text-1)">
-            Block {{ blk.blk }} ({{ blk.range }})
-          </text>
-          <text :x="blk.x + 68" y="157" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-            a={{ blk.a4.toString(16).toUpperCase() }}, b={{ blk.b4.toString(16).toUpperCase() }}, c_in={{ blk.cIn }}
-          </text>
-          <text :x="blk.x + 68" y="177" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
-            sum Bits {{ blk.blk * 4 + 3 }}..{{ blk.blk * 4 }} = 0x{{ blk.sum4.toString(16).toUpperCase() }}
+          <text
+            :x="blk.x + 71"
+            y="223"
+            text-anchor="middle"
+            font-size="9.5"
+            font-weight="700"
+            font-family="var(--vp-font-family-mono)"
+            :fill="selectedBlock === blk.blk ? 'var(--hw-sig-active)' : 'var(--vp-c-text-2)'"
+            style="pointer-events: none"
+          >
+            Block {{ blk.blk }} Sum = 0x{{ blk.sum4.toString(16).toUpperCase() }}
           </text>
         </g>
 
-        <!-- Phase 2/3 Detail Inset for Selected 4-Bit Block: Local Carries + Final Sum Ladder s_i = P_i ^ c_i -->
-        <rect x="38" y="204" width="666" height="106" rx="8" fill="var(--vp-c-bg-soft)" stroke="var(--vp-c-divider)" />
-        <text x="52" y="224" font-size="10.5" font-weight="700" fill="var(--vp-c-brand-1)">
-          Phase 2 + 3 Inside Block {{ tree.detail.blk }} ({{ tree.detail.range }}): Local c_i Feeds Final Parallel XOR Sum Ladder (s_i = P_i ^ c_i)
+        <!-- Zoom funnel from selected Phase 3 block stub into expanded XOR Sum Ladder -->
+        <line
+          :x1="tree.detail.x"
+          y1="234"
+          x2="44"
+          y2="250"
+          stroke="var(--hw-sig-active)"
+          stroke-width="1.3"
+          stroke-dasharray="4,3"
+        />
+        <line
+          :x1="tree.detail.x + 142"
+          y1="234"
+          x2="712"
+          y2="250"
+          stroke="var(--hw-sig-active)"
+          stroke-width="1.3"
+          stroke-dasharray="4,3"
+        />
+
+        <!-- Phase 2 (Middle): Level-2 Root Lookahead Unit outputting boundary carry pins -->
+        <rect x="44" y="118" width="668" height="54" rx="8" fill="var(--vp-c-bg)" stroke="var(--hw-sig-carry)" stroke-width="1.6" />
+        <text x="378" y="137" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-sig-carry)">
+          Phase 2: Root Lookahead Unit (c₀ = 0 → Parallel Boundary Carries)
         </text>
+        <g v-for="lbl in [
+          { x: 132, name: 'c₁₆', val: tree.c16 },
+          { x: 256, name: 'c₁₂', val: tree.blockCarries[3] },
+          { x: 380, name: 'c₈', val: tree.blockCarries[2] },
+          { x: 504, name: 'c₄', val: tree.blockCarries[1] },
+          { x: 628, name: 'c₀', val: 0 },
+        ]" :key="lbl.name">
+          <rect
+            :x="lbl.x - 42"
+            y="144"
+            width="84"
+            height="22"
+            rx="5"
+            fill="var(--vp-c-bg-soft)"
+            :stroke="lbl.val ? 'var(--hw-sig-carry)' : 'var(--vp-c-divider)'"
+          />
+          <text
+            :x="lbl.x"
+            y="159"
+            text-anchor="middle"
+            font-size="9.5"
+            font-weight="700"
+            font-family="var(--vp-font-family-mono)"
+            :fill="lbl.val ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-2)'"
+          >
+            {{ lbl.name }} = {{ lbl.val }}
+          </text>
+        </g>
+        <!-- Explicit c16 carry-out arrow exiting left from Phase 2 -->
+        <line
+          x1="90"
+          y1="155"
+          x2="52"
+          y2="155"
+          :stroke="tree.c16 ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'"
+          :stroke-width="tree.c16 ? 2 : 1.2"
+          :marker-end="tree.c16 ? 'url(#cla-arrow-ctrl)' : 'url(#cla-arrow-muted)'"
+        />
+        <text x="32" y="159" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="tree.c16 ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'">
+          out
+        </text>
+
+        <!-- Phase 3 (Bottom): Selected Block Internal Carries & Parallel XOR Sum Ladder -->
+        <rect x="44" y="250" width="668" height="142" rx="8" fill="var(--vp-c-bg)" stroke="var(--hw-sig-active)" stroke-width="1.5" />
+        <text x="378" y="270" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-sig-active)">
+          Phase 3 Inspect: Block {{ tree.detail.blk }} ({{ tree.detail.range }}) Internal Carries &amp; XOR Sum Ladder (sᵢ = Pᵢ ⊕ cᵢ)
+        </text>
+
         <g v-for="(bitObj, idx) in tree.detail.bits" :key="`det-bit-${bitObj.bit}`">
           <rect
-            :x="56 + idx * 160"
-            y="234"
-            width="146"
-            height="64"
-            rx="6"
-            fill="var(--vp-c-bg)"
-            :stroke="bitObj.gi ? 'var(--hw-green)' : bitObj.pi ? 'var(--vp-c-brand-1)' : 'var(--vp-c-divider)'"
-            stroke-width="1.2"
+            :x="62 + idx * 160"
+            y="280"
+            width="148"
+            height="100"
+            rx="7"
+            fill="var(--vp-c-bg-soft)"
+            :stroke="bitObj.gi ? 'var(--hw-sig-a)' : bitObj.pi ? 'var(--hw-sig-active)' : 'var(--vp-c-divider)'"
           />
-          <text :x="129 + idx * 160" y="250" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+          <text :x="136 + idx * 160" y="298" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
             Bit {{ tree.detail.blk * 4 + bitObj.bit }}: G={{ bitObj.gi }} P={{ bitObj.pi }}
           </text>
-          <text :x="129 + idx * 160" y="268" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
-            c{{ tree.detail.blk * 4 + bitObj.bit }}={{ bitObj.cHere }} -&gt; c{{ tree.detail.blk * 4 + bitObj.bit + 1 }}={{ bitObj.cNext }}
+          <text :x="136 + idx * 160" y="314" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-carry)">
+            c{{ tree.detail.blk * 4 + bitObj.bit }}={{ bitObj.cHere }} → c{{ tree.detail.blk * 4 + bitObj.bit + 1 }}={{ bitObj.cNext }}
           </text>
-          <text :x="129 + idx * 160" y="286" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
-            s{{ tree.detail.blk * 4 + bitObj.bit }} = {{ bitObj.pi }} ^ {{ bitObj.cHere }} = {{ bitObj.si }}
+          <LogicGateSymbol
+            type="XOR"
+            :x="96 + idx * 160"
+            :y="326"
+            :width="36"
+            :height="24"
+            stroke="var(--hw-sig-active)"
+          />
+          <text :x="166 + idx * 160" y="342" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">
+            s{{ tree.detail.blk * 4 + bitObj.bit }}={{ bitObj.si }}
+          </text>
+          <text :x="136 + idx * 160" y="368" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+            {{ bitObj.pi }} ⊕ {{ bitObj.cHere }} = {{ bitObj.si }}
           </text>
         </g>
-
-        <!-- Gate-Delay Comparison Readout Strip -->
-        <rect x="38" y="320" width="666" height="56" rx="7" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" />
-        <text x="54" y="338" font-size="9.5" font-weight="700" fill="var(--vp-c-text-1)">
-          Timing Comparison (Bounded Fan-In &lt;= 5 Gate Stages vs. 2N Ripple):
-        </text>
-        <text x="54" y="353" font-size="9" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-green)">
-          16-Bit (L=2): T_CLA = 8 delays (1 leaf + 6 tree + 1 XOR) vs. T_ripple = 32 (4.0x faster)
-        </text>
-        <text x="54" y="368" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          32-Bit (L=3): T_CLA = 4*ceil(log4(32)) = 12 vs. T_ripple = 64 (5.3x faster; O(N) area)
-        </text>
       </svg>
+    </div>
+
+    <div class="hw-widget-caption">
+      Selected block nibble sum: Block {{ tree.detail.blk }} ({{ tree.detail.range }}) = 0x{{ tree.detail.sum4.toString(16).toUpperCase() }}.
     </div>
   </div>
 </template>

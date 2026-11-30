@@ -1,8 +1,8 @@
-<!-- Shared IEEE/ANSI distinctive-shape SVG schematic primitives for logic gates and 2:1 MUX trapezoids. -->
+<!-- Shared IEEE/ANSI distinctive-shape SVG schematic primitives for gates, MUXes, and arithmetic blocks. -->
 <script setup lang="ts">
 import { computed } from 'vue'
 
-export type LogicGateKind = 'NOT' | 'AND' | 'NAND' | 'OR' | 'NOR' | 'XOR' | 'MUX2'
+export type LogicGateKind = 'NOT' | 'AND' | 'NAND' | 'OR' | 'NOR' | 'XOR' | 'MUX2' | 'MUX' | 'ADDER' | 'MULT'
 
 const props = withDefaults(
   defineProps<{
@@ -16,8 +16,9 @@ const props = withDefaults(
     strokeWidth?: number
     label?: string
     labelColor?: string
-    inLabels?: [string, string] | []
+    inLabels?: string[]
     selectLabel?: string
+    selectWire?: boolean
     flipX?: boolean
   }>(),
   {
@@ -30,6 +31,7 @@ const props = withDefaults(
     labelColor: '',
     inLabels: () => [],
     selectLabel: '',
+    selectWire: false,
     flipX: false,
   },
 )
@@ -38,6 +40,7 @@ const BUBBLE_R = 3.6
 const hasBubble = computed(
   () => props.type === 'NOT' || props.type === 'NAND' || props.type === 'NOR',
 )
+const isMux = computed(() => props.type === 'MUX2' || props.type === 'MUX')
 const bodyW = computed(() => (hasBubble.value ? Math.max(16, props.width - 7) : props.width))
 const midY = computed(() => props.y + props.height / 2)
 
@@ -80,7 +83,18 @@ const bodyPath = computed(() => {
     ].join(' ')
   }
 
-  // MUX2 trapezoid
+  if (type === 'ADDER') {
+    return `M ${x} ${y} L ${x + w} ${y + h * 0.14} L ${x + w} ${y + h * 0.86} L ${x} ${y + h} L ${x} ${y + h * 0.62} L ${x + w * 0.18} ${y + h * 0.5} L ${x} ${y + h * 0.38} Z`
+  }
+
+  if (type === 'MULT') {
+    const cx = x + w / 2
+    const cy = y + h / 2
+    const r = Math.min(w, h) / 2
+    return `M ${cx - r} ${cy} A ${r} ${r} 0 1 0 ${cx + r} ${cy} A ${r} ${r} 0 1 0 ${cx - r} ${cy} Z`
+  }
+
+  // MUX2 / MUX trapezoid
   return `M ${x} ${y} L ${x + w} ${y + h * 0.18} L ${x + w} ${y + h * 0.82} L ${x} ${y + h} Z`
 })
 
@@ -95,16 +109,36 @@ const labelCenterX = computed(() => {
   if (props.type === 'NOT') return props.x + (props.flipX ? bodyW.value * 0.64 : bodyW.value * 0.36)
   if (props.type === 'OR' || props.type === 'NOR') return props.x + bodyW.value * 0.52
   if (props.type === 'XOR') return props.x + (props.flipX ? (bodyW.value - 6) * 0.48 : 6 + (bodyW.value - 6) * 0.52)
+  if (props.type === 'ADDER') return props.x + bodyW.value * 0.56
   return props.x + bodyW.value * 0.5
 })
 
 const shapeTransform = computed(() =>
   props.flipX ? `translate(${2 * props.x + props.width}, 0) scale(-1, 1)` : undefined,
 )
+
+const inPositions = computed(() => {
+  const n = props.inLabels.length
+  if (n < 2) return []
+  return props.inLabels.map((txt, idx) => {
+    const frac = n === 2 ? (idx === 0 ? 0.28 : 0.72) : (idx + 0.75) / (n + 0.5)
+    return { txt, y: props.y + props.height * frac + 3 }
+  })
+})
 </script>
 
 <template>
   <g :data-gate-type="type">
+    <line
+      v-if="isMux && selectWire"
+      :x1="x + width / 2"
+      :y1="y + height + 16"
+      :x2="x + width / 2"
+      :y2="y + height * 0.91"
+      stroke="var(--hw-sig-ctrl)"
+      stroke-width="1.6"
+    />
+
     <g :transform="shapeTransform">
       <path
         v-if="xorExtraArc"
@@ -132,29 +166,19 @@ const shapeTransform = computed(() =>
       />
     </g>
 
-    <!-- Optional input pin tags (e.g., 0 / 1 on MUX2) -->
-    <template v-if="inLabels.length === 2">
+    <template v-if="inPositions.length >= 2">
       <text
+        v-for="(pin, idx) in inPositions"
+        :key="idx"
         :x="flipX ? x + width - 6 : x + 6"
-        :y="y + height * 0.28 + 3"
+        :y="pin.y"
         :text-anchor="flipX ? 'end' : 'start'"
-        font-size="8.5"
+        font-size="9.5"
         font-weight="700"
         font-family="var(--vp-font-family-mono)"
         fill="var(--vp-c-text-2)"
       >
-        {{ inLabels[0] }}
-      </text>
-      <text
-        :x="flipX ? x + width - 6 : x + 6"
-        :y="y + height * 0.72 + 3"
-        :text-anchor="flipX ? 'end' : 'start'"
-        font-size="8.5"
-        font-weight="700"
-        font-family="var(--vp-font-family-mono)"
-        fill="var(--vp-c-text-2)"
-      >
-        {{ inLabels[1] }}
+        {{ pin.txt }}
       </text>
     </template>
 
@@ -163,7 +187,7 @@ const shapeTransform = computed(() =>
       :x="labelCenterX"
       :y="midY + 3.5"
       text-anchor="middle"
-      font-size="9"
+      font-size="9.5"
       font-weight="700"
       font-family="var(--vp-font-family-mono)"
       :fill="labelColor || stroke"
@@ -174,12 +198,12 @@ const shapeTransform = computed(() =>
     <text
       v-if="selectLabel"
       :x="x + width / 2"
-      :y="y + height - 4"
+      :y="selectWire ? y + height + 26 : y + height - 4"
       text-anchor="middle"
-      font-size="8"
+      font-size="9.5"
       font-weight="700"
       font-family="var(--vp-font-family-mono)"
-      fill="var(--hw-amber)"
+      fill="var(--hw-sig-ctrl)"
     >
       {{ selectLabel }}
     </text>

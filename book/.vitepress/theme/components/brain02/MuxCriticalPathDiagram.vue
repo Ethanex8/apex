@@ -1,6 +1,7 @@
-<!-- Four-gate 2-to-1 MUX structural schematic using standard IEEE/ANSI logic-gate symbols and highlighting the 3-stage ~sel critical path. -->
+<!-- Four-gate 2-to-1 MUX schematic highlighting permanent 3-stage structural critical path alongside active data selection. -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import HwSvgDefs from '../symbols/HwSvgDefs.vue'
 import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
 const selVal = ref<0 | 1>(0)
@@ -12,7 +13,7 @@ const topAnd = computed(() => (notSel.value & aVal.value ? 1 : 0))
 const botAnd = computed(() => (selVal.value & bVal.value ? 1 : 0))
 const yVal = computed(() => (topAnd.value | botAnd.value ? 1 : 0))
 
-const isCritActive = computed(() => selVal.value === 0)
+const isBranchA = computed(() => selVal.value === 0)
 </script>
 
 <template>
@@ -20,65 +21,62 @@ const isCritActive = computed(() => selVal.value === 0)
     <div class="hw-widget-header">
       <div class="hw-widget-title">Four-Gate 2-to-1 MUX Critical Path (~sel Traversal = 3 Gate Stages)</div>
     </div>
-    <div style="margin-bottom: 10px; font-size: 12.5px; color: var(--vp-c-text-2)">
-      Toggle sel, a, and b to compare the 3-gate (~sel &amp; a) critical path against the 2-gate (sel &amp; b) branch
+    <div class="hw-widget-subtitle">
+      Toggle sel, a, and b to separate the selected data path from the fixed 3-gate (~sel &amp; a) critical path (dashed red)
     </div>
 
-    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px">
-      <button type="button" class="hw-btn hw-mono" :class="{ active: selVal === 0 }" @click="selVal = 0">sel = 0 (Critical 3-Stage)</button>
-      <button type="button" class="hw-btn hw-mono" :class="{ active: selVal === 1 }" @click="selVal = 1">sel = 1 (Fast 2-Stage)</button>
+    <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px">
+      <button type="button" class="hw-btn hw-mono" :class="{ active: selVal === 0 }" @click="selVal = 0">sel = 0</button>
+      <button type="button" class="hw-btn hw-mono" :class="{ active: selVal === 1 }" @click="selVal = 1">sel = 1</button>
       <button type="button" class="hw-btn hw-mono" @click="aVal = aVal === 0 ? 1 : 0">a = {{ aVal }}</button>
       <button type="button" class="hw-btn hw-mono" @click="bVal = bVal === 0 ? 1 : 0">b = {{ bVal }}</button>
+    </div>
+
+    <div class="hw-result-strip hw-mono">
+      <span style="color: var(--hw-sig-active); font-weight: 700">y = {{ yVal }}</span>
+      <span style="color: var(--vp-c-text-2)">selected branch: {{ isBranchA ? 'a (3 stages)' : 'b (2 stages)' }}</span>
+      <span style="color: var(--hw-sig-critical)">structural critical path: ~sel &amp; a (3 stages, t_pd)</span>
     </div>
 
     <div class="hw-mobile-scroll-hint">Swipe horizontally to trace the 2-to-1 MUX gate stages</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
       <svg
-        viewBox="0 0 680 186"
+        viewBox="0 0 680 192"
         class="hw-svg-diagram"
         style="min-width: 520px"
         role="img"
-        aria-label="Discrete four-gate 2-to-1 MUX schematic showing NOT, two AND, and OR symbols"
+        aria-label="Discrete four-gate 2-to-1 MUX schematic showing permanent three-gate critical path overlay and active data branch"
       >
-        <defs>
-          <marker id="muxcp-arr-brand" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--vp-c-brand-1)" />
-          </marker>
-          <marker id="muxcp-arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-green)" />
-          </marker>
-          <marker id="muxcp-arr-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-purple)" />
-          </marker>
-          <marker id="muxcp-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-amber)" />
-          </marker>
-          <marker id="muxcp-arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--vp-c-text-3)" />
-          </marker>
-        </defs>
+        <HwSvgDefs prefix="muxcp" />
 
         <!-- Primary Inputs -->
-        <text x="20" y="34" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-green)">
+        <text x="20" y="34" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">
           a = {{ aVal }}
         </text>
-        <text x="20" y="70" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
+        <text x="20" y="70" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">
           sel = {{ selVal }}
         </text>
-        <text x="20" y="148" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-purple)">
+        <text x="20" y="148" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-b)">
           b = {{ bVal }}
         </text>
 
+        <!-- Permanent structural 3-gate critical-path dashed halo -->
+        <g stroke="var(--hw-sig-critical)" stroke-width="4.2" stroke-opacity="0.26" stroke-dasharray="6,3" fill="none">
+          <line x1="78" y1="66" x2="140" y2="66" />
+          <path d="M 184 66 L 236 66 L 236 52 L 298 52" />
+          <path d="M 352 41 L 414 41 L 414 78 L 478 78" />
+          <line x1="528" y1="87" x2="582" y2="87" />
+        </g>
+
         <!-- Input wires -->
-        <!-- a wire to AND1 top pin (y=30) -->
         <line
           x1="68"
           y1="30"
           x2="294"
           y2="30"
-          :stroke="aVal ? 'var(--hw-green)' : 'var(--vp-c-text-3)'"
+          :stroke="isBranchA && aVal ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'"
           stroke-width="1.8"
-          :marker-end="aVal ? 'url(#muxcp-arr-green)' : 'url(#muxcp-arr-muted)'"
+          :marker-end="isBranchA && aVal ? 'url(#muxcp-arrow-a)' : 'url(#muxcp-arrow-muted)'"
         />
 
         <!-- sel fanout to NOT and down to AND2 -->
@@ -87,95 +85,95 @@ const isCritActive = computed(() => selVal.value === 0)
           y1="66"
           x2="136"
           y2="66"
-          :stroke="isCritActive ? 'var(--hw-amber)' : 'var(--vp-c-text-2)'"
+          :stroke="isBranchA ? 'var(--hw-sig-active)' : 'var(--vp-c-text-2)'"
           stroke-width="1.8"
-          :marker-end="isCritActive ? 'url(#muxcp-arr-amber)' : 'url(#muxcp-arr-muted)'"
+          :marker-end="isBranchA ? 'url(#muxcp-arrow-active)' : 'url(#muxcp-arrow-muted)'"
         />
-        <circle cx="104" cy="66" r="3" fill="var(--hw-amber)" />
+        <circle cx="104" cy="66" r="3" fill="var(--hw-sig-ctrl)" />
         <path
           d="M 104 66 L 104 124 L 294 124"
           fill="none"
-          :stroke="!isCritActive ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+          :stroke="!isBranchA ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'"
           stroke-width="1.8"
-          :marker-end="!isCritActive ? 'url(#muxcp-arr-amber)' : 'url(#muxcp-arr-muted)'"
+          :marker-end="!isBranchA ? 'url(#muxcp-arrow-active)' : 'url(#muxcp-arrow-muted)'"
         />
 
-        <!-- b wire to AND2 bottom pin (y=144) -->
+        <!-- b wire to AND2 bottom pin -->
         <line
           x1="68"
           y1="144"
           x2="294"
           y2="144"
-          :stroke="bVal ? 'var(--hw-purple)' : 'var(--vp-c-text-3)'"
+          :stroke="!isBranchA && bVal ? 'var(--hw-sig-b)' : 'var(--vp-c-text-3)'"
           stroke-width="1.8"
-          :marker-end="bVal ? 'url(#muxcp-arr-purple)' : 'url(#muxcp-arr-muted)'"
+          :marker-end="!isBranchA && bVal ? 'url(#muxcp-arrow-b)' : 'url(#muxcp-arrow-muted)'"
         />
 
-        <!-- Stage 1: NOT (~sel) at x=140, y=50 (w=44, h=32) -->
+        <!-- Stage 1: NOT (~sel) -->
         <LogicGateSymbol
           type="NOT"
           :x="140"
           :y="50"
           :width="44"
           :height="32"
-          :stroke="isCritActive ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+          :stroke="isBranchA ? 'var(--hw-sig-active)' : 'var(--hw-sig-critical)'"
           label="1"
         />
-        <text x="162" y="96" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+        <text x="162" y="97" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
           ~sel = {{ notSel }}
         </text>
 
-        <!-- Wire from NOT output (x=184, y=66) to AND1 bottom pin (x=298, y=52) -->
+        <!-- Wire from NOT output to AND1 bottom pin -->
         <path
           d="M 184 66 L 236 66 L 236 52 L 294 52"
           fill="none"
-          :stroke="isCritActive ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+          :stroke="isBranchA ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'"
           stroke-width="1.8"
-          :marker-end="isCritActive ? 'url(#muxcp-arr-amber)' : 'url(#muxcp-arr-muted)'"
+          :marker-end="isBranchA ? 'url(#muxcp-arrow-active)' : 'url(#muxcp-arrow-muted)'"
         />
 
-        <!-- Stage 2a: AND1 (~sel & a) at x=298, y=22 (w=54, h=38) -->
+        <!-- Stage 2a: AND1 (~sel & a) -->
         <LogicGateSymbol
           type="AND"
           :x="298"
           :y="22"
           :width="54"
           :height="38"
-          :stroke="isCritActive ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+          :stroke="isBranchA ? 'var(--hw-sig-active)' : 'var(--hw-sig-critical)'"
           label="2"
         />
-        <text x="325" y="74" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+        <text x="325" y="75" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
           ~sel &amp; a = {{ topAnd }}
         </text>
 
-        <!-- Stage 2b: AND2 (sel & b) at x=298, y=115 (w=54, h=38) -->
+        <!-- Stage 2b: AND2 (sel & b) -->
         <LogicGateSymbol
           type="AND"
           :x="298"
           :y="115"
           :width="54"
           :height="38"
-          :stroke="!isCritActive ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
+          :stroke="!isBranchA ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'"
           label="1"
         />
-        <text x="325" y="167" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+        <text x="325" y="168" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
           sel &amp; b = {{ botAnd }}
         </text>
 
-        <!-- Wires to Stage 3 OR gate (x=470, y=66, w=58, h=42) -->
+        <!-- Wires to Stage 3 OR gate -->
         <path
           d="M 352 41 L 414 41 L 414 78 L 478 78"
           fill="none"
-          :stroke="isCritActive ? 'var(--hw-amber)' : 'var(--vp-c-text-3)'"
+          :stroke="isBranchA ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'"
           stroke-width="1.9"
-          :marker-end="isCritActive ? 'url(#muxcp-arr-amber)' : 'url(#muxcp-arr-muted)'"
+          :marker-end="isBranchA ? 'url(#muxcp-arrow-active)' : 'url(#muxcp-arrow-muted)'"
         />
         <path
           d="M 352 134 L 414 134 L 414 96 L 478 96"
           fill="none"
-          :stroke="!isCritActive ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'"
+          :stroke="!isBranchA ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'"
           stroke-width="1.9"
-          :marker-end="!isCritActive ? 'url(#muxcp-arr-brand)' : 'url(#muxcp-arr-muted)'"
+          :marker-end="!isBranchA ? 'url(#muxcp-arrow-active)' : 'url(#muxcp-arrow-muted)'"
         />
 
         <!-- Stage 3: OR gate -->
@@ -185,8 +183,8 @@ const isCritActive = computed(() => selVal.value === 0)
           :y="66"
           :width="58"
           :height="42"
-          :stroke="isCritActive ? 'var(--hw-amber)' : 'var(--vp-c-brand-1)'"
-          :label="isCritActive ? '3' : '2'"
+          :stroke="isBranchA ? 'var(--hw-sig-active)' : 'var(--hw-sig-active)'"
+          :label="isBranchA ? '3' : '2'"
         />
 
         <!-- Output y wire -->
@@ -195,18 +193,22 @@ const isCritActive = computed(() => selVal.value === 0)
           y1="87"
           x2="582"
           y2="87"
-          :stroke="isCritActive ? 'var(--hw-amber)' : 'var(--vp-c-brand-1)'"
+          stroke="var(--hw-sig-active)"
           stroke-width="2"
-          :marker-end="isCritActive ? 'url(#muxcp-arr-amber)' : 'url(#muxcp-arr-brand)'"
+          marker-end="url(#muxcp-arrow-active)"
         />
-        <rect x="586" y="64" width="80" height="46" rx="7" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.6" />
-        <text x="626" y="83" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
+        <rect x="586" y="62" width="82" height="50" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-sig-active)" stroke-width="1.6" />
+        <text x="627" y="83" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">
           y = {{ yVal }}
         </text>
-        <text x="626" y="100" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          {{ isCritActive ? '3 gates (t_pd)' : '2 gates' }}
+        <text x="627" y="101" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-critical)">
+          t_pd = 3 stg
         </text>
       </svg>
+    </div>
+
+    <div class="hw-widget-caption">
+      Dashed red trace marks the fixed 3-gate critical path (~sel &amp; a); blue highlights the currently active data branch.
     </div>
   </div>
 </template>

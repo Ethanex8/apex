@@ -47,27 +47,27 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) for i
 | ↳ `8.2` Deterministic Fetch and Retirement Priority | `L1097..L1114` (18, 1.6%) | Pre-Fetch Clock Advance, Pre-Fetch Interrupt Priority, Instruction-Fetch Alignment and Access Check, `StepTrace`, `MASK64`, `mcycle`, `_fetch_instruction` | 8.3 | — |
 | ↳ `8.3` Precise Faults and Inductive Trace Equivalence | `L1115..L1145` (31, 2.7%) | Precise Exception Atomicity, `next_pc`, `mret`, `rd_val`, `mem_addr` | — | <OracleStepTracer /> |
 
-## Chapter 2 Combinational and Sequential Logic (`systems/brain/chapters/02_combinational_and_sequential_logic.md`, 382 lines)
+## Chapter 2 Combinational and Sequential Logic (`systems/brain/chapters/02_combinational_and_sequential_logic.md`, 410 lines)
 
 | Section | Lines (% Ch.) | Newly Defined Terms & Symbols | First Later Consumers | Visuals |
 | :--- | :--- | :--- | :--- | :--- |
-| **Sec 1: 1. Stateless Combinational Circuits** | `L7..L89` (83, 21.7%) | — | — | — |
-| ↳ `1.1` MOSFET Switches and CMOS Gates | `L12..L40` (29, 7.6%) | combinational circuit, Metal-Oxide-Semiconductor Field-Effect Transistor, MOSFET, `sel`, `NOT`, `NAND`, `NOR` | 1.2, 1.3, 2.4, 4.1 | <CmosGateVisualizer /> |
-| ↳ `1.2` Fan-In Scaling and Critical Paths | `L41..L50` (10, 2.6%) | fan-in, propagation delay, critical path | 2.2, 2.3, 4.1 | <MuxCriticalPathDiagram /> |
-| ↳ `1.3` Mapping Logic onto the FPGA Fabric | `L51..L70` (20, 5.2%) | Field-Programmable Gate Array, Configurable Logic Tiles, LUT4s, `MUX2_LUT5`, `MUX2_LUT8`, `MUX2_LUT6` | — | <FpgaFabricMatrixDiagram />, <FpgaLutVisualizer /> |
-| ↳ `1.4` Combinational Logic in SystemVerilog | `L71..L89` (19, 5.0%) | continuous assignment, inferred latch, level-sensitive, `logic`, `assign`, `always_comb`, `case` | 2.2, 2.3, 2.4, 3.2 | — |
-| **Sec 2: 2. Binary Adders and Carry Propagation** | `L90..L214` (125, 32.7%) | — | — | — |
-| ↳ `2.1` Half Adders and Full Adders | `L95..L121` (27, 7.1%) | half adder, full adder, `c_in` | 2.2, 2.3, 3.1 | <HalfFullAdderDiagram /> |
-| ↳ `2.2` Ripple-Carry Delay Scaling | `L122..L135` (14, 3.7%) | ripple-carry adder | — | <RippleCarryVisualizer /> |
-| ↳ `2.3` Carry Generate and Propagate Lookahead | `L136..L195` (60, 15.7%) | Carry Generate ($G_i = a_i \cdot b_i$), Carry Propagate ($P_i = a_i \oplus b_i$), hierarchical carry-lookahead adder | 2.4 | <CarryLookaheadTreeVisualizer /> |
-| ↳ `2.4` Dedicated Carry Chains on FPGA Fabric | `L196..L214` (19, 5.0%) | Yosys, Gowin carry slices, Switch-Matrix Operand Delivery, `COUT`, `CIN` | 5.2 | <FpgaCarryChainVisualizer /> |
-| **Sec 3: 3. Unified Subtraction and Comparisons** | `L215..L287` (73, 19.1%) | — | — | — |
-| ↳ `3.1` Shared Adder and Subtractor Datapath | `L220..L232` (13, 3.4%) | `is_sub`, `ADD`, `sum`, `SUB` | 3.2, 3.3, 5.1, 5.2 | <AdderSubtractorMuxDiagram /> |
-| ↳ `3.2` Unsigned Comparison from Carry Out | `L233..L254` (22, 5.8%) | No Borrow ($a \ge b$), Borrow Required ($a < b$), `SLTU`, `lt_unsigned`, `carry_out` | 3.3, 4.1, 5.1, 5.2 | <UnsignedBorrowThresholdDiagram /> |
-| ↳ `3.3` Signed Comparison and Overflow Correction | `L255..L287` (33, 8.6%) | signed overflow flag, `lt_signed`, `INT32_MAX`, `adder_subtractor` | 4.1, 5.2 | <AluComparatorDiagram /> |
-| **Sec 4: 4. Single-Cycle Logarithmic Barrel Shifter** | `L288..L323` (36, 9.4%) | — | — | — |
-| ↳ `4.1` Five-Stage Binary Multiplexer Cascade | `L293..L307` (15, 3.9%) | `shamt`, `fill_bit`, `SRL`, `SRA` | 4.2, 5.1, 5.2 | <BarrelShifterCascadeDiagram /> |
-| ↳ `4.2` Shared Shifter with Bit Reversal | `L308..L323` (16, 4.2%) | `is_left`, `SLL`, `barrel_shifter`, `shift_in` | 5.1, 5.2 | <BarrelShifterVisualizer /> |
-| **Sec 5: 5. Complete ALU Integration and Verification** | `L324..L382` (59, 15.4%) | — | — | — |
-| ↳ `5.1` Four-Bit Operation Encoding and Multiplexer | `L329..L358` (30, 7.9%) | `funct3`, `alt`, `SLLI`, `SRLI` | 5.2 | <AluDatapathExplorer /> |
-| ↳ `5.2` Verilator Simulation and Oracle Lockstep | `L359..L382` (24, 6.3%) | Verilator, Cocotb, Carry and Overflow Boundaries, `Makefile`, `Oracle`, `zero`, `expected_alu` | — | — |
+| **Sec 1: 1. Stateless Combinational Circuits** | `L7..L96` (90, 22.0%) | — | — | — |
+| ↳ `1.1` MOSFET Switches and CMOS Gates | `L14..L44` (31, 7.6%) | combinational circuit, Metal-Oxide-Semiconductor Field-Effect Transistor, MOSFET, `NOT`, `NAND`, `NOR` | 1.2, 4.1, 4.2, 5.1 | <CmosGateVisualizer /> |
+| ↳ `1.2` Fan-In Scaling and Critical Paths | `L45..L58` (14, 3.4%) | propagation delay, critical path | 2.2, 2.3, 4.1, 4.2 | <MuxCriticalPathDiagram /> |
+| ↳ `1.3` Mapping Logic onto the FPGA Fabric | `L59..L77` (19, 4.6%) | Field-Programmable Gate Array, Configurable Logic Tiles, LUT4s, `MUX2_LUT5`, `MUX2_LUT8`, `MUX2_LUT6` | — | <FpgaFabricMatrixDiagram />, <FpgaLutVisualizer /> |
+| ↳ `1.4` Combinational Logic in SystemVerilog | `L78..L96` (19, 4.6%) | continuous assignment, inferred latch, level-sensitive, `logic`, `assign`, `always_comb`, `case` | 2.2, 2.4, 3.1, 3.3 | — |
+| **Sec 2: 2. Binary Adders and Carry Propagation** | `L97..L232` (136, 33.2%) | — | — | — |
+| ↳ `2.1` Half Adders and Full Adders | `L102..L129` (28, 6.8%) | half adder, full adder | 2.2 | <HalfFullAdderDiagram /> |
+| ↳ `2.2` Ripple-Carry Delay Scaling | `L130..L144` (15, 3.7%) | ripple-carry adder | — | <RippleCarryVisualizer /> |
+| ↳ `2.3` Carry Generate and Propagate Lookahead | `L145..L209` (65, 15.9%) | Carry Generate ($G_i = a_i \cdot b_i$), Carry Propagate ($P_i = a_i \oplus b_i$), Carry Kill ($G_i = P_i = 0$) | 2.4 | <CarryLookaheadTreeVisualizer /> |
+| ↳ `2.4` Dedicated Carry Chains on FPGA Fabric | `L210..L232` (23, 5.6%) | Yosys, Gowin carry slices, place-and-route, `COUT` | 5.2 | <FpgaCarryChainVisualizer /> |
+| **Sec 3: 3. Unified Subtraction and Comparisons** | `L233..L305` (73, 17.8%) | — | — | — |
+| ↳ `3.1` Shared Adder and Subtractor Datapath | `L238..L251` (14, 3.4%) | `is_sub`, `ADD`, `SUB`, `SLT` | 3.2, 3.3, 5.1, 5.2 | <AdderSubtractorMuxDiagram /> |
+| ↳ `3.2` Unsigned Comparison from Carry Out | `L252..L272` (21, 5.1%) | No Borrow ($a \ge b$), Borrow Required ($a < b$), `lt_unsigned`, `carry_out` | 3.3, 5.1, 5.2 | <UnsignedBorrowThresholdDiagram /> |
+| ↳ `3.3` Signed Comparison and Overflow Correction | `L273..L305` (33, 8.0%) | signed overflow flag, `lt_signed`, `INT32_MIN`, `adder_subtractor`, `sum` | 5.1, 5.2 | <AluComparatorDiagram /> |
+| **Sec 4: 4. Single-Cycle Logarithmic Barrel Shifter** | `L306..L348` (43, 10.5%) | — | — | — |
+| ↳ `4.1` Five-Stage Binary Multiplexer Cascade | `L311..L325` (15, 3.7%) | `shamt`, `fill_bit`, `SRL`, `SRA` | 4.2, 5.1 | <BarrelShifterCascadeDiagram /> |
+| ↳ `4.2` Shared Shifter with Bit Reversal | `L326..L348` (23, 5.6%) | `is_left`, `SLL`, `barrel_shifter` | 5.1, 5.2 | <BarrelShifterVisualizer /> |
+| **Sec 5: 5. Complete ALU Integration and Verification** | `L349..L410` (62, 15.1%) | — | — | — |
+| ↳ `5.1` Four-Bit Operation Encoding and Multiplexer | `L354..L385` (32, 7.8%) | `funct3`, `alt`, `SLLI`, `SRLI` | — | <AluDatapathExplorer /> |
+| ↳ `5.2` Verilator Simulation and Oracle Lockstep | `L386..L410` (25, 6.1%) | Verilator, Cocotb, Carry and Overflow Boundaries, `Makefile`, `Oracle`, `zero`, `expected_alu` | — | — |

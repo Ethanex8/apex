@@ -31,6 +31,8 @@ import BarrelShifterVisualizer from './components/brain02/BarrelShifterVisualize
 import AluDatapathExplorer from './components/brain02/AluDatapathExplorer.vue'
 import MosfetSymbol from './components/symbols/MosfetSymbol.vue'
 import LogicGateSymbol from './components/symbols/LogicGateSymbol.vue'
+import HwSvgDefs from './components/symbols/HwSvgDefs.vue'
+import BitToggleRow from './components/symbols/BitToggleRow.vue'
 import './custom.css'
 
 export default {
@@ -40,6 +42,8 @@ export default {
     app.component('MermaidDiagram', MermaidDiagram)
     app.component('MosfetSymbol', MosfetSymbol)
     app.component('LogicGateSymbol', LogicGateSymbol)
+    app.component('HwSvgDefs', HwSvgDefs)
+    app.component('BitToggleRow', BitToggleRow)
     app.component('BinaryAdditionCarryDiagram', BinaryAdditionCarryDiagram)
     app.component('UnsignedClockRing', UnsignedClockRing)
     app.component('ModularRingAdder', ModularRingAdder)

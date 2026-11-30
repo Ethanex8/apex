@@ -156,7 +156,7 @@ const badgeX = computed(() => props.x - dir.value * 11)
       :x="badgeX"
       :y="y + 3.5"
       :text-anchor="gateSide === 'left' ? 'start' : 'end'"
-      font-size="9"
+      font-size="9.5"
       font-weight="700"
       font-family="var(--vp-font-family-mono)"
       :fill="strokeColor"

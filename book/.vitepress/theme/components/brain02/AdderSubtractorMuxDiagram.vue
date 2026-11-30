@@ -1,13 +1,12 @@
 <!--
-  Purpose: Interactive SVG datapath diagram for Section 3.1 showing how a single control bit
-           `is_sub` switches the shared 33-bit adder between addition (`a + b`) and two's-complement
-           subtraction (`a + ~b + 1`).
-  Usage:   Embedded as <AdderSubtractorMuxDiagram /> in Chapter 2 Section 3.1.
-  Outputs: Operation toggle (ALU_ADD vs ALU_SUB/SLT/SLTU), operand presets, and live SVG trace
-           of `b_eff = is_sub ? ~b : b`, Bit-0 carry-in `is_sub`, and `{carry_out, sum}`.
+  Purpose: Interactive SVG datapath diagram showing how control bit is_sub switches the shared
+           33-bit adder between addition (a + b) and two's-complement subtraction (a + ~b + 1).
+  Usage:   Embedded as <AdderSubtractorMuxDiagram /> in Chapter 2 Section 3.
+  Outputs: Control & operand toggles, mobile result strip, and orthogonal-wire datapath SVG.
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import HwSvgDefs from '../symbols/HwSvgDefs.vue'
 import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
 const isSub = ref<boolean>(true)
@@ -41,10 +40,13 @@ const trace = computed(() => {
 <template>
   <div class="hw-widget">
     <div class="hw-widget-header">
-      <div class="hw-widget-title"><span>Shared 33-Bit Adder / Subtractor Datapath (<code class="hw-mono">is_sub</code> Control)</span></div>
+      <div class="hw-widget-title">Shared 33-Bit Adder / Subtractor Datapath (is_sub Control)</div>
+    </div>
+    <div class="hw-widget-subtitle">
+      Switch is_sub between 0 (ADD) and 1 (SUB / SLT / SLTU) to steer both the ~b MUX and Bit-0 carry-in
     </div>
 
-    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center">
+    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; align-items: center">
       <span class="hw-label" style="margin: 0">Control:</span>
       <button type="button" class="hw-btn hw-mono" :class="{ active: !isSub }" @click="isSub = false">
         is_sub = 0 (ADD)
@@ -65,54 +67,63 @@ const trace = computed(() => {
       </button>
     </div>
 
+    <div class="hw-result-strip hw-mono">
+      <span style="color: var(--hw-sig-a)">a={{ hex32(trace.a) }}</span>
+      <span style="color: var(--hw-sig-b)">b_eff={{ hex32(trace.bEff) }}</span>
+      <span style="color: var(--hw-sig-active); font-weight: 700">sum={{ hex32(trace.sum) }}</span>
+      <span style="color: var(--hw-sig-carry); font-weight: 700">carry_out={{ trace.carryOut }}</span>
+    </div>
+
     <div class="hw-mobile-scroll-hint">Swipe horizontally to inspect the is_sub inverter MUX and 33-bit adder</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
       <svg
-        viewBox="0 0 680 198"
+        viewBox="0 0 680 206"
         class="hw-svg-diagram"
         style="min-width: 530px"
         role="img"
-        aria-label="Shared 33-bit adder and subtractor datapath controlled by is_sub"
+        aria-label="Shared 33-bit adder and subtractor datapath with orthogonal wires controlled by is_sub"
       >
-        <defs>
-          <marker id="asm-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--vp-c-brand-1)" />
-          </marker>
-          <marker id="asm-arr-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-green)" />
-          </marker>
-          <marker id="asm-arr-muted" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--vp-c-text-3)" />
-          </marker>
-          <marker id="asm-arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-amber)" />
-          </marker>
-        </defs>
+        <HwSvgDefs prefix="asm" />
 
-        <!-- Operand A -->
-        <rect x="14" y="20" width="136" height="48" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-green)" stroke-width="1.4" />
-        <text x="82" y="39" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-green)">a (Bits 31..0)</text>
+        <!-- Operand A routed orthogonally to adder top input -->
+        <rect x="14" y="20" width="136" height="48" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-sig-a)" stroke-width="1.4" />
+        <text x="82" y="39" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-sig-a)">a (Bits 31..0)</text>
         <text x="82" y="57" text-anchor="middle" font-size="10" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">{{ hex32(trace.a) }}</text>
-        <line x1="150" y1="44" x2="314" y2="56" stroke="var(--hw-green)" stroke-width="1.6" marker-end="url(#asm-arr-green)" />
+        <polyline points="150,44 294,44 294,58 314,58" fill="none" stroke="var(--hw-sig-a)" stroke-width="1.6" marker-end="url(#asm-arrow-a)" />
 
         <!-- Operand B & ~B inverter branch -->
-        <rect x="14" y="92" width="114" height="52" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-purple)" stroke-width="1.4" />
-        <text x="71" y="110" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-purple)">b (Bits 31..0)</text>
+        <rect x="14" y="92" width="114" height="52" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-sig-b)" stroke-width="1.4" />
+        <text x="71" y="110" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-sig-b)">b (Bits 31..0)</text>
         <text x="71" y="129" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">{{ hex32(trace.b) }}</text>
 
-        <!-- Bypass branch (pin 0) and explicit NOT inverter branch (pin 1) -->
-        <line x1="128" y1="104" x2="216" y2="104" :stroke="!isSub ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'" :stroke-width="!isSub ? 2 : 1.2" :marker-end="!isSub ? 'url(#asm-arr)' : 'url(#asm-arr-muted)'" />
-        <circle cx="144" cy="104" r="2.8" fill="var(--hw-purple)" />
-        <path d="M 144 104 L 144 132 L 156 132" fill="none" stroke="var(--hw-purple)" stroke-width="1.4" />
+        <line
+          x1="128"
+          y1="104"
+          x2="216"
+          y2="104"
+          :stroke="!isSub ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'"
+          :stroke-width="!isSub ? 2 : 1.2"
+          :marker-end="!isSub ? 'url(#asm-arrow-active)' : 'url(#asm-arrow-muted)'"
+        />
+        <circle cx="144" cy="104" r="2.8" fill="var(--hw-sig-b)" />
+        <polyline points="144,104 144,132 158,132" fill="none" stroke="var(--hw-sig-b)" stroke-width="1.4" />
         <LogicGateSymbol
           type="NOT"
           :x="158"
           :y="119"
           :width="32"
           :height="26"
-          :stroke="isSub ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-2)'"
+          :stroke="isSub ? 'var(--hw-sig-active)' : 'var(--vp-c-text-2)'"
         />
-        <line x1="190" y1="132" x2="216" y2="132" :stroke="isSub ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'" :stroke-width="isSub ? 2 : 1.2" :marker-end="isSub ? 'url(#asm-arr)' : 'url(#asm-arr-muted)'" />
+        <line
+          x1="190"
+          y1="132"
+          x2="216"
+          y2="132"
+          :stroke="isSub ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'"
+          :stroke-width="isSub ? 2 : 1.2"
+          :marker-end="isSub ? 'url(#asm-arrow-active)' : 'url(#asm-arrow-muted)'"
+        />
 
         <!-- 2:1 Inversion MUX -->
         <LogicGateSymbol
@@ -125,44 +136,49 @@ const trace = computed(() => {
           label="MUX"
         />
 
-        <!-- b_eff wire -->
-        <line x1="270" y1="118" x2="314" y2="108" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#asm-arr)" />
-        <text x="292" y="96" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">b_eff</text>
+        <!-- b_eff orthogonal wire into adder -->
+        <polyline points="270,118 294,118 294,108 314,108" fill="none" stroke="var(--hw-sig-active)" stroke-width="1.8" marker-end="url(#asm-arrow-active)" />
+        <text x="294" y="96" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">b_eff</text>
 
         <!-- is_sub Control Wire feeding BOTH MUX and Bit-0 Carry-In -->
-        <path d="M 150 176 L 245 176 L 245 147" fill="none" stroke="var(--hw-amber)" stroke-width="1.6" stroke-dasharray="4,2" marker-end="url(#asm-arr-amber)" />
-        <path d="M 245 176 L 409 176 L 409 138" fill="none" stroke="var(--hw-amber)" stroke-width="1.6" stroke-dasharray="4,2" marker-end="url(#asm-arr-amber)" />
-        <text x="96" y="180" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
+        <polyline points="150,178 245,178 245,148" fill="none" stroke="var(--hw-sig-ctrl)" stroke-width="1.6" stroke-dasharray="4,2" marker-end="url(#asm-arrow-ctrl)" />
+        <circle cx="245" cy="178" r="2.6" fill="var(--hw-sig-ctrl)" />
+        <polyline points="245,178 411,178 411,138" fill="none" stroke="var(--hw-sig-ctrl)" stroke-width="1.6" stroke-dasharray="4,2" marker-end="url(#asm-arrow-ctrl)" />
+        <text x="96" y="182" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">
           is_sub = {{ trace.cIn }}
         </text>
-        <text x="456" y="168" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
-          Bit-0 c_in = {{ trace.cIn }}
+        <text x="466" y="170" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">
+          Bit-0 c₀ = {{ trace.cIn }}
         </text>
 
         <!-- Shared 33-Bit Adder -->
-        <rect x="318" y="34" width="186" height="100" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.8" />
-        <text x="411" y="58" text-anchor="middle" font-size="11" font-weight="700" fill="var(--vp-c-brand-1)">33-Bit Shared Adder</text>
+        <rect x="318" y="34" width="186" height="100" rx="8" fill="var(--vp-c-bg)" stroke="var(--hw-sig-active)" stroke-width="1.8" />
+        <text x="411" y="58" text-anchor="middle" font-size="11" font-weight="700" fill="var(--hw-sig-active)">33-Bit Shared Adder</text>
         <text x="411" y="78" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
           a + b_eff + {{ trace.cIn }}
         </text>
         <text x="411" y="98" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
           b_eff = {{ hex32(trace.bEff) }}
         </text>
-        <text x="411" y="118" text-anchor="middle" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
-          33rd cell holds carry_out
+        <text x="411" y="118" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-carry)">
+          Bit 32 captures carry_out
         </text>
 
         <!-- Result Outputs -->
-        <line x1="504" y1="84" x2="534" y2="84" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#asm-arr)" />
-        <rect x="538" y="38" width="128" height="92" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.6" />
+        <line x1="504" y1="84" x2="534" y2="84" stroke="var(--hw-sig-active)" stroke-width="1.8" marker-end="url(#asm-arrow-active)" />
+        <rect x="538" y="38" width="128" height="92" rx="8" fill="var(--vp-c-bg)" stroke="var(--hw-sig-active)" stroke-width="1.6" />
         <text x="602" y="60" text-anchor="middle" font-size="10" font-weight="700" fill="var(--vp-c-text-2)">{carry_out, sum}</text>
-        <text x="602" y="84" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
+        <text x="602" y="84" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">
           {{ hex32(trace.sum) }}
         </text>
-        <text x="602" y="108" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-amber)">
+        <text x="602" y="108" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-carry)">
           carry_out = {{ trace.carryOut }}
         </text>
       </svg>
+    </div>
+
+    <div class="hw-widget-caption">
+      One control signal routes both the bitwise inversion multiplexer and Bit-0 carry-in, sharing a single 33-bit carry chain.
     </div>
   </div>
 </template>

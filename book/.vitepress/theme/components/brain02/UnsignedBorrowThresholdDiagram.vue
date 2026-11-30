@@ -1,9 +1,8 @@
 <!--
-  Purpose: Spatial 33-bit integer threshold schematic for unsigned comparison (SLTU = ~carry_out)
-           showing S_33 = a + ~b + 1 = 2^32 + (a - b) splitting cleanly across threshold 2^32.
-  Usage:   Embedded as <UnsignedBorrowThresholdDiagram /> in Chapter 2 Section 3.2.
-  Outputs: Interactive unsigned operand presets showing exact S_33 position relative to 2^32,
-           Bit 32 carry_out value, and resulting lt_unsigned borrow flag.
+  Purpose: Scaled 33-bit integer number-line diagram for unsigned comparison (SLTU = ~carry_out)
+           showing S_33 = 2^32 + (a - b) across [0, 2^33] with exact boundary ticks at 0, 2^32, 2^33.
+  Usage:   Embedded as <UnsignedBorrowThresholdDiagram /> in Chapter 2 Section 3.
+  Outputs: Presets, mobile-first readout strip, and scaled number-line SVG with underscore hex.
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
@@ -18,30 +17,44 @@ const presets: ThresholdPreset[] = [
   { label: '0 vs 1 (Borrow)', a: 0, b: 1 },
   { label: '5 vs 5 (Equal)', a: 5, b: 5 },
   { label: '12 vs 5 (No Borrow)', a: 12, b: 5 },
-  { label: '3 vs 9 (Borrow)', a: 3, b: 9 },
+  { label: '0 vs 0x8000_0000', a: 0, b: 0x8000_0000 },
+  { label: '0xFFFF_FFFF vs 0', a: 0xffff_ffff, b: 0 },
 ]
 
 const selectedIdx = ref<number>(0)
 const active = computed(() => presets[selectedIdx.value])
+
+function fmtHex32(val: number): string {
+  const s = (val >>> 0).toString(16).toUpperCase().padStart(8, '0')
+  return `0x${s.slice(0, 4)}_${s.slice(4)}`
+}
+
+function fmtHex33(val: number): string {
+  const top = Math.floor(val / 4294967296)
+  const low = (val % 4294967296) >>> 0
+  const s = low.toString(16).toUpperCase().padStart(8, '0')
+  return `0x${top}_${s.slice(0, 4)}_${s.slice(4)}`
+}
 
 const calc = computed(() => {
   const a = active.value.a >>> 0
   const b = active.value.b >>> 0
   const bInv = (~b) >>> 0
   const diff = a - b
-  const s33 = 4294967296 + diff // 2^32 + (a - b)
+  const TWO32 = 4294967296
+  const s33 = TWO32 + diff // [1, 2^33 - 1]
   const carryOut = diff >= 0 ? 1 : 0
   const ltUnsigned = carryOut ^ 1
-  // Normalized marker x within [108, 608] centered around threshold x=358 (2^32)
-  const clampedOffset = Math.max(-180, Math.min(180, diff * 18))
-  const markerX = 358 + clampedOffset
+  // Axis spans [0, 2^33] horizontally across x in [50, 650] with 2^32 at exact center x=350.
+  const frac = s33 / (2 * TWO32)
+  const markerX = Math.max(56, Math.min(644, 50 + frac * 600))
   return {
     a,
     b,
-    bInvHex: `0x${bInv.toString(16).toUpperCase().padStart(8, '0')}`,
+    bInvHex: fmtHex32(bInv),
     diff,
-    s33Label: diff === 0 ? '2^32' : diff > 0 ? `2^32 + ${diff}` : `2^32 - ${Math.abs(diff)}`,
-    s33Hex: `0x${s33.toString(16).toUpperCase().padStart(9, '0')}`,
+    s33Label: diff === 0 ? '2³²' : diff > 0 ? `2³² + ${diff}` : `2³² − ${Math.abs(diff)}`,
+    s33Hex: fmtHex33(s33),
     carryOut,
     ltUnsigned,
     markerX,
@@ -52,10 +65,13 @@ const calc = computed(() => {
 <template>
   <div class="hw-widget">
     <div class="hw-widget-header">
-      <div class="hw-widget-title">Unsigned Comparison Threshold: S33 = 2^32 + (a - b) Split at Bit 32</div>
+      <div class="hw-widget-title">Unsigned Comparison Threshold (Bit 32 Carry Out)</div>
+    </div>
+    <div class="hw-widget-subtitle">
+      Compare pairs across [0, 2³³] to see S₃₃ = 2³² + (a − b) land below or at threshold 2³²
     </div>
 
-    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px">
+    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px">
       <button
         v-for="(p, idx) in presets"
         :key="p.label"
@@ -68,89 +84,92 @@ const calc = computed(() => {
       </button>
     </div>
 
-    <div class="hw-mobile-scroll-hint">Swipe horizontally to view the 33-bit threshold number line</div>
+    <div class="hw-result-strip hw-mono">
+      <span style="color: var(--vp-c-text-1)">S₃₃ = {{ calc.s33Label }} ({{ calc.s33Hex }})</span>
+      <span :style="{ color: calc.carryOut === 0 ? 'var(--hw-sig-carry)' : 'var(--hw-sig-a)', fontWeight: 700 }">
+        carry_out={{ calc.carryOut }} → lt_unsigned={{ calc.ltUnsigned }}
+      </span>
+    </div>
+
+    <div class="hw-mobile-scroll-hint">Swipe horizontally to view the scaled 33-bit number line</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
       <svg
-        viewBox="0 0 700 206"
+        viewBox="0 0 700 170"
         class="hw-svg-diagram"
         style="min-width: 540px"
         role="img"
-        aria-label="33-bit sum S33 number line showing carry_out = 0 below 2^32 and carry_out = 1 at or above 2^32"
+        aria-label="Scaled 33-bit number line from 0 to 2^33 with center threshold tick at 2^32"
       >
-        <!-- Left Zone: [1, 2^32 - 1] (a < b, Borrow) -->
+        <!-- Zone Highlights above Number Line -->
         <rect
-          x="36"
-          y="54"
-          width="322"
-          height="58"
+          x="50"
+          y="38"
+          width="300"
+          height="50"
           rx="6"
           :fill="calc.carryOut === 0 ? 'var(--vp-c-brand-soft)' : 'var(--vp-c-bg-soft)'"
-          :stroke="calc.carryOut === 0 ? 'var(--hw-amber)' : 'var(--vp-c-divider)'"
+          :stroke="calc.carryOut === 0 ? 'var(--hw-sig-carry)' : 'var(--vp-c-divider)'"
           :stroke-width="calc.carryOut === 0 ? 1.8 : 1"
         />
-        <text x="197" y="76" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-amber)">
-          Borrow Zone: a &lt; b (S33 &lt; 2^32)
+        <text x="200" y="58" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-sig-carry)">
+          Borrow Zone: a &lt; b (S₃₃ &lt; 2³²)
         </text>
-        <text x="197" y="96" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          Bit 32 (carry_out) = 0  =&gt;  lt_unsigned = 1
+        <text x="200" y="76" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+          Bit 32 = 0 ⇒ lt_unsigned = 1
         </text>
 
-        <!-- Right Zone: [2^32, 2^33 - 1] (a >= b, No Borrow) -->
         <rect
-          x="358"
-          y="54"
-          width="306"
-          height="58"
+          x="350"
+          y="38"
+          width="300"
+          height="50"
           rx="6"
           :fill="calc.carryOut === 1 ? 'var(--vp-c-brand-soft)' : 'var(--vp-c-bg-soft)'"
-          :stroke="calc.carryOut === 1 ? 'var(--hw-green)' : 'var(--vp-c-divider)'"
+          :stroke="calc.carryOut === 1 ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'"
           :stroke-width="calc.carryOut === 1 ? 1.8 : 1"
         />
-        <text x="511" y="76" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-green)">
-          No-Borrow Zone: a &gt;= b (S33 &gt;= 2^32)
+        <text x="500" y="58" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-sig-a)">
+          No-Borrow Zone: a ≥ b (S₃₃ ≥ 2³²)
         </text>
-        <text x="511" y="96" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          Bit 32 (carry_out) = 1  =&gt;  lt_unsigned = 0
-        </text>
-
-        <!-- Threshold Divider Line 2^32 -->
-        <line x1="358" y1="36" x2="358" y2="112" stroke="var(--vp-c-brand-1)" stroke-width="2" stroke-dasharray="4,2" />
-        <text x="358" y="28" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
-          Threshold = 2^32 (0x1_0000_0000)
-        </text>
-        <text x="36" y="132" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">Min = 1</text>
-        <text x="664" y="132" text-anchor="end" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          Max = 2^33 - 1
+        <text x="500" y="76" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+          Bit 32 = 1 ⇒ lt_unsigned = 0
         </text>
 
-        <!-- Active Value Pin -->
-        <circle :cx="calc.markerX" cy="112" r="5" :fill="calc.carryOut === 0 ? 'var(--hw-amber)' : 'var(--hw-green)'" />
-        <line
-          :x1="calc.markerX"
-          y1="117"
-          :x2="calc.markerX"
-          y2="146"
-          :stroke="calc.carryOut === 0 ? 'var(--hw-amber)' : 'var(--hw-green)'"
-          stroke-width="2"
-        />
+        <!-- True Number-Line Axis + Ticks at 0, 2^31, 2^32, 3*2^31, 2^33 -->
+        <line x1="50" y1="112" x2="650" y2="112" stroke="var(--vp-c-text-2)" stroke-width="2" />
+        <line x1="50" y1="104" x2="50" y2="120" stroke="var(--vp-c-text-2)" stroke-width="1.8" />
+        <line x1="200" y1="107" x2="200" y2="117" stroke="var(--vp-c-text-3)" stroke-width="1.4" />
+        <line x1="350" y1="26" x2="350" y2="122" stroke="var(--hw-sig-active)" stroke-width="2" stroke-dasharray="4,2" />
+        <line x1="500" y1="107" x2="500" y2="117" stroke="var(--vp-c-text-3)" stroke-width="1.4" />
+        <line x1="650" y1="104" x2="650" y2="120" stroke="var(--vp-c-text-2)" stroke-width="1.8" />
 
-        <!-- Readout Footer Card -->
-        <rect x="36" y="148" width="628" height="46" rx="6" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" />
-        <text x="350" y="167" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          a={{ calc.a }} + ~b({{ calc.bInvHex }}) + 1 = {{ calc.s33Label }} ({{ calc.s33Hex }})
+        <text x="350" y="20" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">
+          Threshold 2³² (0x1_0000_0000)
         </text>
+        <text x="50" y="137" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">0</text>
+        <text x="200" y="137" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">2³¹</text>
+        <text x="350" y="137" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">2³²</text>
+        <text x="500" y="137" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">3·2³¹</text>
+        <text x="650" y="137" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">2³³</text>
+
+        <!-- Scaled Value Marker on Axis -->
+        <circle :cx="calc.markerX" cy="112" r="5.5" :fill="calc.carryOut === 0 ? 'var(--hw-sig-carry)' : 'var(--hw-sig-a)'" stroke="var(--vp-c-bg)" stroke-width="1.2" />
         <text
-          x="350"
-          y="184"
+          :x="calc.markerX"
+          y="156"
           text-anchor="middle"
-          font-size="10"
+          font-size="9.5"
           font-weight="700"
           font-family="var(--vp-font-family-mono)"
-          :fill="calc.carryOut === 0 ? 'var(--hw-amber)' : 'var(--hw-green)'"
+          :fill="calc.carryOut === 0 ? 'var(--hw-sig-carry)' : 'var(--hw-sig-a)'"
         >
-          Bit 32 carry_out = {{ calc.carryOut }}  |  SLTU (lt_unsigned = ~carry_out) = {{ calc.ltUnsigned }}
+          S₃₃ = {{ calc.s33Hex }}
         </text>
       </svg>
+    </div>
+
+    <div class="hw-widget-caption hw-mono">
+      a={{ calc.a }} + ~b({{ calc.bInvHex }}) + 1 = {{ calc.s33Label }} → carry_out={{ calc.carryOut }}, lt_unsigned={{ calc.ltUnsigned }}.
     </div>
   </div>
 </template>
