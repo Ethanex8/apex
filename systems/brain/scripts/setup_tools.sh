@@ -129,7 +129,7 @@ write_env_file() {
 # Source this file to put Apex simulators, FPGA tools, and cocotb/pytest on PATH:
 #   source "${ENV_FILE}"
 export APEX_TOOLS_DIR="${TOOLS_DIR}"
-export PATH="${OSS_CAD_DIR}/bin:${VENV_DIR}/bin:\${PATH}"
+export PATH="${VENV_DIR}/bin:${OSS_CAD_DIR}/bin:\${PATH}"
 EOF
   chmod +x "${ENV_FILE}"
 }

@@ -44,6 +44,7 @@ VALID_MODES = {"couch", "bench"}
 VALID_STATUSES = {"pending", "in_review", "approved"}
 # Reject human prose notes like "pytest ... (note)" inside automated couch verification commands.
 PROSE_PAREN_RE = re.compile(r"\s+\(")
+UPCOMING_CALLOUT_OPEN_RE = re.compile(r"^:::\s*info\s+Upcoming\b")
 
 
 def _load_roadmap(path: Path) -> dict:
@@ -339,6 +340,54 @@ def _validate_book_outline(
                 )
 
 
+def _has_trailing_upcoming_callout(text: str) -> bool:
+    """Return True iff `text` ends with a closed `::: info Upcoming ...` block."""
+    lines = text.splitlines()
+    while lines and not lines[-1].strip():
+        lines.pop()
+    if len(lines) < 3 or lines[-1].strip() != ":::":
+        return False
+    for idx in range(len(lines) - 2, -1, -1):
+        stripped = lines[idx].strip()
+        if stripped.startswith(":::"):
+            has_body = any(ln.strip() for ln in lines[idx + 1 : -1])
+            return bool(UPCOMING_CALLOUT_OPEN_RE.match(stripped)) and has_body
+    return False
+
+
+def _validate_chapter_continuation_footers(
+    data: dict,
+    step_status_by_id: dict[str, str],
+    root_dir: Path,
+    errors: list[str],
+) -> None:
+    """Enforce closing `::: info Upcoming ...` footers strictly on in-progress M:1 chapters."""
+    for part in (data.get("book") or {}).get("parts") or []:
+        if not isinstance(part, dict) or not part.get("system"):
+            continue
+        sys_id = str(part["system"])
+        for chap in part.get("chapters") or []:
+            if not isinstance(chap, dict) or not chap.get("slug") or not chap.get("steps"):
+                continue
+            md_path = root_dir / "systems" / sys_id / "chapters" / f"{chap['slug']}.md"
+            if not md_path.is_file():
+                continue
+            text = md_path.read_text(encoding="utf-8")
+            cid = str(chap.get("id") or chap["slug"])
+            c_steps = [str(s) for s in chap["steps"]]
+            all_approved = all(step_status_by_id.get(s) == "approved" for s in c_steps)
+            rel_path = md_path.relative_to(root_dir)
+            if len(c_steps) > 1 and not all_approved and not _has_trailing_upcoming_callout(text):
+                errors.append(
+                    f"[{cid}] In-progress M:1 chapter '{rel_path}' must end with a closing "
+                    "'::: info Upcoming ...' callout noting remaining step(s)"
+                )
+            elif all_approved and re.search(r"^:::\s*info\s+Upcoming\b", text, re.MULTILINE):
+                errors.append(
+                    f"[{cid}] Completed chapter '{rel_path}' still contains a stale '::: info Upcoming ...' callout"
+                )
+
+
 def validate_roadmap(data: dict, root_dir: Path | None = None) -> list[str]:
     """Validate all schema, DAG, phase, step, and book-outline invariants in `roadmap.yaml`."""
     errors: list[str] = []
@@ -354,6 +403,7 @@ def validate_roadmap(data: dict, root_dir: Path | None = None) -> list[str]:
     seen_steps: set[str] = set()
     sys_step_nums: dict[str, list[int]] = defaultdict(list)
     step_sys_by_id: dict[str, str] = {}
+    step_status_by_id: dict[str, str] = {}
     if not isinstance(steps, list):
         errors.append("'steps' must be a list")
     else:
@@ -363,7 +413,9 @@ def validate_roadmap(data: dict, root_dir: Path | None = None) -> list[str]:
                 continue
             _validate_single_step(step, sys_by_id, phase_to_sys, seen_steps, sys_step_nums, errors)
             if step.get("id") and step.get("system"):
-                step_sys_by_id[str(step["id"])] = str(step["system"])
+                sid_str = str(step["id"])
+                step_sys_by_id[sid_str] = str(step["system"])
+                step_status_by_id[sid_str] = str(step.get("status") or "pending")
 
     for sid, nums in sys_step_nums.items():
         if nums != list(range(1, len(nums) + 1)):
@@ -373,6 +425,8 @@ def validate_roadmap(data: dict, root_dir: Path | None = None) -> list[str]:
             errors.append(f"[{sid}] System has 0 steps")
 
     _validate_book_outline(data, sys_by_id, step_sys_by_id, root_dir, errors)
+    if root_dir is not None:
+        _validate_chapter_continuation_footers(data, step_status_by_id, root_dir, errors)
     return errors
 
 

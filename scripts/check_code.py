@@ -37,7 +37,7 @@ import tokenize
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
-IGNORED_PARTS = {".git", ".tools", ".venv", "__pycache__", "node_modules", "dist"}
+IGNORED_PARTS = {".git", ".tools", ".venv", "__pycache__", "node_modules", "dist", "sim_build"}
 SUPPORTED_EXTS = {".py", ".sh", ".sv", ".v", ".svh", ".c", ".h", ".s"}
 MAX_PY_FUNC_LINES = 80
 MAX_HDL_BLOCK_LINES = 80
