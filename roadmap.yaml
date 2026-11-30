@@ -698,10 +698,10 @@ steps:
   first_principles: Ripple-carry vs. carry-lookahead addition, arithmetic (sign-preserving) vs. logical right shifts,
     signed (SLT) vs. unsigned (SLTU) comparisons, and stateless always_comb logic-gate synthesis rules
   reference_reading: Harris & Harris (RISC-V Ed.), Ch. 1–2 & 5
-  status: pending
-  pr_url: null
-  commit: null
-  approved_date: null
+  status: approved
+  pr_url: https://github.com/Ethanex8/apex/pull/16
+  commit: fc41b2b
+  approved_date: '2026-11-28'
 - id: brain-03
   system: brain
   phase: brain-P1

@@ -19,6 +19,7 @@ Invariants:
 from __future__ import annotations
 
 import builtins
+import copy
 import json
 import os
 import subprocess
@@ -33,6 +34,7 @@ SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+import build  # noqa: E402 — repo test runner imports standalone scripts without package install
 import build_review_plan  # noqa: E402 — repo test runner imports standalone scripts without package install
 import chapter_index  # noqa: E402 — repo test runner imports standalone scripts without package install
 import check_book  # noqa: E402 — repo test runner imports standalone scripts without package install
@@ -1254,4 +1256,37 @@ def test_harvest_feedback_ack_eyes(monkeypatch: pytest.MonkeyPatch) -> None:
     bad_dir = Path("/proc/invalid_dir_not_writable") if Path("/proc").exists() else Path("\0bad")
     assert harvest_feedback.main(["--repo", "Ethanex8/apex", "--pr", "10", "--ack-eyes", "--out", str(bad_dir / "out.json")]) == 1
     assert len(posted) == 4
+
+
+def test_chapter_continuation_footer_gate(tmp_path: Path) -> None:
+    """Verify M:1 chapters require closing Upcoming callout while partial and forbid stale ones when done."""
+    data = copy.deepcopy(build._load_roadmap(build.ROADMAP_YAML_PATH))
+    ch2_path = tmp_path / "systems" / "brain" / "chapters"
+    ch2_path.mkdir(parents=True)
+    ch1_path = ch2_path / "01_isa_and_binary_arithmetic.md"
+    ch1_path.write_text("# Chapter 1\n\nComplete chapter.\n", encoding="utf-8")
+    chap_file = ch2_path / "02_combinational_and_sequential_logic.md"
+
+    chap_file.write_text("# Chapter 2\n\nSection prose.\n", encoding="utf-8")
+    missing_errs = "\n".join(build.validate_roadmap(data, tmp_path))
+    assert "must end with a closing '::: info Upcoming ...' callout" in missing_errs
+
+    chap_file.write_text(
+        "# Chapter 2\n\nSection prose.\n\n::: info Upcoming in Chapter 2\nContinues in `brain-03`.\n:::\n",
+        encoding="utf-8",
+    )
+    assert build.validate_roadmap(data, tmp_path) == []
+
+    for st in data["steps"]:
+        if st["id"] == "brain-03":
+            st["status"] = "approved"
+            st["pr_url"] = "https://example.com/pr/17"
+            st["commit"] = "def5678"
+            st["approved_date"] = "2026-11-29"
+    stale_errs = "\n".join(build.validate_roadmap(data, tmp_path))
+    assert "still contains a stale '::: info Upcoming ...' callout" in stale_errs
+
+    chap_file.write_text("# Chapter 2\n\nComplete chapter prose.\n", encoding="utf-8")
+    assert build.validate_roadmap(data, tmp_path) == []
+
 

@@ -121,6 +121,9 @@ export default defineConfig({
   markdown: {
     math: true,
     lineNumbers: true,
+    languageAlias: {
+      sv: 'system-verilog',
+    },
     anchor: {
       /** Match textbook heading anchors by folding en/em dashes into `-` and keeping Latin-Extended accents. */
       slugify: (str) =>

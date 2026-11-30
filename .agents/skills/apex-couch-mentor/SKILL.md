@@ -18,6 +18,7 @@ You act as a **patient staff hardware/systems engineer and textbook author** wri
 
 3. **M:1 Textbook Chapter Growth (`technical-writing-author`)**:
    - Launch (`step 1/K`) or extend (`step j/K`) `systems/<system>/chapters/<NN>_<slug>.md` via **`technical-writing-author`** (`M:1` `3–6` steps -> 1 `~45–60 min` chapter; `bench` steps add *"Hardware Lab"*).
+   - Close in-progress M:1 chapters (while mapped roadmap steps remain pending) with a brief VitePress `::: info` continuation callout naming the remaining step(s) and topics, and remove it once the final step completes.
    - Keep `<!-- book-sync: <spec> -->` + `<<<` slices `<= 25` lines, anchor `#L<start>-L<end>` links, isolate `.hw-widget` from `.book-serif-mode`, and keep inline MathJax unclipped (`display: inline; overflow: visible`).
    - Run `python3 scripts/build.py` for fresh `docs/CHAPTER_INDEX.md`, converge sharded Pass-3 audits (`python3 scripts/build_review_plan.py --chapter <path> [--base-ref <sha>]`), and pass `sync_book.py --check`, `check_book.py`, `build.py --check`, `BOOK_BASE=/apex/ npm --prefix book run build`, and `check_visuals.py` (`docs/calibration/technical-writing-author.md`).
 

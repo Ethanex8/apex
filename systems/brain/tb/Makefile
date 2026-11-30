@@ -1,0 +1,41 @@
+# ==============================================================================
+# Makefile — Cocotb + Verilator simulation runner for `brain` hardware blocks
+#
+# Usage:
+#   make -C systems/brain/tb MODULE=test_alu
+# ==============================================================================
+
+TB_DIR    := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+BRAIN_DIR := $(abspath $(TB_DIR)/..)
+REPO_ROOT := $(abspath $(BRAIN_DIR)/../..)
+RTL_DIR   := $(BRAIN_DIR)/rtl
+
+# Prepend local Python testbench venv and OSS CAD Suite when installed in .tools/.
+TOOLS_BIN     := $(REPO_ROOT)/.tools/oss-cad-suite/bin
+VENV_BIN      := $(REPO_ROOT)/.tools/.venv/bin
+COCOTB_CONFIG := $(if $(wildcard $(VENV_BIN)/cocotb-config),$(VENV_BIN)/cocotb-config,cocotb-config)
+ifneq ($(wildcard $(TOOLS_BIN)/verilator),)
+export PATH := $(VENV_BIN):$(TOOLS_BIN):$(PATH)
+endif
+
+SIM                 ?= verilator
+TOPLEVEL_LANG       ?= verilog
+MODULE              ?= test_alu
+COCOTB_TEST_MODULES ?= $(MODULE)
+export COCOTB_TEST_MODULES
+
+# Expose `systems/brain/sim` so Cocotb testbenches can import `oracle.py` lockstep.
+export PYTHONPATH := $(BRAIN_DIR)/sim:$(TB_DIR)$(if $(PYTHONPATH),:$(PYTHONPATH),)
+
+# Enable strict Verilator linting during simulation compilation.
+EXTRA_ARGS += -Wall
+
+ifeq ($(MODULE),test_alu)
+    TOPLEVEL        := alu
+    VERILOG_SOURCES := $(RTL_DIR)/core/alu.sv
+else
+    $(error Unknown Cocotb test module '$(MODULE)'; add its TOPLEVEL and VERILOG_SOURCES mapping in systems/brain/tb/Makefile)
+endif
+
+COCOTB_MAKEFILES := $(shell $(COCOTB_CONFIG) --makefiles)
+include $(COCOTB_MAKEFILES)/Makefile.sim
