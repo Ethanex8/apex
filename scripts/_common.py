@@ -49,6 +49,22 @@ INLINE_MATH_RE = re.compile(
     rf"{_UNESCAPED_DOLLAR_PREFIX}\$\$(?:\\.|[^$])*?(?:(?<!\\)|(?<=[^\\]\\\\))\$\$"
     rf"|{_UNESCAPED_DOLLAR_PREFIX}\$(?:\\.|[^$\\])*?(?:(?<!\\)|(?<=[^\\]\\\\))\$"
 )
+# Require leading non-backslash/alnum boundary on variables so `\sum_{...}` / `\log_2` are not clipped.
+_LATEX_SUB_SUPER = (
+    r"(?:_\{(?:[^{}]|\{[^{}]*\})+\}|_[A-Za-z0-9]+)"
+    r"(?:\^(?:\{(?:[^{}]|\{[^{}]*\})+\}|[A-Za-z0-9]+))?"
+)
+_LATEX_GREEK_CMD = (
+    r"\\(?:[Aa]lpha|[Bb]eta|[Gg]amma|[Dd]elta|[Ee]psilon|[Zz]eta|[Ee]ta|[Tt]heta|"
+    r"[Ii]ota|[Kk]appa|[Ll]ambda|[Mm]u|[Nn]u|[Xx]i|[Pp]i|[Rr]ho|[Ss]igma|[Tt]au|"
+    r"[Uu]psilon|[Pp]hi|[Cc]hi|[Pp]si|[Oo]mega)"
+)
+MATH_SYMBOL_RE = re.compile(
+    rf"\\operatorname\{{[A-Za-z0-9_]+\}}"
+    rf"|\\(?:land|lor|lnot|oplus|gcd|lfloor|rfloor|lceil|rceil|pmod|bmod)\b"
+    rf"|{_LATEX_GREEK_CMD}{_LATEX_SUB_SUPER}"
+    rf"|(?<![\\A-Za-z0-9])[A-Za-z][A-Za-z0-9]*{_LATEX_SUB_SUPER}"
+)
 VUE_TAG_RE = re.compile(r"^<([A-Z][A-Za-z0-9]*)(?:\s*/>|\s|>).*$")
 TRANSCLUDE_SLICE_RE = re.compile(
     r"^<<<\s+(@/[^\s{#\[]+|\.\.?/[^\s{#\[]+)(?:#L(\d+)(?:-L?(\d+))?)?"

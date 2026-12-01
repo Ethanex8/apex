@@ -50,18 +50,18 @@ from _common import (
     resolve_root,
     run_git,
 )
+from _common import MATH_SYMBOL_RE as MATH_TOKEN_RE
 from _common import VUE_TAG_RE as VUE_COMPONENT_RE
 
 DEFAULT_TARGET_LINES = 450
 DEFAULT_OVERLAP_LINES = 50
 MAX_LEDGER_ITEMS = 250
+MAX_LEDGER_TOKEN_LEN = 32
+DIFF_CONTEXT_LINES = 25
+HEADER_CONTEXT_LINES = 60
 
 INLINE_BOLD_RE = re.compile(r"\*\*([^*\n]{2,60})\*\*")
 INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
-MATH_TOKEN_RE = re.compile(
-    r"\\operatorname\{[A-Za-z0-9_]+\}|\\(?:gcd|lfloor|rfloor|lceil|rceil|pmod|bmod)\b"
-    r"|\b[A-Za-z][A-Za-z0-9]*_\{?[A-Za-z0-9\\]+\}?"
-)
 STRUCTURAL_EDIT_RE = re.compile(r"^(?:#{2,4}\s+|\$\$)|(?:\*\*[^*\n]{2,60}\*\*)")
 SV_BLOCK_RE = re.compile(r"^\s*(?:module|function|task)\s+([A-Za-z_]\w*)\b")
 C_FUNC_START_RE = re.compile(r"^(?:[A-Za-z_][\w\s\*]*?[\s\*])([A-Za-z_]\w*)\s*\([^;]*$")
@@ -330,7 +330,7 @@ def _build_prior_ledger(lines: list[str], before_line: int) -> PriorLedger:
                 bold_terms.append(term)
         for cmatch in INLINE_CODE_RE.finditer(stripped):
             tok = cmatch.group(1).strip()
-            if tok and len(tok) <= 32:
+            if tok and len(tok) <= MAX_LEDGER_TOKEN_LEN:
                 code_tokens.append(tok)
         for mmatch in INLINE_MATH_RE.finditer(stripped):
             math_symbols.extend(MATH_TOKEN_RE.findall(mmatch.group(0)))
@@ -622,7 +622,7 @@ def _write_diff_patch(
     diff_stdout = run_git(
         resolved_root,
         "diff",
-        "-U25",
+        f"-U{DIFF_CONTEXT_LINES}",
         base_ref,
         "--",
         *pathspecs,
@@ -677,46 +677,69 @@ def _check_chapter_index_freshness(resolved_root: Path, allow_stale: bool) -> No
         )
 
 
+def _collect_python_starts(lines: list[str]) -> list[tuple[int, str]]:
+    """Collect 1-indexed `(start_line, name)` markers for top-level Python defs and classes."""
+    try:
+        tree = ast.parse("\n".join(lines))
+    except SyntaxError:
+        return []
+    starts: list[tuple[int, str]] = []
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            first = min([d.lineno for d in node.decorator_list] + [node.lineno])
+            starts.append((first, node.name))
+    return starts
+
+
+def _collect_sv_starts(lines: list[str]) -> list[tuple[int, str]]:
+    """Collect 1-indexed `(start_line, name)` markers for SystemVerilog modules, functions, and tasks."""
+    return [(i, m.group(1)) for i, ln in enumerate(lines, start=1) if (m := SV_BLOCK_RE.match(ln))]
+
+
+def _collect_c_starts(lines: list[str]) -> list[tuple[int, str]]:
+    """Collect 1-indexed `(start_line, name)` markers for C/header function definitions."""
+    return [(i, m.group(1)) for i, ln in enumerate(lines, start=1) if (m := C_FUNC_START_RE.match(ln.strip()))]
+
+
+def _collect_vue_starts(lines: list[str]) -> list[tuple[int, str]]:
+    """Collect 1-indexed `(start_line, tag)` markers for `<script>`, `<template>`, and `<style>` blocks."""
+    return [
+        (i, ln.strip().split(">")[0])
+        for i, ln in enumerate(lines, start=1)
+        if ln.lstrip().startswith(("<script", "<template", "<style"))
+    ]
+
+
+_CODE_UNIT_STARTERS = {
+    ".py": _collect_python_starts,
+    ".sv": _collect_sv_starts,
+    ".v": _collect_sv_starts,
+    ".c": _collect_c_starts,
+    ".h": _collect_c_starts,
+    ".vue": _collect_vue_starts,
+}
+
+
 def _collect_code_units(code_path: Path, lines: list[str], target_lines: int) -> list[SectionUnit]:
     """Partition large code/RTL/C/Vue files into AST or block-aligned `SectionUnit` spans."""
     if len(lines) <= target_lines:
         return [SectionUnit(1, max(1, len(lines)), code_path.name)]
-    suf = code_path.suffix.lower()
-    starts: list[tuple[int, str]] = []
-    if suf == ".py":
-        try:
-            tree = ast.parse("\n".join(lines))
-            for node in tree.body:
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    first = min([d.lineno for d in node.decorator_list] + [node.lineno])
-                    starts.append((first, node.name))
-        except SyntaxError:
-            starts = []
-    elif suf in {".sv", ".v"}:
-        for i, ln in enumerate(lines, start=1):
-            if m := SV_BLOCK_RE.match(ln):
-                starts.append((i, m.group(1)))
-    elif suf in {".c", ".h"}:
-        for i, ln in enumerate(lines, start=1):
-            if m := C_FUNC_START_RE.match(ln.strip()):
-                starts.append((i, m.group(1)))
-    elif suf == ".vue":
-        for i, ln in enumerate(lines, start=1):
-            if ln.lstrip().startswith(("<script", "<template", "<style")):
-                starts.append((i, ln.strip().split(">")[0]))
-
+    collector = _CODE_UNIT_STARTERS.get(code_path.suffix.lower())
+    starts = collector(lines) if collector is not None else []
     if len(starts) <= 1:
         step = max(1, target_lines)
         return [
             SectionUnit(s, min(len(lines), s + step - 1), f"{code_path.name}:L{s}")
             for s in range(1, len(lines) + 1, step)
         ]
-    units: list[SectionUnit] = []
-    for pos, (s_ln, label) in enumerate(starts):
-        span_start = 1 if pos == 0 else s_ln
-        span_end = (starts[pos + 1][0] - 1) if pos + 1 < len(starts) else len(lines)
-        units.append(SectionUnit(span_start, span_end, label))
-    return units
+    return [
+        SectionUnit(
+            1 if pos == 0 else s_ln,
+            (starts[pos + 1][0] - 1) if pos + 1 < len(starts) else len(lines),
+            label,
+        )
+        for pos, (s_ln, label) in enumerate(starts)
+    ]
 
 
 def _discover_code_context_files(resolved_root: Path, code_path: Path) -> list[str]:
@@ -944,7 +967,7 @@ def _build_code_tasks(
         c_units = _collect_code_units(resolved_code, c_lines, target_lines)
         c_packed = _pack_units_into_ranges(c_units, target_lines)
         c_diff = _git_diff_summary(resolved_root, changed_since, crel) if changed_since else None
-        header_end = min(60, max(0, (c_units[1].start_line - 1) if len(c_units) > 1 else 0))
+        header_end = min(HEADER_CONTEXT_LINES, max(0, (c_units[1].start_line - 1) if len(c_units) > 1 else 0))
         ctx_files = _discover_code_context_files(resolved_root, resolved_code)
         for cidx, cspan in enumerate(c_packed, start=1):
             if c_diff is not None and not any(cspan.start_line <= ln <= cspan.end_line for ln in c_diff.touched_lines):
@@ -1042,7 +1065,7 @@ def format_plan_markdown(plan: ReviewPlan) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point generating deterministic sharded textbook and code review manifests."""
-    parser = argparse.ArgumentParser(description="Build deterministic overlapping review shards and frozen prompts.")
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--chapter", default=None, help="Path to textbook chapter Markdown file.")
     parser.add_argument("--code", nargs="+", default=None, help="Code, RTL, C, script, or Vue files to audit.")
     parser.add_argument("--base-ref", default=None, help="Optional pre-fix git ref for Diff Regression Guardian.")

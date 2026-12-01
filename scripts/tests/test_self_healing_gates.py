@@ -1460,6 +1460,21 @@ def test_book_ordered_ledger_and_eval_rubrics(tmp_path: Path, capsys: pytest.Cap
     res_json.write_text(json.dumps({"bad_dg03_boilerplate": [{"rule_id": "DG-03", "severity": "P1"}]}), encoding="utf-8")
     assert eval_rubrics.main(["--score", str(res_json)]) == 1
     assert "Recall:" in capsys.readouterr().out
+    # Missing, invalid JSON, and non-object JSON fail cleanly with exit code 1.
+    assert eval_rubrics.main(["--score", str(tmp_path / "missing.json")]) == 1
+    bad_json = _write(tmp_path / "bad.json", "{not-json")
+    assert eval_rubrics.main(["--score", str(bad_json)]) == 1
+    list_json = _write(tmp_path / "list.json", "[]")
+    assert eval_rubrics.main(["--score", str(list_json)]) == 1
+
+    # Verify MATH_SYMBOL_RE balanced subscripts/Greek macros vs operator backslash guard and _truncate_label bounds.
+    math_tokens = chapter_index.MATH_SYMBOL_RE.findall(
+        r"$V_{\text{DD}} + S_{t+1} + c_{i+1} + \Sigma_{33} + \sum_{i=0}^{N-1} a_i + \log_2 n + \gg_{\text{log}}$"
+    )
+    assert math_tokens == [r"V_{\text{DD}}", "S_{t+1}", "c_{i+1}", r"\Sigma_{33}", "a_i"]
+    assert chapter_index._truncate_label("Check Your Understanding", limit=22) == "Check Your…"
+    assert chapter_index._truncate_label("Supercalifragilistic", limit=10) == "Supercali…"
+    assert chapter_index._truncate_label("Short", limit=0) == ""
 
     # Test build.py notation rendering, appendix validation, and stale audited_rules warnings
     not_yaml = _write(

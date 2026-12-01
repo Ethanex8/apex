@@ -10,12 +10,12 @@ Usage:
   python3 scripts/step.py status [system]
   python3 scripts/step.py next [system]
   python3 scripts/step.py review <step-id> [--pr URL]
-  python3 scripts/step.py approve <step-id> [--commit SHA] [--date YYYY-MM-DD]
+  python3 scripts/step.py approve <step-id> [--commit SHA] [--date YYYY-MM-DD] [--pr URL]
   python3 scripts/step.py reset <step-id>
 
 Outputs:
-  Prints status summaries to stdout; updates `roadmap.yaml`, `ROADMAP.md`, and `README.md`
-  on state transitions.
+  Prints status summaries to stdout; updates `roadmap.yaml`, `ROADMAP.md`, `README.md`,
+  `docs/CHAPTER_INDEX.md`, `docs/BOOK_LEDGER.md`, and `book/notation.md` on transitions.
 """
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ class BookChapterMatch(NamedTuple):
 
 def load_roadmap() -> dict:
     """Parse and return `roadmap.yaml` as a Python dictionary."""
-    return build._load_roadmap(ROADMAP_YAML_PATH)
+    return build.load_roadmap(ROADMAP_YAML_PATH)
 
 
 def save_and_rebuild(data: dict) -> int:
@@ -109,8 +109,11 @@ def cmd_status(args: argparse.Namespace) -> int:
         f"Bench: {metrics['total_bench_done']}/{metrics['total_bench']}"
     )
     if metrics["active_step"]:
-        ast = metrics["active_step"]
-        print(f"Active  : {ast['id']} [{ast['mode']} | {ast['status']}] — {ast['title']}")
+        active_step = metrics["active_step"]
+        print(
+            f"Active  : {active_step['id']} [{active_step['mode']} | {active_step['status']}] "
+            f"— {active_step['title']}"
+        )
     print()
 
     for sm in metrics["sys_metrics"]:
@@ -232,7 +235,7 @@ def cmd_reset(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """Parse CLI subcommands and dispatch step lifecycle updates."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="cmd", required=True)
 
     p_status = sub.add_parser("status", help="Show progress across systems")

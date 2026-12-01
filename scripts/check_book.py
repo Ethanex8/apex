@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Validate textbook chapters and skill budgets: synced transclusions, layout, and hygiene.
+"""Validate textbook chapters, Vue SVG widgets, rubrics/skills, and GEMINI rules.
 
 Purpose:
   Enforce zero drift between `systems/*/chapters/*.md` and live source files by
   requiring `<!-- book-sync: <anchor> -->` directives on every `<<<` transclusion,
   enforcing excerpt length caps (`<= 25` lines) and fence/Mermaid legibility limits,
-  requiring symbol/title anchors on `#L...` links, banning bare prose line numbers,
-  and verifying `.agents/skills/*/SKILL.md` stays within the lean prompt budget.
+  requiring symbol/title anchors on `#L...` links, enforcing `CHAPTER_TEMPLATE.md`
+  (`v1`) structure, `docs/notation.yaml` symbols, widget contrast/SVG font rules, and
+  verifying `.agents/skills/*/SKILL.md` plus `GEMINI.md` stay within bullet/line budgets.
 
 Usage:
   python3 scripts/check_book.py
@@ -17,6 +18,7 @@ Outputs:
 
 from __future__ import annotations
 
+import argparse
 import re
 import sys
 from dataclasses import dataclass, field
@@ -42,11 +44,13 @@ from _common import TRANSCLUDE_SLICE_RE as TRANSCLUDE_RE
 from _common import resolve_repo_target as resolve_target_file
 from code_anchors import AnchorError, resolve_anchor
 from sync_book import (
+    LINE_FRAG_RE,
     MD_LINK_RE,
     SYNC_DIRECTIVE_RE,
     format_line_fragment,
     infer_implicit_symbol,
     is_inside_outer_backticks,
+    parse_anchor_title,
     sync_chapter_text,
 )
 
@@ -68,6 +72,14 @@ MAX_CHAPTER_PROSE_WORDS = 9000
 MIN_SVG_FONT_SIZE = 9.5
 MAX_PROSE_COORDINATE_REFS = 4
 MAX_MERMAID_LR_EDGES = 4
+TEMPLATE_MIN_CHAPTER_LINES = 40
+TEMPLATE_HEADER_SCAN_LINES = 10
+MIN_OBJECTIVES_BULLETS = 4
+MAX_OBJECTIVES_BULLETS = 6
+MIN_KEY_IDEAS_BULLETS = 5
+MAX_KEY_IDEAS_BULLETS = 10
+MIN_CYU_QUESTIONS = 3
+MAX_CYU_QUESTIONS = 6
 BLOCKQUOTE_PREFIX_RE = re.compile(r"^(?:>\s*)+")
 ASCII_FENCE_LANGS = {"", "text", "txt", "ascii", "diagram"}
 REQUIRED_CALIBRATED_SKILLS = ("apex-couch-mentor", "technical-writing-author", "code-author")
@@ -83,7 +95,6 @@ DEFAULT_PROSE_NON_CODE_TERMS = frozenset({
     "CPU", "SoC", "NPU", "GPU", "M-mode", "RO", "WO",
     "MIE", "MPIE", "MPP", "MSIE", "MTIE", "MEIE", "MSIP", "MTIP", "MEIP",
 })
-PROSE_NON_CODE_TERMS = DEFAULT_PROSE_NON_CODE_TERMS
 
 LEGACY_EXPECT_RE = re.compile(r"^<!--\s*expect-symbol:\s*(.+?)\s*-->$")
 BOOK_GATE_RE = re.compile(
@@ -244,6 +255,37 @@ def _strip_inline_code_and_math(line: str) -> str:
     return INLINE_MATH_RE.sub("", without_code)
 
 
+def _check_transclusion_bounds_and_width(
+    src_lines: list[str],
+    exp_s: int,
+    exp_e: int,
+    target_path: Path,
+    rel_chap: Path,
+    idx: int,
+    allow_long_slice: bool,
+    allow_wide_fence: bool,
+    errors: list[str],
+) -> None:
+    """Enforce the 25-line slice cap and 100-column fence width on one resolved transclusion."""
+    # Large inline code dumps encourage prose paraphrase anti-patterns; force inline comments + short slices.
+    if exp_e - exp_s + 1 > MAX_TRANSCLUSION_LINES and not allow_long_slice:
+        _append_unique(
+            errors,
+            f"[{rel_chap}:{idx}] Transclusion spans {exp_e - exp_s + 1} lines (limit {MAX_TRANSCLUSION_LINES}); "
+            "move mechanics to inline source comments or add '<!-- book-gate: allow-long-slice (<reason>) -->'",
+        )
+    if allow_wide_fence:
+        return
+    for offset, src_raw in enumerate(src_lines[exp_s - 1 : exp_e], start=exp_s):
+        if len(src_raw) > MAX_CODE_FENCE_COLS:
+            _append_unique(
+                errors,
+                f"[{rel_chap}:{idx}] Transcluded line {target_path.name}:{offset} is {len(src_raw)} chars "
+                f"(limit {MAX_CODE_FENCE_COLS}); wrap source comment/code or add '<!-- book-gate: allow-wide-fence (<reason>) -->'",
+            )
+            break
+
+
 def _validate_transclusion(
     raw_line: str,
     idx: int,
@@ -303,23 +345,53 @@ def _validate_transclusion(
             errors,
             f"[{rel_chap}:{idx}] Transclusion drift for '{spec}': got '{actual_frag}', expected '{exp_frag}'",
         )
-    # Large inline code dumps encourage prose paraphrase anti-patterns; force inline comments + short slices.
-    if exp_e - exp_s + 1 > MAX_TRANSCLUSION_LINES and not allow_long_slice:
+    _check_transclusion_bounds_and_width(
+        src_lines, exp_s, exp_e, target_path, rel_chap, idx, allow_long_slice, allow_wide_fence, errors
+    )
+    return True
+
+
+def _validate_line_fragment_link(
+    label: str,
+    href: str,
+    frag: str,
+    title: str | None,
+    target_path: Path,
+    rel_chap: Path,
+    idx: int,
+    file_cache: dict[Path, list[str]],
+    errors: list[str],
+) -> None:
+    """Validate `#L...` bounds, required symbol/anchor metadata, and anchor range match for one link."""
+    ln_m = LINE_FRAG_RE.match(frag)
+    if not ln_m:
+        return
+    s_ln = int(ln_m.group(1))
+    e_ln = int(ln_m.group(2)) if ln_m.group(2) else s_ln
+    src_lines = _read_lines_cached(target_path, file_cache)
+    if not (1 <= s_ln <= e_ln <= len(src_lines)):
         _append_unique(
             errors,
-            f"[{rel_chap}:{idx}] Transclusion '{spec}' spans {exp_e - exp_s + 1} lines (limit {MAX_TRANSCLUSION_LINES}); "
-            "move mechanics to inline source comments or add '<!-- book-gate: allow-long-slice (<reason>) -->'",
+            f"[{rel_chap}:{idx}] Out-of-bounds line citation '{href}' ({len(src_lines)} lines)",
         )
-    if not allow_wide_fence:
-        for offset, src_raw in enumerate(src_lines[exp_s - 1 : exp_e], start=exp_s):
-            if len(src_raw) > MAX_CODE_FENCE_COLS:
-                _append_unique(
-                    errors,
-                    f"[{rel_chap}:{idx}] Transcluded line {target_path.name}:{offset} is {len(src_raw)} chars "
-                    f"(limit {MAX_CODE_FENCE_COLS}); wrap source comment/code or add '<!-- book-gate: allow-wide-fence (<reason>) -->'",
-                )
-                break
-    return True
+        return
+    spec = parse_anchor_title(title) or infer_implicit_symbol(label)
+    if spec is None:
+        _append_unique(
+            errors,
+            f"[{rel_chap}:{idx}] Unanchored #L link '{href}' (add symbol label or '\"anchor: <spec>\"' title)",
+        )
+        return
+    try:
+        exp_s, exp_e = resolve_anchor(target_path, spec)
+    except AnchorError as exc:
+        _append_unique(errors, f"[{rel_chap}:{idx}] {exc}")
+        return
+    if (s_ln, e_ln) != (exp_s, exp_e):
+        _append_unique(
+            errors,
+            f"[{rel_chap}:{idx}] Line link drift for '{spec}': got '#{frag}', expected '{format_line_fragment(exp_s, exp_e)}'",
+        )
 
 
 def _validate_markdown_links(
@@ -349,39 +421,7 @@ def _validate_markdown_links(
             continue
         count += 1
         if frag and target_path.is_file():
-            ln_m = re.match(r"^L(\d+)(?:-L?(\d+))?$", frag)
-            if not ln_m:
-                continue
-            s_ln = int(ln_m.group(1))
-            e_ln = int(ln_m.group(2)) if ln_m.group(2) else s_ln
-            src_lines = _read_lines_cached(target_path, file_cache)
-            if not (1 <= s_ln <= e_ln <= len(src_lines)):
-                _append_unique(
-                    errors,
-                    f"[{rel_chap}:{idx}] Out-of-bounds line citation '{href}' ({len(src_lines)} lines)",
-                )
-                continue
-            spec = (
-                title.strip()[len("anchor:") :].strip()
-                if title and title.strip().startswith("anchor:")
-                else infer_implicit_symbol(label)
-            )
-            if spec is None:
-                _append_unique(
-                    errors,
-                    f"[{rel_chap}:{idx}] Unanchored #L link '{href}' (add symbol label or '\"anchor: <spec>\"' title)",
-                )
-                continue
-            try:
-                exp_s, exp_e = resolve_anchor(target_path, spec)
-            except AnchorError as exc:
-                _append_unique(errors, f"[{rel_chap}:{idx}] {exc}")
-                continue
-            if (s_ln, e_ln) != (exp_s, exp_e):
-                _append_unique(
-                    errors,
-                    f"[{rel_chap}:{idx}] Line link drift for '{spec}': got '#{frag}', expected '{format_line_fragment(exp_s, exp_e)}'",
-                )
+            _validate_line_fragment_link(label, href, frag, title, target_path, rel_chap, idx, file_cache, errors)
     return count
 
 
@@ -444,34 +484,10 @@ def _check_prose_hygiene(
         )
 
 
-def _validate_heading_style(
-    rel_chap: Path, idx: int, stripped: str, state: _ChapterScanState, errors: list[str]
-) -> bool:
-    """Validate `#`/`##`/`###` conciseness and punctuation, updating `state` and returning True on headings."""
-    if h1_m := H1_HEADING_RE.match(stripped):
-        state.seen_h1 = True
-        state.seen_h1_prose = False
-        core = CHAPTER_PREFIX_RE.sub("", h1_m.group(1).strip()).strip()
-        if len(core.split()) > MAX_CHAPTER_TITLE_WORDS or any(ch in core for ch in ("&", ":", ",")):
-            _append_unique(
-                errors,
-                f"[{rel_chap}:{idx}] Chapter H1 title '{core}' must be concise "
-                f"(<= {MAX_CHAPTER_TITLE_WORDS} words, primary topic only without '&', ':', or ',')",
-            )
-        return True
-
-    hm = HEADING_RE.match(stripped)
-    if not hm:
-        return False
-    hashes, body = hm.group(1), hm.group(2).strip()
-    if hashes == "##":
-        if not state.seen_h2 and state.seen_h1 and not state.seen_h1_prose:
-            _append_unique(
-                errors,
-                f"[{rel_chap}:{idx}] Chapter jumps straight from H1 into '{body}' without introductory prose",
-            )
-        state.seen_h2 = True
-    core = SECTION_NUM_PREFIX_RE.sub("", body).strip()
+def _check_section_heading_rules(
+    rel_chap: Path, idx: int, hashes: str, body: str, core: str, errors: list[str]
+) -> None:
+    """Enforce punctuation, word-count, backtick, and anti-drill rules on `##`/`###`/`####` headings."""
     if hashes in ("##", "###", "####") and EXAMPLE_SUBHEADING_RE.match(core):
         _append_unique(
             errors,
@@ -519,6 +535,37 @@ def _validate_heading_style(
             f"[{rel_chap}:{idx}] Quiz/problem drill '{body}' is banned; "
             "weave concrete calculations naturally into section prose instead",
         )
+
+
+def _validate_heading_style(
+    rel_chap: Path, idx: int, stripped: str, state: _ChapterScanState, errors: list[str]
+) -> bool:
+    """Validate `#`/`##`/`###` conciseness and punctuation, updating `state` and returning True on headings."""
+    if h1_m := H1_HEADING_RE.match(stripped):
+        state.seen_h1 = True
+        state.seen_h1_prose = False
+        core = CHAPTER_PREFIX_RE.sub("", h1_m.group(1).strip()).strip()
+        if len(core.split()) > MAX_CHAPTER_TITLE_WORDS or any(ch in core for ch in ("&", ":", ",")):
+            _append_unique(
+                errors,
+                f"[{rel_chap}:{idx}] Chapter H1 title '{core}' must be concise "
+                f"(<= {MAX_CHAPTER_TITLE_WORDS} words, primary topic only without '&', ':', or ',')",
+            )
+        return True
+
+    hm = HEADING_RE.match(stripped)
+    if not hm:
+        return False
+    hashes, body = hm.group(1), hm.group(2).strip()
+    if hashes == "##":
+        if not state.seen_h2 and state.seen_h1 and not state.seen_h1_prose:
+            _append_unique(
+                errors,
+                f"[{rel_chap}:{idx}] Chapter jumps straight from H1 into '{body}' without introductory prose",
+            )
+        state.seen_h2 = True
+    core = SECTION_NUM_PREFIX_RE.sub("", body).strip()
+    _check_section_heading_rules(rel_chap, idx, hashes, body, core, errors)
     state.pending_heading = (idx, body)
     return True
 
@@ -1077,20 +1124,32 @@ def _validate_template_sections(lines: list[str], rel_chap: Path, errors: list[s
             sections[cur_h2].append(stripped)
 
     obj_bullets = [ln for ln in pre_h2 if re.match(r"^[-*+]\s+\S+", ln)]
-    if not (4 <= len(obj_bullets) <= 6):
-        _append_unique(errors, f"[{rel_chap}] Template v1 requires 4–6 learning-objective bullets before first '##', found {len(obj_bullets)}")
+    if not (MIN_OBJECTIVES_BULLETS <= len(obj_bullets) <= MAX_OBJECTIVES_BULLETS):
+        _append_unique(
+            errors,
+            f"[{rel_chap}] Template v1 requires {MIN_OBJECTIVES_BULLETS}–{MAX_OBJECTIVES_BULLETS} "
+            f"learning-objective bullets before first '##', found {len(obj_bullets)}",
+        )
     if "Key Ideas" not in sections:
         _append_unique(errors, f"[{rel_chap}] Template v1 requires a closing '## Key Ideas' section")
     else:
         ki_bullets = [ln for ln in sections["Key Ideas"] if re.match(r"^[-*+]\s+\S+", ln)]
-        if not (5 <= len(ki_bullets) <= 10):
-            _append_unique(errors, f"[{rel_chap}] '## Key Ideas' requires 5–10 bullets, found {len(ki_bullets)}")
+        if not (MIN_KEY_IDEAS_BULLETS <= len(ki_bullets) <= MAX_KEY_IDEAS_BULLETS):
+            _append_unique(
+                errors,
+                f"[{rel_chap}] '## Key Ideas' requires {MIN_KEY_IDEAS_BULLETS}–{MAX_KEY_IDEAS_BULLETS} bullets, "
+                f"found {len(ki_bullets)}",
+            )
     if "Check Your Understanding" not in sections:
         _append_unique(errors, f"[{rel_chap}] Template v1 requires '## Check Your Understanding' (SD-03)")
     else:
         cyu = [ln for ln in sections["Check Your Understanding"] if re.match(r"^\d+\.\s+\S+", ln)]
-        if not (3 <= len(cyu) <= 6):
-            _append_unique(errors, f"[{rel_chap}] '## Check Your Understanding' requires 3–6 numbered questions, found {len(cyu)}")
+        if not (MIN_CYU_QUESTIONS <= len(cyu) <= MAX_CYU_QUESTIONS):
+            _append_unique(
+                errors,
+                f"[{rel_chap}] '## Check Your Understanding' requires {MIN_CYU_QUESTIONS}–{MAX_CYU_QUESTIONS} "
+                f"numbered questions, found {len(cyu)}",
+            )
         for q in cyu:
             anchors = re.findall(r"\(#([A-Za-z0-9_-]+)\)", q)
             if not anchors or any(a not in slugs for a in anchors):
@@ -1105,7 +1164,7 @@ def _validate_template_and_budget(
     has_template_v1: bool,
 ) -> None:
     """Check `SD-01` word budgets and enforce `v1` template gates across real chapters (>40 lines)."""
-    enforce_v1 = has_template_v1 or len(lines) > 40
+    enforce_v1 = has_template_v1 or len(lines) > TEMPLATE_MIN_CHAPTER_LINES
     prose_words, allow_long_chap = _count_prose_words(lines)
     if prose_words > MAX_CHAPTER_PROSE_WORDS and enforce_v1 and not allow_long_chap:
         _append_unique(
@@ -1151,6 +1210,76 @@ def _finalize_chapter_scan(
             _append_unique(warnings, msg)
 
 
+def _scan_chapter_line(
+    raw_line: str,
+    idx: int,
+    rel_chap: Path,
+    resolved_chap: Path,
+    resolved_root: Path,
+    state: _ChapterScanState,
+    file_cache: dict[Path, list[str]],
+    errors: list[str],
+    *,
+    prose_terms: frozenset[str],
+    avoid_math: tuple[str, ...],
+    is_digital_hw: bool,
+    has_template_v1: bool,
+) -> None:
+    """Validate one chapter line across fence, math, directive, transclusion, and prose states."""
+    stripped = raw_line.strip()
+    prev_fence = state.active_fence
+    state.active_fence, toggled = update_fence_state(stripped, state.active_fence)
+    if toggled:
+        _flush_unused_anchor(rel_chap, state.pending_anchor, errors)
+        state.pending_anchor = None
+        state.pending_heading = _check_heading_opening(
+            rel_chap, state.pending_heading, stripped, opened_fence=(prev_fence is None), errors=errors
+        )
+        state.fence_meta = _handle_fence_transition(
+            rel_chap, idx, stripped, prev_fence, state.fence_meta, state.pending_gates, errors
+        )
+        return
+    if state.active_fence is not None and state.fence_meta is not None:
+        state.fence_meta.lines.append((idx, raw_line))
+        return
+    if stripped == "$$":
+        _flush_unused_anchor(rel_chap, state.pending_anchor, errors)
+        state.pending_anchor = None
+        _flush_unused_gates(rel_chap, state.pending_gates, keep_slice=False, errors=errors)
+        state.pending_heading = _check_heading_opening(rel_chap, state.pending_heading, stripped, False, errors)
+        state.in_math = not state.in_math
+        return
+    if state.in_math:
+        for alias in avoid_math:
+            if alias in stripped:
+                msg = f"[{rel_chap}:{idx}] Non-canonical notation '{alias}' violates docs/notation.yaml"
+                _append_unique(errors if has_template_v1 else state.warnings, msg)
+        return
+    if _process_chapter_directive(rel_chap, idx, stripped, state, errors):
+        return
+
+    allow_slice = "allow-long-slice" in state.pending_gates
+    allow_wide = "allow-wide-fence" in state.pending_gates
+    if _validate_transclusion(
+        raw_line, idx, rel_chap, resolved_chap, resolved_root, state.pending_anchor, allow_slice, allow_wide, file_cache, errors
+    ):
+        state.pending_heading = _check_heading_opening(rel_chap, state.pending_heading, stripped, False, errors)
+        state.anchor_count += 1
+        state.pending_anchor = None
+        state.pending_gates.pop("allow-long-slice", None)
+        state.pending_gates.pop("allow-wide-fence", None)
+        _flush_unused_gates(rel_chap, state.pending_gates, keep_slice=False, errors=errors)
+        return
+
+    if state.pending_anchor is not None and stripped:
+        _flush_unused_anchor(rel_chap, state.pending_anchor, errors)
+        state.pending_anchor = None
+    _validate_prose_line(
+        raw_line, stripped, idx, rel_chap, resolved_chap, resolved_root, state, file_cache, errors,
+        prose_terms=prose_terms, avoid_math=avoid_math, is_digital_hw=is_digital_hw, strict_v1=has_template_v1,
+    )
+
+
 def _validate_single_chapter(
     chap_path: Path,
     root_dir: Path,
@@ -1166,62 +1295,14 @@ def _validate_single_chapter(
     rel_chap = resolved_chap.relative_to(resolved_root)
     orig_text = _load_checked_chapter_text(resolved_chap, resolved_root, rel_chap, errors)
     lines = orig_text.splitlines()
-    has_template_v1 = any(TEMPLATE_V1_RE.match(ln.strip()) for ln in lines[:10])
+    has_template_v1 = any(TEMPLATE_V1_RE.match(ln.strip()) for ln in lines[:TEMPLATE_HEADER_SCAN_LINES])
     is_digital_hw = "digital_hw" in _load_chapter_packs(resolved_root, rel_chap)
     state = _ChapterScanState()
 
     for idx, raw_line in enumerate(lines, start=1):
-        stripped = raw_line.strip()
-        prev_fence = state.active_fence
-        state.active_fence, toggled = update_fence_state(stripped, state.active_fence)
-        if toggled:
-            _flush_unused_anchor(rel_chap, state.pending_anchor, errors)
-            state.pending_anchor = None
-            state.pending_heading = _check_heading_opening(
-                rel_chap, state.pending_heading, stripped, opened_fence=(prev_fence is None), errors=errors
-            )
-            state.fence_meta = _handle_fence_transition(
-                rel_chap, idx, stripped, prev_fence, state.fence_meta, state.pending_gates, errors
-            )
-            continue
-        if state.active_fence is not None and state.fence_meta is not None:
-            state.fence_meta.lines.append((idx, raw_line))
-            continue
-        if stripped == "$$":
-            _flush_unused_anchor(rel_chap, state.pending_anchor, errors)
-            state.pending_anchor = None
-            _flush_unused_gates(rel_chap, state.pending_gates, keep_slice=False, errors=errors)
-            state.pending_heading = _check_heading_opening(rel_chap, state.pending_heading, stripped, False, errors)
-            state.in_math = not state.in_math
-            continue
-        if state.in_math:
-            for alias in avoid_math:
-                if alias in stripped:
-                    msg = f"[{rel_chap}:{idx}] Non-canonical notation '{alias}' violates docs/notation.yaml"
-                    _append_unique(errors if has_template_v1 else state.warnings, msg)
-            continue
-        if _process_chapter_directive(rel_chap, idx, stripped, state, errors):
-            continue
-
-        allow_slice = "allow-long-slice" in state.pending_gates
-        allow_wide = "allow-wide-fence" in state.pending_gates
-        if _validate_transclusion(
-            raw_line, idx, rel_chap, resolved_chap, resolved_root, state.pending_anchor, allow_slice, allow_wide, file_cache, errors
-        ):
-            state.pending_heading = _check_heading_opening(rel_chap, state.pending_heading, stripped, False, errors)
-            state.anchor_count += 1
-            state.pending_anchor = None
-            state.pending_gates.pop("allow-long-slice", None)
-            state.pending_gates.pop("allow-wide-fence", None)
-            _flush_unused_gates(rel_chap, state.pending_gates, keep_slice=False, errors=errors)
-            continue
-
-        if state.pending_anchor is not None and stripped:
-            _flush_unused_anchor(rel_chap, state.pending_anchor, errors)
-            state.pending_anchor = None
-        _validate_prose_line(
-            raw_line, stripped, idx, rel_chap, resolved_chap, resolved_root, state, file_cache, errors,
-            prose_terms=prose_terms, avoid_math=avoid_math, is_digital_hw=is_digital_hw, strict_v1=has_template_v1,
+        _scan_chapter_line(
+            raw_line, idx, rel_chap, resolved_chap, resolved_root, state, file_cache, errors,
+            prose_terms=prose_terms, avoid_math=avoid_math, is_digital_hw=is_digital_hw, has_template_v1=has_template_v1,
         )
 
     _finalize_chapter_scan(lines, rel_chap, state, errors, warnings, has_template_v1=has_template_v1)
@@ -1450,8 +1531,11 @@ def validate_gemini_rules(root_dir: Path | None = None) -> list[str]:
     return errors
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """CLI entry point for textbook, widget, skill, and GEMINI rule validation."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.parse_args([] if argv is None else argv)
+
     warnings: list[str] = []
     result = validate_chapters(ROOT_DIR, warnings=warnings)
     errors = list(result.errors)
@@ -1472,4 +1556,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))

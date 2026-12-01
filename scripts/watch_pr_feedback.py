@@ -187,6 +187,18 @@ def _emit_idle_pause(pr_number: int, elapsed_s: float) -> None:
     print(f"No new activity on PR #{pr_number} after {window}; pausing watcher.")
 
 
+def _sleep_before_poll(deadline: float | None, interval_s: float) -> bool:
+    """Sleep up to `interval_s` respecting `deadline`, returning False once expired."""
+    if deadline is None:
+        time.sleep(interval_s)
+        return True
+    remaining_s = deadline - time.monotonic()
+    if remaining_s <= 0:
+        return False
+    time.sleep(min(interval_s, remaining_s))
+    return True
+
+
 def watch_pr_until_feedback(
     repo: str,
     pr_number: int,
@@ -212,16 +224,11 @@ def watch_pr_until_feedback(
     consecutive_errors = 0
     last_error: RuntimeError | None = None
     while max_polls is None or polls < max_polls:
-        if deadline is not None:
-            remaining_s = deadline - time.monotonic()
-            if remaining_s <= 0:
-                if last_error is not None:
-                    raise last_error
-                _emit_idle_pause(pr_number, time.monotonic() - start_t)
-                return EXIT_TIMEOUT
-            time.sleep(min(interval_s, remaining_s))
-        else:
-            time.sleep(interval_s)
+        if not _sleep_before_poll(deadline, interval_s):
+            if last_error is not None:
+                raise last_error
+            _emit_idle_pause(pr_number, time.monotonic() - start_t)
+            return EXIT_TIMEOUT
         polls += 1
         try:
             current = capture_snapshot(repo, pr_number)

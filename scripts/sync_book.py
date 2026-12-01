@@ -47,6 +47,7 @@ TRANSCLUDE_RE = re.compile(
 MD_LINK_RE = re.compile(r'\[([^\]]+)\]\(([^)\s"]+)(?:\s+"([^"]*)")?\)')
 LINE_BADGE_RE = re.compile(r"^(\s*\(`?)([\d,]+)(`?\s+lines?\))")
 LABEL_LINES_RE = re.compile(r"\blines?\s+\d+(?:\s*([–-])\s*\d+)?\b")
+LINE_FRAG_RE = re.compile(r"^L(\d+)(?:-L?(\d+))?$")
 
 
 @dataclass
@@ -56,6 +57,16 @@ class LinkRewrite:
     start: int
     end: int
     replacement: str
+
+
+def parse_anchor_title(title: str | None) -> str | None:
+    """Extract explicit `<spec>` from a Markdown link title `'anchor: <spec>'`, or return None."""
+    if not title:
+        return None
+    stripped = title.strip()
+    if stripped.startswith("anchor:"):
+        return stripped[len("anchor:") :].strip()
+    return None
 
 
 def format_line_fragment(start_ln: int, end_ln: int) -> str:
@@ -110,6 +121,41 @@ def is_inside_outer_backticks(line: str, pos: int) -> bool:
     return fence_len > 0
 
 
+def _resolve_fragment_and_label(
+    label: str,
+    href: str,
+    file_part: str,
+    frag: str,
+    target_path: Path,
+    anchor_spec: str | None,
+    has_line_badge: bool,
+    rel_chap: Path,
+    line_num: int,
+    errors: list[str],
+) -> tuple[str, str]:
+    """Resolve `#L...` fragments or symbol links via `anchor_spec`, returning `(new_label, new_href)`."""
+    if not target_path.is_file():
+        return label, href
+    is_line_frag = bool(frag and LINE_FRAG_RE.match(frag))
+    spec = anchor_spec or infer_implicit_symbol(label)
+    if is_line_frag and spec is not None:
+        try:
+            s_ln, e_ln = resolve_anchor(target_path, spec)
+        except AnchorError as exc:
+            errors.append(f"[{rel_chap}:{line_num}] {exc}")
+            return label, href
+        return format_label_lines(label, s_ln, e_ln), f"{file_part}{format_line_fragment(s_ln, e_ln)}"
+    if not frag and not has_line_badge and spec is not None and spec not in {target_path.name, target_path.stem}:
+        try:
+            s_ln, e_ln = resolve_anchor(target_path, spec)
+        except AnchorError as exc:
+            if anchor_spec is not None:
+                errors.append(f"[{rel_chap}:{line_num}] {exc}")
+            return label, href
+        return label, f"{file_part}{format_line_fragment(s_ln, e_ln)}"
+    return label, href
+
+
 def _resolve_link_rewrite(
     match: re.Match[str],
     line: str,
@@ -132,31 +178,11 @@ def _resolve_link_rewrite(
     if not target_path.exists():
         return None
 
-    new_label, new_href = label, href
-    anchor_spec = title.strip()[len("anchor:") :].strip() if title and title.strip().startswith("anchor:") else None
-    is_line_frag = bool(frag and re.match(r"^L\d+(?:-L?\d+)?$", frag))
+    anchor_spec = parse_anchor_title(title)
     has_line_badge = bool(not frag and target_path.is_file() and LINE_BADGE_RE.match(line[match.end() :]))
-
-    if is_line_frag and target_path.is_file():
-        spec = anchor_spec or infer_implicit_symbol(label)
-        if spec is not None:
-            try:
-                s_ln, e_ln = resolve_anchor(target_path, spec)
-            except AnchorError as exc:
-                errors.append(f"[{rel_chap}:{line_num}] {exc}")
-            else:
-                new_href = f"{file_part}{format_line_fragment(s_ln, e_ln)}"
-                new_label = format_label_lines(label, s_ln, e_ln)
-    elif not frag and target_path.is_file() and not has_line_badge:
-        spec = anchor_spec or infer_implicit_symbol(label)
-        if spec is not None and spec not in {target_path.name, target_path.stem}:
-            try:
-                s_ln, e_ln = resolve_anchor(target_path, spec)
-            except AnchorError as exc:
-                if anchor_spec is not None:
-                    errors.append(f"[{rel_chap}:{line_num}] {exc}")
-            else:
-                new_href = f"{file_part}{format_line_fragment(s_ln, e_ln)}"
+    new_label, new_href = _resolve_fragment_and_label(
+        label, href, file_part, frag, target_path, anchor_spec, has_line_badge, rel_chap, line_num, errors
+    )
 
     title_part = f' "{title}"' if title is not None else ""
     new_link = f"[{new_label}]({new_href}{title_part})"
@@ -202,6 +228,37 @@ def _rewrite_line_links(
     return out
 
 
+def _sync_transclusion_line(
+    line: str,
+    tr_match: re.Match[str],
+    resolved_chap: Path,
+    resolved_root: Path,
+    rel_chap: Path,
+    idx: int,
+    pending_anchor: tuple[int, str] | None,
+    errors: list[str],
+) -> str:
+    """Resolve `<<<` transclusion against `pending_anchor` and return updated line."""
+    if pending_anchor is None:
+        return line
+    prefix, raw_target, suffix = tr_match.groups()
+    target_path = resolve_target_file(resolved_chap.parent, resolved_root, raw_target)
+    _, spec = pending_anchor
+    if target_path is None:
+        errors.append(f"[{rel_chap}:{idx}] Transclusion escapes repository root: '{raw_target}'")
+        return line
+    if not target_path.is_file():
+        errors.append(f"[{rel_chap}:{idx}] Transcluded file does not exist: '{raw_target}'")
+        return line
+    try:
+        s_ln, e_ln = resolve_anchor(target_path, spec)
+    except AnchorError as exc:
+        errors.append(f"[{rel_chap}:{idx}] {exc}")
+        return line
+    indent = line[: len(line) - len(line.lstrip())]
+    return f"{indent}{prefix}{raw_target}{format_line_fragment(s_ln, e_ln)}{suffix}"
+
+
 def sync_chapter_text(chap_path: Path, root_dir: Path | None = None) -> tuple[str, list[str]]:
     """Return `(synced_text, errors)` for one textbook chapter without writing to disk."""
     resolved_root = resolve_root(root_dir, ROOT_DIR)
@@ -219,50 +276,27 @@ def sync_chapter_text(chap_path: Path, root_dir: Path | None = None) -> tuple[st
     for idx, line in enumerate(lines, start=1):
         stripped = line.strip()
         active_fence, toggled = update_fence_state(stripped, active_fence)
-        if toggled:
-            pending_anchor = None
-            out_lines.append(line)
-            continue
-        if active_fence is not None:
+        if toggled or active_fence is not None:
+            if toggled:
+                pending_anchor = None
             out_lines.append(line)
             continue
         if stripped == "$$":
             in_math = not in_math
             out_lines.append(line)
             continue
-
         if dir_m := SYNC_DIRECTIVE_RE.match(stripped):
             pending_anchor = (idx, dir_m.group(1))
             out_lines.append(line)
             continue
-
         if tr_m := TRANSCLUDE_RE.match(stripped):
-            prefix, raw_target, suffix = tr_m.groups()
-            target_path = resolve_target_file(resolved_chap.parent, resolved_root, raw_target)
-            if pending_anchor is not None:
-                _, spec = pending_anchor
-                if target_path is None:
-                    errors.append(f"[{rel_chap}:{idx}] Transclusion escapes repository root: '{raw_target}'")
-                    out_lines.append(line)
-                elif not target_path.is_file():
-                    errors.append(f"[{rel_chap}:{idx}] Transcluded file does not exist: '{raw_target}'")
-                    out_lines.append(line)
-                else:
-                    try:
-                        s_ln, e_ln = resolve_anchor(target_path, spec)
-                    except AnchorError as exc:
-                        errors.append(f"[{rel_chap}:{idx}] {exc}")
-                        out_lines.append(line)
-                    else:
-                        indent = line[: len(line) - len(line.lstrip())]
-                        out_lines.append(
-                            f"{indent}{prefix}{raw_target}{format_line_fragment(s_ln, e_ln)}{suffix}"
-                        )
-            else:
-                out_lines.append(line)
+            out_lines.append(
+                _sync_transclusion_line(
+                    line, tr_m, resolved_chap, resolved_root, rel_chap, idx, pending_anchor, errors
+                )
+            )
             pending_anchor = None
             continue
-
         if pending_anchor is not None and stripped:
             pending_anchor = None
         if in_math:
@@ -369,7 +403,7 @@ def detect_prose_impact(base_ref: str, root_dir: Path | None = None) -> list[str
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for `--check`, in-place sync, and `--prose-impact` checks."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--check",
         action="store_true",
