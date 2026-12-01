@@ -20,6 +20,7 @@ from pathlib import Path
 
 import _common
 import pytest
+
 from tests.conftest import FakeProc, init_git_repo, write_text
 
 

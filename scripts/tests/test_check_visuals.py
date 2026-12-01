@@ -21,6 +21,7 @@ from pathlib import Path
 
 import check_visuals
 import pytest
+
 from tests.conftest import fake_import_no_playwright, write_text
 
 
