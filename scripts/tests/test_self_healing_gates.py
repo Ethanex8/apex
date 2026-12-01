@@ -1290,3 +1290,68 @@ def test_chapter_continuation_footer_gate(tmp_path: Path) -> None:
     assert build.validate_roadmap(data, tmp_path) == []
 
 
+def test_check_book_sentence_length_gates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify check_book enforces 40-word sentence caps, 32-word soft warnings, math collapsing, and gates."""
+    math_heavy = "Word " * 28 + "$a + b + c + d + e + f + g + h + i + j$" + " end."
+    warn_line = " ".join(f"tok{i}" for i in range(34)) + "."
+    hard_line = " ".join(f"hard{i}" for i in range(42)) + "."
+    chap = _write(
+        tmp_path / "systems" / "demo" / "chapters" / "01_demo.md",
+        "# Clean Chapter\n\n"
+        f"{math_heavy}\n"
+        f"{warn_line}\n"
+        f"{hard_line}\n"
+        "<!-- book-gate: allow-long-sentence (dense specification list) -->\n"
+        f"{hard_line}\n",
+    )
+    warnings: list[str] = []
+    errs, chaps, _ = check_book.validate_chapters(tmp_path, warnings=warnings)
+    assert chaps == 1
+    assert len(errs) == 1
+    assert "42 words (limit 40)" in errs[0]
+    assert len(warnings) == 1
+    assert "34 words (soft target 32)" in warnings[0]
+
+    chap.write_text(f"# Clean Chapter\n\n{warn_line}\n", encoding="utf-8")
+    monkeypatch.setattr(check_book, "ROOT_DIR", tmp_path)
+    rc = check_book.main()
+    captured = capsys.readouterr()
+    assert rc == 0
+    assert "WARNING:" in captured.err
+
+
+def test_check_book_svg_font_size_gates(tmp_path: Path) -> None:
+    """Verify validate_widgets rejects SVG font-size < 9.5 while honoring allow-small-svg-font pragmas."""
+    _write(
+        tmp_path / "book" / ".vitepress" / "theme" / "components" / "BadFonts.vue",
+        "<template>\n"
+        "  <svg>\n"
+        "    <text font-size=\"8\">tiny static</text>\n"
+        "    <text :font-size=\"flag ? '9' : '10'\">tiny dyn</text>\n"
+        "    <!-- allow-small-svg-font () -->\n"
+        "    <text font-size=\"8.5\">bad empty reason</text>\n"
+        "    <!-- allow-small-svg-font (compact subscript badge) -->\n"
+        "    <text\n"
+        "      font-size=\"8\"\n"
+        "    >allowed multi-line</text>\n"
+        "    <text font-size=\"9.5\">ok min floor</text>\n"
+        "  </svg>\n"
+        "</template>\n"
+        "<script setup>\n"
+        "const s = '<text font-size=\"6\">ignored in script</text>'\n"
+        "</script>\n",
+    )
+    errs = check_book.validate_widgets(tmp_path)
+    joined = "\n".join(errs)
+    assert "font-size '8' is below 9.5px minimum" in joined
+    assert "font-size '9' is below 9.5px minimum" in joined
+    assert "Empty reason inside allow-small-svg-font pragma" in joined
+    assert "font-size '8.5' is below 9.5px minimum" in joined
+    assert "9.5" in joined
+    assert "font-size '6'" not in joined
+    assert len(errs) == 4
+
+
+

@@ -51,6 +51,9 @@ SKILL_BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+(.*)$")
 MAX_CHAPTER_TITLE_WORDS = 6
 MAX_SECTION_HEADING_WORDS = 8
 MAX_PROSE_BOLD_WORDS = 6
+MAX_SENTENCE_WORDS = 40
+SOFT_SENTENCE_WORDS = 32
+MIN_SVG_FONT_SIZE = 9.5
 MAX_PROSE_COORDINATE_REFS = 4
 MAX_MERMAID_LR_EDGES = 4
 BLOCKQUOTE_PREFIX_RE = re.compile(r"^(?:>\s*)+")
@@ -71,7 +74,7 @@ PROSE_NON_CODE_TERMS = frozenset({
 LEGACY_EXPECT_RE = re.compile(r"^<!--\s*expect-symbol:\s*(.+?)\s*-->$")
 BOOK_GATE_RE = re.compile(
     r"^<!--\s*book-gate:\s*"
-    r"(allow-long-slice|allow-wide-fence|allow-wide-mermaid|allow-ascii-fence|allow-multi-sentence-line|allow-enumerative-prose)"
+    r"(allow-long-slice|allow-wide-fence|allow-wide-mermaid|allow-ascii-fence|allow-multi-sentence-line|allow-enumerative-prose|allow-long-sentence)"
     r"\s*\(([^)]*)\s*\)\s*-->$"
 )
 TRANSCLUDE_RE = re.compile(
@@ -116,6 +119,10 @@ ABRUPT_IMPERATIVE_RE = re.compile(r"^(?:Trace|Examine|Inspect|Click|Play with|Ex
 CONVERSATIONAL_CRUTCH_RE = re.compile(r"\b(?:Wait:\s+why|Hold on:|Wait a second:)", re.IGNORECASE)
 DATASHEET_SHORTHAND_RE = re.compile(r"imm\[[^\]]*\|[^\]]*\]|\[\d+\|imm|\[[\d.]+\|[\d.]+\]")
 COORDINATE_BIT_RE = re.compile(r"\bBits?\s+\d+(?:\.\.\d+)?\b")
+SVG_STATIC_FONT_RE = re.compile(r'(?<!:)font-size="([0-9]+(?:\.[0-9]+)?)"')
+SVG_DYNAMIC_FONT_RE = re.compile(r':font-size="([^"]+)"')
+QUOTED_NUM_RE = re.compile(r"""['"]([0-9]+(?:\.[0-9]+)?)['"]""")
+SVG_FONT_PRAGMA_RE = re.compile(r"allow-small-svg-font\s*\(([^)]*)\)")
 
 
 @dataclass
@@ -536,6 +543,42 @@ def _check_semantic_line_breaks(
         )
 
 
+def _check_sentence_length(
+    raw_line: str,
+    idx: int,
+    rel_chap: Path,
+    allow_long: bool,
+    errors: list[str],
+    warnings: list[str] | None = None,
+) -> None:
+    """Enforce hard 40-word sentence cap and soft 32-word warning with `$...$` collapsed to one token."""
+    stripped = raw_line.strip()
+    if (
+        allow_long
+        or not stripped
+        or stripped.startswith(("#", "|", "<<<"))
+        or HTML_TAG_LINE_RE.match(stripped)
+        or VUE_TAG_RE.match(stripped)
+    ):
+        return
+    unlinked = MD_LINK_RE.sub(lambda m: m.group(1), stripped)
+    math_collapsed = INLINE_MATH_RE.sub("MATH", unlinked)
+    cleaned = LIST_OPEN_RE.sub("", BLOCKQUOTE_PREFIX_RE.sub("", math_collapsed))
+    words = len(cleaned.split())
+    if words > MAX_SENTENCE_WORDS:
+        _append_unique(
+            errors,
+            f"[{rel_chap}:{idx}] Prose sentence has {words} words (limit {MAX_SENTENCE_WORDS}); "
+            "split into shorter sentences (or add '<!-- book-gate: allow-long-sentence (<reason>) -->')",
+        )
+    elif words > SOFT_SENTENCE_WORDS and warnings is not None:
+        _append_unique(
+            warnings,
+            f"[{rel_chap}:{idx}] Prose sentence has {words} words (soft target {SOFT_SENTENCE_WORDS}); "
+            "consider splitting for textbook clarity",
+        )
+
+
 
 def _mermaid_header_and_body(non_empty: list[tuple[int, str]]) -> MermaidBlock | None:
     """Return `MermaidBlock` skipping YAML frontmatter and `%%` comments, or None if empty."""
@@ -729,6 +772,7 @@ class _ChapterScanState:
     pending_heading: tuple[int, str] | None = None
     anchor_count: int = 0
     pending_gates: dict[str, tuple[int, str]] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
 
 
 def _process_chapter_directive(
@@ -778,13 +822,14 @@ def _validate_prose_line(
     file_cache: dict[Path, list[str]],
     errors: list[str],
 ) -> None:
-    """Validate headings, front-matter banners, links, backticks, bold spans, and line breaks."""
+    """Validate headings, front-matter banners, links, backticks, bold spans, sentence length, and line breaks."""
     if _validate_heading_style(rel_chap, idx, stripped, state, errors):
         _flush_unused_gates(rel_chap, state.pending_gates, keep_slice=False, errors=errors)
         return
 
     allow_multi = bool(stripped and state.pending_gates.pop("allow-multi-sentence-line", None) is not None)
     allow_enum = bool(stripped and state.pending_gates.pop("allow-enumerative-prose", None) is not None)
+    allow_long = bool(stripped and state.pending_gates.pop("allow-long-sentence", None) is not None)
     if stripped:
         _flush_unused_gates(rel_chap, state.pending_gates, keep_slice=False, errors=errors)
     _check_frontmatter_banner(rel_chap, idx, stripped, state, errors)
@@ -796,6 +841,7 @@ def _validate_prose_line(
     _check_backtick_hygiene(raw_line, idx, rel_chap, errors)
     _check_bold_and_term_adjacency(raw_line, idx, rel_chap, errors)
     _check_semantic_line_breaks(raw_line, idx, rel_chap, allow_multi, errors)
+    _check_sentence_length(raw_line, idx, rel_chap, allow_long, errors, state.warnings)
 
 
 def _validate_chapter_details(lines: list[str], rel_chap: Path, errors: list[str]) -> None:
@@ -846,8 +892,33 @@ def _validate_no_double_hr(lines: list[str], rel_doc: Path, errors: list[str]) -
         pending_rule_idx = None
 
 
+def _finalize_chapter_scan(
+    lines: list[str],
+    rel_chap: Path,
+    state: _ChapterScanState,
+    errors: list[str],
+    warnings: list[str] | None,
+) -> None:
+    """Flush trailing directives, validate unclosed blocks, and forward collected warnings."""
+    _flush_unused_anchor(rel_chap, state.pending_anchor, errors)
+    _flush_unused_gates(rel_chap, state.pending_gates, keep_slice=False, errors=errors)
+    if state.active_fence is not None:
+        _append_unique(errors, f"[{rel_chap}] Unclosed fenced code block at end of file")
+    if state.in_math:
+        _append_unique(errors, f"[{rel_chap}] Unclosed '$$' math block at end of file")
+    _validate_chapter_details(lines, rel_chap, errors)
+    _validate_no_double_hr(lines, rel_chap, errors)
+    if warnings is not None:
+        for msg in state.warnings:
+            _append_unique(warnings, msg)
+
+
 def _validate_single_chapter(
-    chap_path: Path, root_dir: Path, file_cache: dict[Path, list[str]], errors: list[str]
+    chap_path: Path,
+    root_dir: Path,
+    file_cache: dict[Path, list[str]],
+    errors: list[str],
+    warnings: list[str] | None = None,
 ) -> int:
     """Validate one textbook chapter file and return verified anchor count."""
     resolved_chap, resolved_root = chap_path.resolve(), root_dir.resolve()
@@ -880,9 +951,7 @@ def _validate_single_chapter(
             state.pending_heading = _check_heading_opening(rel_chap, state.pending_heading, stripped, False, errors)
             state.in_math = not state.in_math
             continue
-        if state.in_math:
-            continue
-        if _process_chapter_directive(rel_chap, idx, stripped, state, errors):
+        if state.in_math or _process_chapter_directive(rel_chap, idx, stripped, state, errors):
             continue
 
         allow_slice = "allow-long-slice" in state.pending_gates
@@ -914,25 +983,21 @@ def _validate_single_chapter(
             raw_line, stripped, idx, rel_chap, resolved_chap, resolved_root, state, file_cache, errors
         )
 
-    _flush_unused_anchor(rel_chap, state.pending_anchor, errors)
-    _flush_unused_gates(rel_chap, state.pending_gates, keep_slice=False, errors=errors)
-    if state.active_fence is not None:
-        _append_unique(errors, f"[{rel_chap}] Unclosed fenced code block at end of file")
-    if state.in_math:
-        _append_unique(errors, f"[{rel_chap}] Unclosed '$$' math block at end of file")
-    _validate_chapter_details(lines, rel_chap, errors)
-    _validate_no_double_hr(lines, rel_chap, errors)
+    _finalize_chapter_scan(lines, rel_chap, state, errors, warnings)
     return state.anchor_count
 
 
-def validate_chapters(root_dir: Path | None = None) -> ChapterValidationResult:
+def validate_chapters(
+    root_dir: Path | None = None,
+    warnings: list[str] | None = None,
+) -> ChapterValidationResult:
     """Return `ChapterValidationResult` across all `systems/*/chapters/*.md` and front-matter surfaces."""
     resolved_root = (root_dir or ROOT_DIR).resolve()
     errors: list[str] = []
     file_cache: dict[Path, list[str]] = {}
     chapter_paths = sorted(resolved_root.glob("systems/*/chapters/*.md"))
     anchor_count = sum(
-        _validate_single_chapter(chap_path, resolved_root, file_cache, errors)
+        _validate_single_chapter(chap_path, resolved_root, file_cache, errors, warnings=warnings)
         for chap_path in chapter_paths
     )
     for rel_surface in (Path("VISION.md"), Path("book/index.md")):
@@ -942,8 +1007,43 @@ def validate_chapters(root_dir: Path | None = None) -> ChapterValidationResult:
     return ChapterValidationResult(errors=errors, chapter_count=len(chapter_paths), anchor_count=anchor_count)
 
 
+def _check_vue_svg_fonts(lines: list[str], rel_vue: Path, errors: list[str]) -> None:
+    """Reject SVG `font-size` values below `MIN_SVG_FONT_SIZE` unless explicitly exempted with a reason."""
+    template_depth = 0
+    allow_small_tag = False
+    for idx, line in enumerate(lines, start=1):
+        stripped = line.strip()
+        if m := DATASHEET_SHORTHAND_RE.search(line):
+            _append_unique(
+                errors,
+                f"[{rel_vue}:{idx}] Cryptic bit-slice shorthand '{m.group(0)}'; use explicit 'Bits A..B' labels",
+            )
+        template_depth += len(re.findall(r"<template\b", stripped))
+        is_comment = stripped.startswith("<!--") and stripped.endswith("-->")
+        if pm := SVG_FONT_PRAGMA_RE.search(line):
+            if pm.group(1).strip():
+                allow_small_tag = True
+            else:
+                _append_unique(errors, f"[{rel_vue}:{idx}] Empty reason inside allow-small-svg-font pragma")
+        if template_depth > 0 and not is_comment:
+            candidates = [m.group(1) for m in SVG_STATIC_FONT_RE.finditer(line)]
+            for dyn_m in SVG_DYNAMIC_FONT_RE.finditer(line):
+                candidates.extend(qm.group(1) for qm in QUOTED_NUM_RE.finditer(dyn_m.group(1)))
+            if not allow_small_tag:
+                for val_str in candidates:
+                    if float(val_str) < MIN_SVG_FONT_SIZE:
+                        _append_unique(
+                            errors,
+                            f"[{rel_vue}:{idx}] SVG font-size '{val_str}' is below {MIN_SVG_FONT_SIZE}px minimum "
+                            "(or add '<!-- allow-small-svg-font (<reason>) -->')",
+                        )
+            if ">" in stripped:
+                allow_small_tag = False
+        template_depth = max(0, template_depth - len(re.findall(r"</template>", stripped)))
+
+
 def validate_widgets(root_dir: Path | None = None) -> list[str]:
-    """Scan interactive Vue widgets for cryptic datasheet bit-slice shorthand (`imm[12|10:5]`)."""
+    """Scan interactive Vue widgets for bit-slice shorthand and sub-minimum SVG font sizes."""
     resolved_root = (root_dir or ROOT_DIR).resolve()
     comp_dir = resolved_root / "book" / ".vitepress" / "theme" / "components"
     if not comp_dir.is_dir():
@@ -951,12 +1051,7 @@ def validate_widgets(root_dir: Path | None = None) -> list[str]:
     errors: list[str] = []
     for vue_path in sorted(comp_dir.rglob("*.vue")):
         rel_vue = vue_path.relative_to(resolved_root)
-        for idx, line in enumerate(vue_path.read_text(encoding="utf-8").splitlines(), start=1):
-            if m := DATASHEET_SHORTHAND_RE.search(line):
-                _append_unique(
-                    errors,
-                    f"[{rel_vue}:{idx}] Cryptic bit-slice shorthand '{m.group(0)}'; use explicit 'Bits A..B' labels",
-                )
+        _check_vue_svg_fonts(vue_path.read_text(encoding="utf-8").splitlines(), rel_vue, errors)
     return errors
 
 
@@ -1056,12 +1151,15 @@ def validate_gemini_rules(root_dir: Path | None = None) -> list[str]:
 
 def main() -> int:
     """CLI entry point for textbook, widget, skill, and GEMINI rule validation."""
-    result = validate_chapters(ROOT_DIR)
+    warnings: list[str] = []
+    result = validate_chapters(ROOT_DIR, warnings=warnings)
     errors = list(result.errors)
     errors.extend(validate_widgets(ROOT_DIR))
     skill_result = validate_skills(ROOT_DIR)
     errors.extend(skill_result.errors)
     errors.extend(validate_gemini_rules(ROOT_DIR))
+    for warn in warnings:
+        print(f"WARNING: {warn}", file=sys.stderr)
     if errors:
         print("Textbook validation FAILED:", file=sys.stderr)
         for err in errors:
