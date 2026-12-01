@@ -94,7 +94,7 @@ flowchart LR
   - **Deliverables**: `systems/brain/rtl/core/alu.sv`; `systems/brain/tb/test_alu.py (Cocotb + Verilator exhaustive edge-case & randomized property testbench)`
   - **Verify**: `make -C systems/brain/tb MODULE=test_alu`
   - **First Principles**: Ripple-carry vs. carry-lookahead addition, arithmetic (sign-preserving) vs. logical right shifts, signed (SLT) vs. unsigned (SLTU) comparisons, and stateless always_comb logic-gate synthesis rules *(Harris & Harris (RISC-V Ed.), Ch. 1–2 & 5)*
-- [x] **`brain-03`** — **32x32 CPU Register File & Instruction Constant Sign-Extender** *(🛋️ Couch · ✅ Approved · approved `2026-12-01`)*
+- [x] **`brain-03`** — **32x32 CPU Register File & Instruction Constant Sign-Extender** *(🛋️ Couch · ✅ Approved · approved `2026-12-01` · [PR](https://github.com/Ethanex8/apex/pull/29))*
   - **Deliverables**: `systems/brain/rtl/core/regfile.sv (dual-port read, clocked write, x0 hardwired zero register)`; `systems/brain/rtl/core/imm_gen.sv (extracts and sign-extends RISC-V I/S/B/U/J constant bit-fields)`; `systems/brain/tb/test_regfile_imm.py`
   - **Verify**: `make -C systems/brain/tb MODULE=test_regfile_imm`
   - **First Principles**: Clock-edge flip-flop storage, non-blocking (`<=`) synchronous assignment, why signal propagation must beat the clock period (`T_clk >= t_pcq + t_pd + t_setup`), FPGA lookup-table RAM vs. flip-flop synthesis, and referencing Chapter 1 sign-extension math while wiring imm_gen.sv bit slices without re-derivation *(Harris & Harris (RISC-V Ed.), Ch. 3–4)*
