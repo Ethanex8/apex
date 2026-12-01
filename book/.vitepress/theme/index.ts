@@ -15,6 +15,10 @@ import LuiBiasCarryDiagram from './components/brain01/LuiBiasCarryDiagram.vue'
 import TimerRolloverTearDiagram from './components/brain01/TimerRolloverTearDiagram.vue'
 import TruncatingDivisionComparator from './components/brain01/TruncatingDivisionComparator.vue'
 import XapexMacDatapath from './components/brain01/XapexMacDatapath.vue'
+import BitwiseGatePanel from './components/brain01/BitwiseGatePanel.vue'
+import MemoryMapDiagram from './components/brain01/MemoryMapDiagram.vue'
+import LittleEndianByteLanes from './components/brain01/LittleEndianByteLanes.vue'
+import TrapChoreographyDiagram from './components/brain01/TrapChoreographyDiagram.vue'
 import CmosGateVisualizer from './components/brain02/CmosGateVisualizer.vue'
 import MuxCriticalPathDiagram from './components/brain02/MuxCriticalPathDiagram.vue'
 import FpgaFabricMatrixDiagram from './components/brain02/FpgaFabricMatrixDiagram.vue'
@@ -57,6 +61,10 @@ export default {
     app.component('TimerRolloverTearDiagram', TimerRolloverTearDiagram)
     app.component('TruncatingDivisionComparator', TruncatingDivisionComparator)
     app.component('XapexMacDatapath', XapexMacDatapath)
+    app.component('BitwiseGatePanel', BitwiseGatePanel)
+    app.component('MemoryMapDiagram', MemoryMapDiagram)
+    app.component('LittleEndianByteLanes', LittleEndianByteLanes)
+    app.component('TrapChoreographyDiagram', TrapChoreographyDiagram)
     app.component('CmosGateVisualizer', CmosGateVisualizer)
     app.component('MuxCriticalPathDiagram', MuxCriticalPathDiagram)
     app.component('FpgaFabricMatrixDiagram', FpgaFabricMatrixDiagram)

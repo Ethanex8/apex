@@ -1,3 +1,8 @@
+<!--
+  Purpose: Larger, high-contrast 16-slot unsigned modular clock visualizer (>=11px ring labels).
+  Usage:   Embedded as <UnsignedClockRing /> in Chapter 1 Section 2.4.
+  Outputs: Mobile result strip, step +/-1/+/-16 controls, and clickable 16-slot modular ring.
+-->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
@@ -10,7 +15,7 @@ interface PresetCase {
 const presets: PresetCase[] = [
   { label: 'x = 18', x: 18, expr: '11 + 7 = 18' },
   { label: 'x = 2', x: 2, expr: '2 (base slot)' },
-  { label: 'x = -5', x: -5, expr: 'Step back 5 from 0' },
+  { label: 'x = −5', x: -5, expr: 'Step back 5 from 0' },
   { label: 'x = 34', x: 34, expr: '2 full laps + 2' },
 ]
 
@@ -40,43 +45,56 @@ function pickSlot(slot: number) {
   exprNote.value = `Slot ${slot} (${slot.toString(2).padStart(4, '0')})`
 }
 
-const clockSlots = computed(() => {
-  return Array.from({ length: 16 }, (_, r) => {
+const SVG_SIZE = 290
+const CENTER = 145
+const RADIUS = 108
+
+const clockSlots = computed(() =>
+  Array.from({ length: 16 }, (_, r) => {
     const angle = (r / 16) * Math.PI * 2 - Math.PI / 2
-    const radius = 92
     return {
       r,
       bits: r.toString(2).padStart(4, '0'),
-      x: 130 + radius * Math.cos(angle),
-      y: 130 + radius * Math.sin(angle),
+      x: CENTER + RADIUS * Math.cos(angle),
+      y: CENTER + RADIUS * Math.sin(angle),
     }
-  })
-})
+  }),
+)
 </script>
 
 <template>
   <div class="hw-widget">
     <div class="hw-widget-header">
       <div class="hw-widget-title">16-Slot Unsigned Modular Clock (Modulo 16)</div>
-      <div style="display: flex; gap: 6px; flex-wrap: wrap">
-        <button
-          v-for="p in presets"
-          :key="p.label"
-          type="button"
-          class="hw-btn hw-mono"
-          :class="{ active: rawX === p.x }"
-          @click="selectPreset(p)"
-        >
-          {{ p.label }}
-        </button>
-      </div>
+    </div>
+    <p class="hw-widget-subtitle">
+      Every multiple of 16 completes a clockwise lap and lands back on the same residue slot. Click any slot directly or step by ±1 and ±16.
+    </p>
+
+    <div class="hw-result-strip">
+      <span class="hw-mono" style="font-weight: 700; color: var(--vp-c-text-1)">
+        {{ rawX }} = ({{ quotient }}) × 16 + {{ remainder }}
+      </span>
+      <span class="hw-mono" style="font-weight: 700; color: var(--hw-sig-active)">
+        Bits 3..0 = {{ remainderBits }} (slot {{ remainder }})
+      </span>
+      <span class="hw-mono" style="color: var(--vp-c-text-2)">
+        {{ rawX }} ≡ {{ remainder }} (mod 16)
+      </span>
     </div>
 
-    <p style="margin: 0 0 12px 0; color: var(--vp-c-text-2); font-size: 13.5px">
-      Every multiple of 16 completes one full clockwise lap around the 16-slot ring and lands back on the
-      <strong>same slot</strong>. Try stepping past slot <code>15</code> or backward below <code>0</code>, or click
-      any slot directly.
-    </p>
+    <div class="hw-preset-pills" style="margin-bottom: 10px">
+      <button
+        v-for="p in presets"
+        :key="p.label"
+        type="button"
+        class="hw-btn hw-mono"
+        :class="{ active: rawX === p.x }"
+        @click="selectPreset(p)"
+      >
+        {{ p.label }}
+      </button>
+    </div>
 
     <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; align-items: center">
       <div style="display: flex; flex-direction: column; gap: 10px">
@@ -87,94 +105,62 @@ const clockSlots = computed(() => {
             <span style="font-size: 12px; font-weight: 400; color: var(--vp-c-text-2)">({{ exprNote }})</span>
           </div>
           <div style="display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px">
-            <button type="button" class="hw-btn hw-mono" @click="stepBy(-16)">-16 (-1 lap)</button>
-            <button type="button" class="hw-btn hw-mono" @click="stepBy(-1)">-1</button>
+            <button type="button" class="hw-btn hw-mono" @click="stepBy(-16)">−16 (−1 lap)</button>
+            <button type="button" class="hw-btn hw-mono" @click="stepBy(-1)">−1</button>
             <button type="button" class="hw-btn hw-mono" @click="stepBy(1)">+1</button>
             <button type="button" class="hw-btn hw-mono" @click="stepBy(16)">+16 (+1 lap)</button>
           </div>
         </div>
 
-        <div class="hw-card" style="border-color: var(--vp-c-brand-1)">
+        <div class="hw-card" style="border-color: var(--hw-sig-active)">
           <div class="hw-label">Euclidean Division (m = 16)</div>
           <div class="hw-mono" style="font-size: 14px; font-weight: 600; margin: 4px 0">
             {{ rawX }} = ({{ quotient }}) × 16 +
-            <span style="color: var(--vp-c-brand-1); font-weight: 700">{{ remainder }}</span>
+            <span style="color: var(--hw-sig-active); font-weight: 700">{{ remainder }}</span>
           </div>
-          <div style="font-size: 12.5px; color: var(--vp-c-text-2); display: flex; flex-direction: column; gap: 3px">
-            <div>
-              <strong>4-Bit Hardware Remainder (Bits 3..0):</strong>
-              <code class="hw-mono" style="margin-left: 4px; color: var(--vp-c-text-1)">{{ remainderBits }}</code>
-              <span> ({{ remainder }} unsigned)</span>
-            </div>
-            <div>
-              <strong>Residue Class:</strong>
-              <code class="hw-mono" style="margin-left: 4px">{{ rawX }} ≡ {{ remainder }} (mod 16)</code>
-            </div>
+          <div style="font-size: 12.5px; color: var(--vp-c-text-2)">
+            <strong>Residue Class:</strong>
+            <code class="hw-mono" style="margin-left: 4px">{{ rawX }} ≡ {{ remainder }} (mod 16)</code>
           </div>
         </div>
       </div>
 
-      <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
-        <svg viewBox="0 0 260 260" style="width: 245px; height: 245px; max-width: 100%">
-          <circle
-            cx="130"
-            cy="130"
-            r="92"
-            fill="none"
-            stroke="currentColor"
-            stroke-opacity="0.16"
-            stroke-width="1.5"
-          />
-          <g
-            v-for="slot in clockSlots"
-            :key="slot.r"
-            style="cursor: pointer"
-            @click="pickSlot(slot.r)"
-          >
+      <div style="display: flex; flex-direction: column; align-items: center">
+        <svg :viewBox="`0 0 ${SVG_SIZE} ${SVG_SIZE}`" style="width: 280px; height: 280px; max-width: 100%" role="img" aria-label="16-slot modulo-16 circular dial highlighting the active residue slot">
+          <circle :cx="CENTER" :cy="CENTER" :r="RADIUS" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" />
+          <g v-for="slot in clockSlots" :key="slot.r" style="cursor: pointer" @click="pickSlot(slot.r)">
             <circle
               :cx="slot.x"
               :cy="slot.y"
-              :r="slot.r === remainder ? 16 : 12.5"
-              :fill="slot.r === remainder ? 'var(--vp-c-brand-1)' : 'var(--vp-c-bg)'"
-              :stroke="slot.r === remainder ? 'var(--vp-c-brand-1)' : 'currentColor'"
-              :stroke-opacity="slot.r === remainder ? 1 : 0.25"
+              :r="slot.r === remainder ? 18 : 14"
+              :fill="slot.r === remainder ? 'var(--hw-sig-active)' : 'var(--vp-c-bg)'"
+              :stroke="slot.r === remainder ? 'var(--hw-sig-active)' : 'currentColor'"
+              :stroke-opacity="slot.r === remainder ? 1 : 0.28"
               stroke-width="1.5"
             />
             <text
               :x="slot.x"
-              :y="slot.y + 3.5"
+              :y="slot.y + 4"
               text-anchor="middle"
-              font-size="10.5"
+              font-size="11.5"
               font-family="var(--vp-font-family-mono)"
-              :font-weight="slot.r === remainder ? '700' : '500'"
+              :font-weight="slot.r === remainder ? '700' : '600'"
               :fill="slot.r === remainder ? 'var(--vp-c-bg)' : 'currentColor'"
             >
               {{ slot.r }}
             </text>
           </g>
-          <text
-            x="130"
-            y="123"
-            text-anchor="middle"
-            font-size="11"
-            font-weight="700"
-            fill="var(--vp-c-text-1)"
-          >
+          <text :x="CENTER" :y="CENTER - 6" text-anchor="middle" font-size="12" font-weight="700" fill="var(--vp-c-text-1)">
             mod 16
           </text>
-          <text
-            x="130"
-            y="141"
-            text-anchor="middle"
-            font-size="11.5"
-            font-family="var(--vp-font-family-mono)"
-            font-weight="700"
-            fill="var(--vp-c-brand-1)"
-          >
+          <text :x="CENTER" :y="CENTER + 14" text-anchor="middle" font-size="12" font-family="var(--vp-font-family-mono)" font-weight="700" fill="var(--hw-sig-active)">
             slot {{ remainder }} ({{ remainderBits }})
           </text>
         </svg>
       </div>
     </div>
+    <p class="hw-widget-caption">
+      Slot 15 wraps straight back to 0: any two integers separated by 16k belong to the exact same residue class modulo 16.
+    </p>
   </div>
 </template>

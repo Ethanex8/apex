@@ -561,7 +561,7 @@ const positionedSpans = computed(() => {
             :x="LEFT_PAD + (bitIdx - 1) * COL_W + COL_W / 2"
             y="16"
             text-anchor="middle"
-            font-size="8"
+            font-size="9.5"
             font-family="var(--vp-font-family-mono)"
             fill="var(--vp-c-text-2)"
           >
@@ -611,7 +611,7 @@ const positionedSpans = computed(() => {
             :x="sp.x + sp.w / 2"
             y="74"
             text-anchor="middle"
-            :font-size="sp.widthCols === 1 ? '8.5' : sp.widthCols <= 3 ? '9' : '9.5'"
+            :font-size="sp.widthCols <= 3 ? '9.5' : '10'"
             font-weight="700"
             font-family="var(--vp-font-family-mono)"
             :fill="sp.color"
