@@ -82,4 +82,7 @@ jobs:
       - name: Run Cocotb + Verilator RTL testbenches and Yosys Gowin synthesis check
         run: |
           make -C systems/brain/tb MODULE=test_alu
+          make -C systems/brain/tb MODULE=test_regfile_imm
           yosys -q -p "read_verilog -sv systems/brain/rtl/core/alu.sv; synth_gowin -top alu; check -assert"
+          yosys -q -p "read_verilog -sv systems/brain/rtl/core/regfile.sv; synth_gowin -top regfile; check -assert"
+          yosys -q -p "read_verilog -sv systems/brain/rtl/core/imm_gen.sv; synth_gowin -top imm_gen; check -assert"

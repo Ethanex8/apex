@@ -11,6 +11,7 @@ Canonical mathematical symbols, operator conventions, and plain-English prose te
 | $\text{Bits } hi..lo$ | `b[hi:lo]` | Inclusive bit slice from MSB index hi down to LSB index lo | `ch-01` |
 | $\lfloor x \rfloor,\; \lceil x \rceil$ | `x // m` | Floor and ceiling integer rounding | `ch-01` |
 | $t_{\text{pd}},\; t_{\text{FA}},\; t_{\text{carry}}$ | — | Propagation delay of a gate stage, full adder, and dedicated FPGA carry slice | `ch-02` |
+| $T_{\text{clk}},\; t_{\text{pcq}},\; t_{\text{ccq}},\; t_{\text{cd}},\; t_{\text{setup}},\; t_{\text{hold}}$ | `CLK_PERIOD_NS` | Clock period, flip-flop propagation/contamination clock-to-Q delays, logic contamination delay, and setup/hold windows | `ch-02` |
 
 ## Plain-English Technical Terms
 

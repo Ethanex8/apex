@@ -52,29 +52,39 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) in bo
 | ↳ `Power-of-Two…` Power-of-Two Address Prefix Equivalence | `L664..L669` (6, 0.9%) | — | — | — |
 | ↳ `First-Step…` First-Step Saturation and Accumulation Order | `L670..L674` (5, 0.7%) | — | — | — |
 
-## Chapter 2 Combinational and Sequential Logic (`systems/brain/chapters/02_combinational_and_sequential_logic.md`, 423 lines)
+## Chapter 2 Combinational and Sequential Logic (`systems/brain/chapters/02_combinational_and_sequential_logic.md`, 570 lines)
 
 | Section | Lines (% Ch.) | Newly Defined Terms & Symbols | First Later Consumers | Visuals |
 | :--- | :--- | :--- | :--- | :--- |
-| **Sec 1: 1. Stateless Combinational Circuits** | `L30..L120` (91, 21.5%) | — | — | — |
-| ↳ `1.1` Switches, Transistors, and CMOS Gates | `L36..L68` (33, 7.8%) | combinational circuit, Metal-Oxide-Semiconductor Field-Effect Transistor, MOSFET, `NOT`, `NAND`, `NOR` | 1.2, 1.3, 4.1, 4.2 | <CmosGateVisualizer /> |
-| ↳ `1.2` Fan-In Scaling and Critical Paths | `L69..L84` (16, 3.8%) | propagation delay, critical path, CMOS inverting stage | 2.2, 4.2, Check Your… | <MuxCriticalPathDiagram /> |
-| ↳ `1.3` Programmable FPGA Logic Cells | `L85..L102` (18, 4.3%) | Field-Programmable Gate Array, Configurable Logic Tiles, programmable switch-matrix, `MUX2_LUT5`, `MUX2_LUT8` | Key Ideas | <FpgaFabricMatrixDiagram />, <FpgaLutVisualizer /> |
-| ↳ `1.4` Combinational Logic in SystemVerilog | `L103..L120` (18, 4.3%) | continuous assignment, inferred latch, RV32I, `logic`, `assign`, `always_comb`, `case` | 2.2, 2.4, 3.1, 3.3 | — |
-| **Sec 2: 2. Binary Adders and Carry Propagation** | `L121..L233` (113, 26.7%) | — | — | — |
-| ↳ `2.1` Half Adders and Full Adders | `L126..L152` (27, 6.4%) | half adder, full adder | 2.2 | <HalfFullAdderDiagram /> |
-| ↳ `2.2` Ripple-Carry Delay Scaling | `L153..L163` (11, 2.6%) | ripple-carry adder | — | <RippleCarryVisualizer /> |
-| ↳ `2.3` Why Carry Lookahead Beats Ripple on Custom Silicon | `L164..L209` (46, 10.9%) | Carry Generate ($G_i = a_i \land b_i$), Carry Propagate ($P_i = a_i \oplus b_i$), Carry Kill ($G_i = P_i = 0$) | 2.4, Key Ideas, Check Your… | <CarryLookaheadTreeVisualizer /> |
-| ↳ `2.4` Dedicated Carry Chains on FPGA Fabric | `L210..L233` (24, 5.7%) | Yosys, Gowin carry slices, place-and-route | 5.2, Check Your… | <FpgaCarryChainVisualizer /> |
-| **Sec 3: 3. Unified Subtraction and Comparisons** | `L234..L299` (66, 15.6%) | — | — | — |
-| ↳ `3.1` Shared Adder and Subtractor Datapath | `L239..L250` (12, 2.8%) | `is_sub`, `ADD`, `SUB`, `SLT` | 3.2, 3.3, 5.1, 5.2 | <AdderSubtractorMuxDiagram /> |
-| ↳ `3.2` Unsigned Comparison from Carry Out | `L251..L267` (17, 4.0%) | No Borrow ($a \ge b$), Borrow Required ($a < b$), `carry_out` | 3.3, 5.1, Key Ideas, Check Your… | <UnsignedBorrowThresholdDiagram /> |
-| ↳ `3.3` Signed Comparison and Overflow Correction | `L268..L299` (32, 7.6%) | signed overflow flag, `adder_subtractor`, `sum`, `lt_signed`, `lt_unsigned` | 5.1, 5.2, Key Ideas, Check Your… | <AluComparatorDiagram /> |
-| **Sec 4: 4. Logarithmic Barrel Shifter** | `L300..L342` (43, 10.2%) | — | — | — |
-| ↳ `4.1` Five-Stage Binary Multiplexer Cascade | `L305..L319` (15, 3.5%) | `shamt`, `fill_bit`, `SRL`, `SRA` | 4.2, 5.1 | <BarrelShifterCascadeDiagram /> |
-| ↳ `4.2` Shared Shifter with Bit Reversal | `L320..L342` (23, 5.4%) | `is_left`, `SLL`, `barrel_shifter` | 5.2, Key Ideas, Check Your… | <BarrelShifterVisualizer /> |
-| **Sec 5: 5. Complete ALU Integration and Verification** | `L343..L397` (55, 13.0%) | — | — | — |
-| ↳ `5.1` Four-Bit Operation Encoding and Multiplexer | `L348..L379` (32, 7.6%) | `funct3`, `alt`, `SLLI`, `SRLI` | 5.2 | <AluDatapathExplorer /> |
-| ↳ `5.2` Verilator Simulation and Oracle Lockstep | `L380..L397` (18, 4.3%) | Verilator, Cocotb, `Makefile`, `Oracle`, `zero`, `expected_alu` | Key Ideas, Check Your… | — |
-| **Key Ideas: Key Ideas** | `L398..L408` (11, 2.6%) | Lumped $RC$ fan-in limits, FPGA LUT4 vs. custom silicon, Why FPGAs ship carry spines | — | — |
-| **Check Your…: Check Your Understanding** | `L409..L423` (15, 3.5%) | sequential logic, `default`, `ALU_ADD`, `brain` | — | — |
+| **Sec 1: 1. Stateless Combinational Circuits** | `L31..L121` (91, 16.0%) | — | — | — |
+| ↳ `1.1` Switches, Transistors, and CMOS Gates | `L37..L69` (33, 5.8%) | combinational circuit, Metal-Oxide-Semiconductor Field-Effect Transistor, MOSFET, `NOT`, `NAND`, `NOR` | 1.2, 1.3, 4.1, 4.2 | <CmosGateVisualizer /> |
+| ↳ `1.2` Fan-In Scaling and Critical Paths | `L70..L85` (16, 2.8%) | propagation delay, critical path, CMOS inverting stage | 2.2, 4.2, 6.2, 8.1 | <MuxCriticalPathDiagram /> |
+| ↳ `1.3` Programmable FPGA Logic Cells | `L86..L103` (18, 3.2%) | Field-Programmable Gate Array, Configurable Logic Tiles, programmable switch-matrix, `MUX2_LUT5`, `MUX2_LUT8` | 7.2, Key Ideas | <FpgaFabricMatrixDiagram />, <FpgaLutVisualizer /> |
+| ↳ `1.4` Combinational Logic in SystemVerilog | `L104..L121` (18, 3.2%) | continuous assignment, inferred latch, RV32I, `logic`, `assign`, `always_comb`, `case` | 2.2, 2.4, 3.1, 3.3 | — |
+| **Sec 2: 2. Binary Adders and Carry Propagation** | `L122..L234` (113, 19.8%) | — | — | — |
+| ↳ `2.1` Half Adders and Full Adders | `L127..L153` (27, 4.7%) | half adder, full adder | 2.2 | <HalfFullAdderDiagram /> |
+| ↳ `2.2` Ripple-Carry Delay Scaling | `L154..L164` (11, 1.9%) | ripple-carry adder | — | <RippleCarryVisualizer /> |
+| ↳ `2.3` Why Carry Lookahead Beats Ripple on Custom Silicon | `L165..L210` (46, 8.1%) | Carry Generate ($G_i = a_i \land b_i$), Carry Propagate ($P_i = a_i \oplus b_i$), Carry Kill ($G_i = P_i = 0$) | 2.4, Key Ideas, Check Your… | <CarryLookaheadTreeVisualizer /> |
+| ↳ `2.4` Dedicated Carry Chains on FPGA Fabric | `L211..L234` (24, 4.2%) | Yosys, Gowin carry slices, place-and-route | 5.2, 7.2, Check Your… | <FpgaCarryChainVisualizer /> |
+| **Sec 3: 3. Unified Subtraction and Comparisons** | `L235..L300` (66, 11.6%) | — | — | — |
+| ↳ `3.1` Shared Adder and Subtractor Datapath | `L240..L251` (12, 2.1%) | `is_sub`, `ADD`, `SUB`, `SLT` | 3.2, 3.3, 5.1, 5.2 | <AdderSubtractorMuxDiagram /> |
+| ↳ `3.2` Unsigned Comparison from Carry Out | `L252..L268` (17, 3.0%) | No Borrow ($a \ge b$), Borrow Required ($a < b$), `carry_out` | 3.3, 5.1, 8.1, Key Ideas | <UnsignedBorrowThresholdDiagram /> |
+| ↳ `3.3` Signed Comparison and Overflow Correction | `L269..L300` (32, 5.6%) | signed overflow flag, `adder_subtractor`, `sum`, `lt_signed`, `lt_unsigned` | 5.1, 5.2, 7.1, Key Ideas | <AluComparatorDiagram /> |
+| **Sec 4: 4. Logarithmic Barrel Shifter** | `L301..L343` (43, 7.5%) | — | — | — |
+| ↳ `4.1` Five-Stage Binary Multiplexer Cascade | `L306..L320` (15, 2.6%) | `shamt`, `fill_bit`, `SRL`, `SRA` | 4.2, 5.1 | <BarrelShifterCascadeDiagram /> |
+| ↳ `4.2` Shared Shifter with Bit Reversal | `L321..L343` (23, 4.0%) | `is_left`, `SLL`, `barrel_shifter` | 5.2, Key Ideas, Check Your… | <BarrelShifterVisualizer /> |
+| **Sec 5: 5. Complete ALU Integration and Verification** | `L344..L398` (55, 9.6%) | — | — | — |
+| ↳ `5.1` Four-Bit Operation Encoding and Multiplexer | `L349..L380` (32, 5.6%) | `funct3`, `alt`, `SLLI`, `SRLI` | 5.2 | <AluDatapathExplorer /> |
+| ↳ `5.2` Verilator Simulation and Oracle Lockstep | `L381..L398` (18, 3.2%) | Verilator, Cocotb, `Makefile`, `Oracle`, `zero`, `expected_alu` | 6.3, 7.1, 7.2, 8.2 | — |
+| **Sec 6: 6. Clocked Storage and Setup/Hold Timing** | `L399..L453` (55, 9.6%) | — | — | — |
+| ↳ `6.1` From Latches to Edge-Triggered Flip-Flops | `L404..L416` (13, 2.3%) | D latch, level-sensitive, master, `clk` | 6.2, 6.3, 7.1, 7.2 | <LatchVsFlipFlopDiagram /> |
+| ↳ `6.2` Clock Period, Setup, and Hold Windows | `L417..L437` (21, 3.7%) | contamination clock-to-Q delay, propagation clock-to-Q delay, contamination delay, `T_clk`, `t_pd`, `t_cd` | — | <ClockTimingBudgetVisualizer /> |
+| ↳ `6.3` Non-Blocking Sequential Assignment in SystemVerilog | `L438..L453` (16, 2.8%) | non-blocking assignment, `always_ff` | 7.1, 7.2, 8.2, Key Ideas | — |
+| **Sec 7: 7. Dual-Port Register File and FPGA Memory Synthesis** | `L454..L496` (43, 7.5%) | — | — | — |
+| ↳ `7.1` Dual-Port Read, Clocked Write, and Hardwired Zero | `L459..L478` (20, 3.5%) | read-before-write, `rs1`, `rs2`, `rdata1`, `rdata2` | 7.2, 8.2, Key Ideas, Check Your… | <RegfileExplorer /> |
+| ↳ `7.2` FPGA Lookup-Table RAM vs. Flip-Flop Arrays | `L479..L496` (18, 3.2%) | distributed LUT-RAM, `rst_n`, `RAM16SDP4`, `synth_gowin`, `MUX2_LUT7` | 8.2, Key Ideas, Check Your… | — |
+| **Sec 8: 8. Immediate Bit-Slice Wiring and Sequential Verification** | `L497..L547` (51, 8.9%) | — | — | — |
+| ↳ `8.1` Wiring Five RISC-V Immediate Formats in Hardware | `L502..L528` (27, 4.7%) | `LOAD`, `JALR`, `STORE`, `BRANCH` | 8.2 | <ImmediateWireRouter /> |
+| ↳ `8.2` Clocked Testbench and Oracle Lockstep Verification | `L529..L547` (19, 3.3%) | pre-edge, post-edge, Hardwired Zero & Register Isolation, `Clock`, `x31`, `Oracle._jump_to`, `JAL` | Key Ideas, Check Your… | — |
+| **Key Ideas: Key Ideas** | `L548..L560` (13, 2.3%) | Lumped $RC$ fan-in limits, FPGA LUT4 vs. custom silicon, Why FPGAs ship carry spines | — | — |
+| **Check Your…: Check Your Understanding** | `L561..L570` (10, 1.8%) | — | — | — |

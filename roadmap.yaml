@@ -10,8 +10,8 @@ repository:
     for reusable bench instruments if needed
 safety_guardrails:
 - name: Touch-Safe Voltage (< 22 V DC)
-  description: 'Powered by a 6-cell series lithium-iron-phosphate battery pack (6S LiFePO4: 19.2 V nominal, 21.9 V
-    max), well below the 60 V DC shock threshold.'
+  description: 'Powered by a 6-cell series lithium-iron-phosphate battery pack (6S LiFePO4: 19.2 V nominal, 21.9
+    V max), well below the 60 V DC shock threshold.'
 - name: Stable Battery Chemistry & Current-Limited Bench Power
   description: Lithium-iron-phosphate (LiFePO4) cells resist thermal runaway, and 95% of indoor testing runs from
     a current-limited bench power supply before a battery pack is connected.
@@ -25,8 +25,8 @@ safety_guardrails:
 phased_procurement:
 - stage: 'System 1: brain (Months 1–3)'
   est_cost_usd: \$296
-  items: Tang Primer 20K FPGA dock + plug-in compute module (\$45), 8-channel USB logic analyzer + jumper wires (\$21),
-    2x factory-assembled 6-layer Spine boards (\$115), and LiteVNA 64 vector network analyzer for trace-impedance
+  items: Tang Primer 20K FPGA dock + plug-in compute module (\$45), 8-channel USB logic analyzer + jumper wires
+    (\$21), 2x factory-assembled 6-layer Spine boards (\$115), and LiteVNA 64 vector network analyzer for trace-impedance
     testing (\$115)
 - stage: Core Bench Instruments (Month 4, 1x if needed)
   est_cost_usd: \$310–\$540
@@ -202,7 +202,7 @@ book:
       - brain-01
       review_packs:
       - digital_hw
-      audited_rules: '907430ea'
+      audited_rules: 907430ea
     - id: ch-02
       number: 2
       slug: 02_combinational_and_sequential_logic
@@ -214,7 +214,7 @@ book:
       - brain-03
       review_packs:
       - digital_hw
-      audited_rules: '907430ea'
+      audited_rules: 907430ea
     - id: ch-03
       number: 3
       slug: 03_clock_domains_and_serial_framing
@@ -740,10 +740,10 @@ steps:
     must beat the clock period (`T_clk >= t_pcq + t_pd + t_setup`), FPGA lookup-table RAM vs. flip-flop synthesis,
     and referencing Chapter 1 sign-extension math while wiring imm_gen.sv bit slices without re-derivation
   reference_reading: Harris & Harris (RISC-V Ed.), Ch. 3–4
-  status: pending
+  status: approved
   pr_url: null
   commit: null
-  approved_date: null
+  approved_date: '2026-12-01'
 - id: brain-04
   system: brain
   phase: brain-P1

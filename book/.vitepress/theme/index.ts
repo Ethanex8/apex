@@ -28,6 +28,10 @@ import AluComparatorDiagram from './components/brain02/AluComparatorDiagram.vue'
 import BarrelShifterCascadeDiagram from './components/brain02/BarrelShifterCascadeDiagram.vue'
 import BarrelShifterVisualizer from './components/brain02/BarrelShifterVisualizer.vue'
 import AluDatapathExplorer from './components/brain02/AluDatapathExplorer.vue'
+import LatchVsFlipFlopDiagram from './components/brain03/LatchVsFlipFlopDiagram.vue'
+import ClockTimingBudgetVisualizer from './components/brain03/ClockTimingBudgetVisualizer.vue'
+import RegfileExplorer from './components/brain03/RegfileExplorer.vue'
+import ImmediateWireRouter from './components/brain03/ImmediateWireRouter.vue'
 import MosfetSymbol from './components/symbols/MosfetSymbol.vue'
 import LogicGateSymbol from './components/symbols/LogicGateSymbol.vue'
 import HwSvgDefs from './components/symbols/HwSvgDefs.vue'
@@ -69,5 +73,9 @@ export default {
     app.component('BarrelShifterCascadeDiagram', BarrelShifterCascadeDiagram)
     app.component('BarrelShifterVisualizer', BarrelShifterVisualizer)
     app.component('AluDatapathExplorer', AluDatapathExplorer)
+    app.component('LatchVsFlipFlopDiagram', LatchVsFlipFlopDiagram)
+    app.component('ClockTimingBudgetVisualizer', ClockTimingBudgetVisualizer)
+    app.component('RegfileExplorer', RegfileExplorer)
+    app.component('ImmediateWireRouter', ImmediateWireRouter)
   },
 } satisfies Theme
