@@ -1,4 +1,4 @@
-# Custom Processor and Spine
+# Custom Processor and Spine (`brain`)
 
 System 1 (`brain`) builds a custom 32-bit processor implementing the open-standard **Reduced Instruction Set Computer, Fifth Generation** (RISC-V) architecture in the SystemVerilog hardware-description language, compiles it onto a reprogrammable logic chip (**Field-Programmable Gate Array**, or FPGA), and mounts it onto a custom 6-layer circuit board.
 On top of that hardware, `brain` runs our custom minimal C-subset compiler (SysC) and a deterministic preemptive task scheduler (**Real-Time Operating System**, or RTOS), operating first as a standalone embedded computer and ultimately as the real-time spinal cord of the quadruped.
@@ -39,13 +39,25 @@ Source files under `systems/brain/` mirror the hardware-to-software dependency o
 Each subdirectory owns one layer of the stack:
 
 - `chapters/` — Parts I to III textbook chapters, starting with [Chapter 1 — Instruction Set Architecture](./chapters/01_isa_and_binary_arithmetic.md).
+- `reference/` — Compact ISA, CSR, and memory-map quick reference in [rv32_reference.md](./reference/rv32_reference.md).
 - `rtl/` — Clocked digital hardware descriptions written at the **Register-Transfer Level** (RTL) in SystemVerilog (`core/`, `mem/`, `periph/`, and `soc_top.sv`).
 - `sim/` — Instruction-accurate Python reference processor (`oracle.py`) and machine-code assembler and linker.
 - `tb/` — Automated verification testbenches combining the open-source SystemVerilog simulator Verilator, the Cocotb Python hardware test runner, and `pytest` against `oracle.py`.
+- `scripts/` — Reproducible Linux toolchain bootstrap (`setup_tools.sh`) for Verilator, Yosys, nextpnr, and Python verification dependencies.
 - `pcb/` — Six-layer (JLC06161H-3313 stackup) transmission-line and **Power Distribution Network** (PDN) solvers, circuit-board schematics and layout in KiCad, design-rule checks, and the component **Bill of Materials** (BOM) in [BOM.md](./pcb/BOM.md).
-- `toolchain/` — Scratch SysC compiler lowering C source through lexical scanning, parsing, an internal representation where each temporary variable is assigned once (**Static Single-Assignment Intermediate Representation**, or SSA IR), register allocation, and RV32IM plus `mac` code generation.
-- `rtos/` — Assembly startup (`crt0.S`), QSPI flash bootloader, `trap.S` context switcher, preemptive priority scheduler, and peripheral drivers.
-- `apps/` — Interactive `ash` shell, 1,000 Hz tilt feedback task, neural walking runner, and `memtest`.
+- `toolchain/` *(planned)* — Scratch SysC compiler lowering C source through lexical scanning, parsing, an internal representation where each temporary variable is assigned once (**Static Single-Assignment Intermediate Representation**, or SSA IR), register allocation, and RV32IM plus `mac` code generation.
+- `rtos/` *(planned)* — Assembly startup (`crt0.S`), QSPI flash bootloader, `trap.S` context switcher, preemptive priority scheduler, and peripheral drivers.
+- `apps/` *(planned)* — Interactive `ash` shell, 1,000 Hz tilt feedback task, neural walking runner, and `memtest`.
+
+## Local Verification
+
+Run the `brain` verification suite from the repository root after bootstrapping tools with `bash systems/brain/scripts/setup_tools.sh`:
+
+```bash
+uv run --with-requirements requirements-dev.txt pytest --cov=systems/brain/sim --cov-fail-under=95 systems/brain/tb/test_oracle.py
+make -C systems/brain/tb MODULE=test_alu
+yosys -q -p "read_verilog -sv systems/brain/rtl/core/alu.sv; synth_gowin -top alu; check -assert"
+```
 
 ## Reference Reading
 

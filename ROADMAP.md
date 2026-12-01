@@ -1,6 +1,6 @@
 # Apex Engineering Roadmap
 
-Generated from [`roadmap.yaml`](./roadmap.yaml). Tracks **6 integrated subsystems** and **186 engineering milestones** (**154 design & simulation** `83%` / **32 bench sessions**) for a unified hardware platform (About 2.5 kg Desktop Research Class (about 35 cm long, < 22V touch-safe power, < 2.5 N·m finger-safe joints)).
+Generated from [`roadmap.yaml`](./roadmap.yaml). Tracks **6 integrated subsystems** and **186 engineering milestones** (**154 design & simulation** `83%` / **32 bench sessions**) for a unified hardware platform (About 2.5 kg Desktop Research Class (about 35 cm long, < 22 V touch-safe power, < 2.5 N·m finger-safe joints)).
 
 ---
 
@@ -43,14 +43,14 @@ flowchart LR
 
 ## Safety Guardrails & Phased Procurement
 
-- **Touch-Safe Voltage (< 22V DC)**: Powered by a 6-cell series lithium-iron-phosphate battery pack (6S LiFePO4: 19.2V nominal, 21.9V max), well below the 60V DC shock threshold.
+- **Touch-Safe Voltage (< 22 V DC)**: Powered by a 6-cell series lithium-iron-phosphate battery pack (6S LiFePO4: 19.2 V nominal, 21.9 V max), well below the 60 V DC shock threshold.
 - **Stable Battery Chemistry & Current-Limited Bench Power**: Lithium-iron-phosphate (LiFePO4) cells resist thermal runaway, and 95% of indoor testing runs from a current-limited bench power supply before a battery pack is connected.
 - **Finger-Safe Backdrivable Joints (< 2.5 N·m)**: At roughly 2.5 kg total mass, every joint can be moved manually when unpowered or compliant, operates quietly indoors, and tests inside a compact tabletop slotted-aluminum frame.
 - **Zero-Fume Factory Fabrication**: External board houses handle surface-mount assembly (turnkey PCBA) and industrial suppliers fabricate powder-fused nylon and milled aluminum parts (MJF/CNC), eliminating solder-paste and high-temperature polymer fumes indoors.
 
 | Stage | Est. Cost | Components & Equipment |
 | :--- | :---: | :--- |
-| **System 1: brain (Months 1–3)** | **\$290** | Tang Primer 20K FPGA dock + plug-in compute module (\$45), 8-channel USB logic analyzer (\$15), 2x factory-assembled 6-layer Spine boards (\$115), and LiteVNA 64 vector network analyzer for trace-impedance testing (\$115) |
+| **System 1: brain (Months 1–3)** | **\$296** | Tang Primer 20K FPGA dock + plug-in compute module (\$45), 8-channel USB logic analyzer + jumper wires (\$21), 2x factory-assembled 6-layer Spine boards (\$115), and LiteVNA 64 vector network analyzer for trace-impedance testing (\$115) |
 | **Core Bench Instruments (Month 4, 1x if needed)** | **\$310–\$540** | 4-channel 70–100 MHz oscilloscope (\$160–\$390), 30V/10A current-limited bench power supply (\$55), and USB-C soldering iron, digital multimeter, and wire crimpers (\$95) |
 | **System 2: drive (Months 4–5)** | **\$130** | 1x flat pancake brushless motor, contactless magnetic angle sensor, bearings, nylon/aluminum gearbox housing, and 2x factory-assembled 4-layer motor-driver boards |
 | **System 3: power (Month 6)** | **\$150** | 2x factory-assembled 4-layer power/breaker boards, physical mushroom E-stop switch, and 6-cell LiFePO4 battery, charger, and fire-safe storage bag |
@@ -114,7 +114,7 @@ flowchart LR
   - **Verify**: `make -C systems/brain/tb MODULE=test_decoder`
   - **First Principles**: Control-path decoding truth tables, catching invalid machine instructions as hardware traps, and choosing next PC (PC+4 vs. branch/jump target) *(Harris & Harris (RISC-V Ed.), Ch. 7.2)*
 - [ ] **`brain-07`** — **Byte/Halfword/Word Memory Aligner & On-Chip Block RAM (BRAM)** *(🛋️ Couch · ⬜ Pending)*
-  - **Deliverables**: `systems/brain/rtl/core/lsu.sv (Load-Store Unit handling lb/lbu/lh/lhu/lw/sb/sh/sw lane alignment & byte-write masks)`; `systems/brain/rtl/mem/bram_32k.sv (inferred fast on-chip FPGA Block RAM; 32 KB bank in single-cycle core, dual-banked to 64 KB at 0x1000_0000 in full SoC for zero-wait-state RTOS stacks & 48.1 KB INT16 neural weights)`; `systems/brain/tb/test_lsu.py`
+  - **Deliverables**: `systems/brain/rtl/core/lsu.sv (Load-Store Unit handling lb/lbu/lh/lhu/lw/sb/sh/sw lane alignment & byte-write masks)`; `systems/brain/rtl/mem/bram_32k.sv (inferred fast on-chip FPGA Block RAM; 32 KB bank in single-cycle core, dual-banked to 64 KB at 0x1000_0000 in full SoC for zero-wait-state RTOS stacks & 47.0 KB INT16 neural weights)`; `systems/brain/tb/test_lsu.py`
   - **Verify**: `make -C systems/brain/tb MODULE=test_lsu`
   - **First Principles**: Little-endian byte ordering inside 32-bit memory words, 4-bit partial-word write masks, sign- vs. zero-extension on loads, and misaligned-address trap detection *(Harris & Harris (RISC-V Ed.), Ch. 6.2 & 7.3)*
 - [ ] **`brain-08`** — **Single-Cycle RISC-V Core & 10k-Instruction Lockstep Verification** *(🛋️ Couch · ⬜ Pending)*

@@ -106,7 +106,7 @@ Project-specific Xapex instructions unpack dual signed 16-bit lanes (`Bits 15..0
 | Peripheral | Offset | Constant | Valid Widths | Read Behavior | Write Behavior | Reset Default |
 | :--- | :---: | :--- | :---: | :--- | :--- | :--- |
 | **CLINT** | `0x00` / `0x04` | `CLINT_MTIME_LO` / `_HI` | 4-byte | Low / high 32 bits of `mtime` | Updates low / high 32 bits | `0` / `0` |
-| **CLINT** | `0x08` / `0x0C` | `CLINT_MTIMECMP_LO` / `_HI` | 4-byte | Low / high 32 bits of `mtimecmp` | Updates low / high 32 bits | `0xFFFF_FFFF` |
+| **CLINT** | `0x08` / `0x0C` | `CLINT_MTIMECMP_LO` / `_HI` | 4-byte | Low / high 32 bits of `mtimecmp` | Updates low / high 32 bits | `0xFFFF_FFFF` / `0xFFFF_FFFF` |
 | **UART0** | `0x00` / `0x04` | `UART0_TXDATA` / `_RXDATA` | 1- or 4-byte | `0` (TX) / pops `rx_fifo` | Appends byte to `tx_buf` / ignored | Empty |
 | **UART0** | `0x08` | `UART0_STATUS` | 4-byte | `0x03 \| (0x04 if rx_fifo else 0)` | Ignored | `0x03` |
 | **UART0** | `0x0C` | `UART0_BAUDDIV` | 4-byte | Divider ticks per serial bit | Sets `max(1, u32(val))` | `434` |

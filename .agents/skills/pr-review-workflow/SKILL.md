@@ -15,7 +15,7 @@ For repos without custom `harvest_feedback.py` / `watch_pr_feedback.py` scripts,
 
 ## Step 1: Comment Sanity Check, 3-Tier Split & Conflict Audit (Gate 1)
 
-1. Harvest **unresolved** feedback **outside** the repo workspace (`scripts/harvest_feedback.py --pr <N> --ack-eyes --out /tmp/pr-feedback/pr-<N>.json` if present, else `gh api`), react with `eyes` on picked-up comments, and record untouched `HEAD`.
+1. Harvest **unresolved** feedback **outside** the repo workspace (`scripts/harvest_feedback.py --pr <N> --ack-eyes --out /tmp/apex-feedback/pr-<N>.json` if present, else `gh api`), react with `eyes` on picked-up comments, and record untouched `HEAD`.
 2. Audit each item (`U1..Uk`) critically against code/docs (`AGREE`, `CLARIFY`, or respectful `PUSHBACK`) and classify:
    - **Tier 0**: Mechanical typos or broken links—purge `/tmp` JSON, fix directly, push, and reply (leaving resolution to the reviewer).
    - **Tier 1**: Local wording, naming, or isolated fix without rule edits—if **every** item is unambiguous Tier 1 (`AGREE`, zero `PUSHBACK`/`CLARIFY`), purge `/tmp` JSON and go directly to **Step 3**.

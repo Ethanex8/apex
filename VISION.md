@@ -95,14 +95,14 @@ Four engineering guardrails govern every physical build step:
 - **Backdrivable Joints**: Peak joint torque stays below 2.5 N·m so every limb moves easily by hand when compliant or unpowered and tests safely inside a tabletop slotted-aluminum gantry.
 - **Zero-Fume Turnkey Fabrication**: External circuit-board factories perform automated component placement and solder-paste melting (**Turnkey Printed Circuit Board Assembly**, or turnkey PCBA) so no solder fumes are generated indoors.
   Industrial parts suppliers likewise fabricate powder-fused nylon (**Multi-Jet Fusion**, or MJF) and precision-milled aluminum (**Computer Numerical Control**, or CNC) structures ready to bolt together.
-- **Phased Hardware Budget**: Parts average about \$115 to \$145 per month—roughly \$290 for `brain` across Months 1 to 3 and about \$1,495 total across all six systems over twelve months, plus a one-time \$310 to \$540 bench-instrument kit in Month 4 if not already on hand.
+- **Phased Hardware Budget**: Parts average about \$115 to \$145 per month—roughly \$296 for `brain` across Months 1 to 3 and about \$1,501 total across all six systems over twelve months, plus a one-time \$310 to \$540 bench-instrument kit in Month 4 if not already on hand.
 
 ## 4. Verification and Hardware Bring-Up
 
-Every subsystem advances through bounded, independently testable steps, with roughly 83% of milestones verified purely in simulation and automated checks before ordering or powering hardware.
+Every subsystem advances through bounded, independently testable steps, with the vast majority of milestones verified purely in simulation and automated checks before ordering or powering hardware.
 Three stages connect mathematical models to physical bench measurements:
 
 1. **Simulation-First Verification**: Digital logic and control laws are verified against executable software specification models (**golden reference models**) using `pytest`, the Verilator SystemVerilog simulator, and the MuJoCo physics engine.
    Circuit-board schematics and copper layouts pass automated **Electrical and Design Rule Checks** (ERC and DRC) in KiCad circuit-design software, while FPGA designs pass logic-compilation (**synthesis**) and timing checks in Yosys and nextpnr.
-2. **Cohesive Companion Textbook**: Simulation milestones grow incrementally into the 8-part, 34-chapter textbook under `systems/<system>/chapters/`, pairing plain intuition, interactive schematics, concrete numbers, and concise math with live-synced source excerpts.
+2. **Cohesive Companion Textbook**: Simulation milestones grow incrementally into the multi-part textbook under `systems/<system>/chapters/`, pairing plain intuition, interactive schematics, concrete numbers, and concise math with live-synced source excerpts.
 3. **Batched Hardware Labs**: Physical bench steps—turnkey board ordering, FPGA programming, copper trace pulse-echo impedance checks (**Time-Domain Reflectometry**, or TDR) on a handheld radio-frequency **Vector Network Analyzer** (VNA, LiteVNA), motor-load brake (**dynamometer**) torque sweeps, and untethered walking trials—append measured results as closing lab sections.

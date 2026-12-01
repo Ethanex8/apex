@@ -2,8 +2,8 @@
 
 A full-stack robotics platform engineered from first principles—comprising a custom RISC-V processor and 6-layer carrier board (`brain`), force-controlled brushless actuators (`drive`), solid-state power protection (`power`), a 3-DOF hopping leg (`limb`), simulator-trained locomotion (`walker`), and synchronized stereo navigation (`sight`).
 
-- **Target Platform**: About 2.5 kg Desktop Research Class (about 35 cm long, < 22V touch-safe power, < 2.5 N·m finger-safe joints)
-- **Estimated BOM**: About \$1,495 for robot parts across roughly 12 months (about \$125/mo), plus about \$310–\$540 for reusable bench instruments if needed
+- **Target Platform**: About 2.5 kg Desktop Research Class (about 35 cm long, < 22 V touch-safe power, < 2.5 N·m finger-safe joints)
+- **Estimated BOM**: About \$1,501 for robot parts across roughly 12 months (about \$125/mo), plus about \$310–\$540 for reusable bench instruments if needed
 - **Scope**: **154 / 186 design & simulation steps (`83%`)** paired with **32 hardware assembly and laboratory bring-up sessions**.
 
 ---

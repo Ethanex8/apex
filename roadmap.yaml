@@ -4,14 +4,14 @@ repository:
     and 6-layer carrier board (`brain`), force-controlled brushless actuators (`drive`), solid-state power protection
     (`power`), a 3-DOF hopping leg (`limb`), simulator-trained locomotion (`walker`), and synchronized stereo navigation
     (`sight`).
-  robot_class: About 2.5 kg Desktop Research Class (about 35 cm long, < 22V touch-safe power, < 2.5 N·m finger-safe
+  robot_class: About 2.5 kg Desktop Research Class (about 35 cm long, < 22 V touch-safe power, < 2.5 N·m finger-safe
     joints)
-  estimated_total_bom_usd: About \$1,495 for robot parts across roughly 12 months (about \$125/mo), plus about \$310–\$540
+  estimated_total_bom_usd: About \$1,501 for robot parts across roughly 12 months (about \$125/mo), plus about \$310–\$540
     for reusable bench instruments if needed
 safety_guardrails:
-- name: Touch-Safe Voltage (< 22V DC)
-  description: 'Powered by a 6-cell series lithium-iron-phosphate battery pack (6S LiFePO4: 19.2V nominal, 21.9V
-    max), well below the 60V DC shock threshold.'
+- name: Touch-Safe Voltage (< 22 V DC)
+  description: 'Powered by a 6-cell series lithium-iron-phosphate battery pack (6S LiFePO4: 19.2 V nominal, 21.9 V
+    max), well below the 60 V DC shock threshold.'
 - name: Stable Battery Chemistry & Current-Limited Bench Power
   description: Lithium-iron-phosphate (LiFePO4) cells resist thermal runaway, and 95% of indoor testing runs from
     a current-limited bench power supply before a battery pack is connected.
@@ -24,9 +24,10 @@ safety_guardrails:
     fumes indoors.
 phased_procurement:
 - stage: 'System 1: brain (Months 1–3)'
-  est_cost_usd: \$290
-  items: Tang Primer 20K FPGA dock + plug-in compute module (\$45), 8-channel USB logic analyzer (\$15), 2x factory-assembled
-    6-layer Spine boards (\$115), and LiteVNA 64 vector network analyzer for trace-impedance testing (\$115)
+  est_cost_usd: \$296
+  items: Tang Primer 20K FPGA dock + plug-in compute module (\$45), 8-channel USB logic analyzer + jumper wires (\$21),
+    2x factory-assembled 6-layer Spine boards (\$115), and LiteVNA 64 vector network analyzer for trace-impedance
+    testing (\$115)
 - stage: Core Bench Instruments (Month 4, 1x if needed)
   est_cost_usd: \$310–\$540
   items: 4-channel 70–100 MHz oscilloscope (\$160–\$390), 30V/10A current-limited bench power supply (\$55), and
@@ -201,7 +202,7 @@ book:
       - brain-01
       review_packs:
       - digital_hw
-      audited_rules: '3c190de5'
+      audited_rules: '907430ea'
     - id: ch-02
       number: 2
       slug: 02_combinational_and_sequential_logic
@@ -213,7 +214,7 @@ book:
       - brain-03
       review_packs:
       - digital_hw
-      audited_rules: 3c190de5
+      audited_rules: '907430ea'
     - id: ch-03
       number: 3
       slug: 03_clock_domains_and_serial_framing
@@ -807,7 +808,7 @@ steps:
   - systems/brain/rtl/core/lsu.sv (Load-Store Unit handling lb/lbu/lh/lhu/lw/sb/sh/sw lane alignment & byte-write
     masks)
   - systems/brain/rtl/mem/bram_32k.sv (inferred fast on-chip FPGA Block RAM; 32 KB bank in single-cycle core, dual-banked
-    to 64 KB at 0x1000_0000 in full SoC for zero-wait-state RTOS stacks & 48.1 KB INT16 neural weights)
+    to 64 KB at 0x1000_0000 in full SoC for zero-wait-state RTOS stacks & 47.0 KB INT16 neural weights)
   - systems/brain/tb/test_lsu.py
   verification: make -C systems/brain/tb MODULE=test_lsu
   first_principles: Little-endian byte ordering inside 32-bit memory words, 4-bit partial-word write masks, sign-

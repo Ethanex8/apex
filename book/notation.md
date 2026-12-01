@@ -1,6 +1,6 @@
 # Book Notation and Terminology
 
-Canonical mathematical symbols, operator conventions, and plain-English prose terms shared across all 34 chapters of Apex Systems Engineering.
+Canonical mathematical symbols, operator conventions, and plain-English prose terms shared across every chapter of Apex Systems Engineering.
 
 ## Canonical Symbols
 
