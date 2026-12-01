@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Compile compact, factual structural and consumer indexes for Apex textbook chapters.
+"""Compile book-ordered structural indexes and cross-chapter ledgers for Apex chapters.
 
 Purpose:
-  Generate `docs/CHAPTER_INDEX.md` deterministically from `systems/*/chapters/*.md`
-  so isolated sharded reviewers and human readers have a zero-hint, whole-chapter
-  map of section line shares, newly defined terms/helpers, inline drills, widgets,
-  and downstream consumers.
+  Generate `docs/CHAPTER_INDEX.md` and `docs/BOOK_LEDGER.md` deterministically from
+  `systems/*/chapters/*.md` in `roadmap.yaml` book order so isolated sharded
+  reviewers have a zero-hint chapter map plus cross-chapter defined terms and symbols.
 
 Usage:
   python3 scripts/chapter_index.py
   python3 scripts/build.py
 
 Outputs:
-  Writes or returns formatted Markdown tables covering every textbook chapter.
+  Writes or returns formatted Markdown for `docs/CHAPTER_INDEX.md` and `docs/BOOK_LEDGER.md`.
 """
 
 from __future__ import annotations
@@ -23,6 +22,7 @@ from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
 CHAPTER_INDEX_MD_PATH = ROOT_DIR / "docs" / "CHAPTER_INDEX.md"
+BOOK_LEDGER_MD_PATH = ROOT_DIR / "docs" / "BOOK_LEDGER.md"
 
 H1_RE = re.compile(r"^#\s+(.+)$")
 H2_RE = re.compile(r"^##\s+(.+)$")
@@ -32,6 +32,13 @@ VUE_TAG_RE = re.compile(r"^<([A-Z][A-Za-z0-9]*)(?:\s*/>|\s|>).*$")
 MD_SYMBOL_RE = re.compile(r"\[`([A-Za-z_][A-Za-z0-9_.]*)`\]\([^)]+\)")
 INLINE_BOLD_RE = re.compile(r"\*\*([A-Za-z0-9][^*\n|]{1,48})\*\*")
 INLINE_CODE_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]{2,})`")
+INLINE_MATH_RE = re.compile(
+    r"(?<!\\)\$\$(?:\\.|[^$])*?(?<!\\)\$\$|(?<!\\)\$(?:\\.|[^$\\])*?(?<!\\)\$"
+)
+MATH_SYMBOL_RE = re.compile(
+    r"\\operatorname\{[A-Za-z0-9_]+\}|\\(?:land|lor|lnot|oplus|lfloor|rfloor|lceil|rceil)\b"
+    r"|[A-Za-z][A-Za-z0-9]*_\{?[A-Za-z0-9\\]+\}?"
+)
 
 GENERIC_STOPWORDS = frozenset({
     "and", "the", "for", "with", "from", "into", "via", "using", "based",
@@ -39,6 +46,10 @@ GENERIC_STOPWORDS = frozenset({
     "true", "false", "none", "else", "self", "val", "res", "ret", "tmp",
     "out", "note", "solution", "worked", "summary", "check", "example",
     "for example", "notice", "hardware", "software",
+})
+_GENERIC_H_WORDS = frozenset({
+    "integers", "integer", "arithmetic", "circuits", "hardware", "software",
+    "summary", "problem", "problems", "general", "register", "registers",
 })
 
 
@@ -62,11 +73,49 @@ class SubsectionMeta:
 
 @dataclass
 class ChapterMeta:
-    """Parsed title, total line count, and section metadata list for one chapter."""
+    """Parsed title, line/word metrics, symbols, and section list for one chapter."""
 
     title: str
     total_lines: int
+    prose_words: int
     sections: list[SubsectionMeta]
+    all_terms: list[str] = field(default_factory=list)
+    all_code_symbols: list[str] = field(default_factory=list)
+    all_math_symbols: list[str] = field(default_factory=list)
+
+
+def discover_chapters_in_book_order(root_dir: Path | None = None) -> list[Path]:
+    """Return existing `systems/*/chapters/*.md` files sorted by `roadmap.yaml` `book.parts` order."""
+    resolved_root = (root_dir or ROOT_DIR).resolve()
+    disk_files = sorted(resolved_root.glob("systems/*/chapters/*.md"))
+    roadmap_path = resolved_root / "roadmap.yaml"
+    if not roadmap_path.is_file():
+        return disk_files
+
+    ordered: list[Path] = []
+    seen: set[Path] = set()
+    in_book = False
+    cur_sys: str | None = None
+    for raw in roadmap_path.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^[a-z_]+:", raw):
+            in_book = raw.startswith("book:")
+            cur_sys = None
+            continue
+        if not in_book:
+            continue
+        if sys_m := re.match(r"^\s+system:\s*([a-z0-9_-]+)\s*$", raw):
+            cur_sys = sys_m.group(1)
+        elif (slug_m := re.match(r"^\s+slug:\s*([a-z0-9_]+)\s*$", raw)) and cur_sys:
+            cand = (resolved_root / "systems" / cur_sys / "chapters" / f"{slug_m.group(1)}.md").resolve()
+            if cand.is_file() and cand not in seen:
+                ordered.append(cand)
+                seen.add(cand)
+
+    for extra in disk_files:
+        res = extra.resolve()
+        if res not in seen:
+            ordered.append(res)
+    return ordered
 
 
 def _short_section_ref(heading: str, current_h2_num: str, sub_idx: int) -> str:
@@ -132,7 +181,7 @@ def _dedupe_novel(items: list[str], seen_prior: set[str], limit: int) -> list[st
             continue
         seen_prior.add(key)
         out.append(item)
-        if len(out) >= limit:
+        if limit > 0 and len(out) >= limit:
             break
     return out
 
@@ -178,12 +227,6 @@ def _populate_meta_tokens(
     meta.raw_text_lower = "\n".join(slice_lines).lower()
 
 
-_GENERIC_H_WORDS = frozenset({
-    "integers", "integer", "arithmetic", "circuits", "hardware", "software",
-    "summary", "problem", "problems", "general", "register", "registers",
-})
-
-
 def _link_downstream_consumers(metas: list[SubsectionMeta]) -> None:
     """Find later subsections referencing newly introduced symbols or terms in each leaf span."""
     leaves = [m for m in metas if m.raw_text_lower]
@@ -209,8 +252,63 @@ def _link_downstream_consumers(metas: list[SubsectionMeta]) -> None:
         src.consumers = refs
 
 
+@dataclass
+class ChapterInventory:
+    """Extracted prose word count and unique terms/symbols across one chapter."""
+
+    prose_words: int
+    terms: list[str]
+    code_symbols: list[str]
+    math_symbols: list[str]
+
+
+def _extract_chapter_inventory(lines: list[str]) -> ChapterInventory:
+    """Count prose words and collect deduplicated terms, code symbols, and math symbols."""
+    in_fence = False
+    in_math = False
+    prose_words = 0
+    terms: list[str] = []
+    code_syms: list[str] = []
+    math_syms: list[str] = []
+
+    for raw in lines:
+        stripped = raw.strip()
+        if FENCE_TOGGLE_RE.match(stripped):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if stripped == "$$":
+            in_math = not in_math
+            continue
+        if in_math:
+            math_syms.extend(MATH_SYMBOL_RE.findall(stripped))
+            continue
+        if not stripped or stripped.startswith(("<!--", "<<<", "<", ":::")):
+            continue
+        if not stripped.startswith(("#", "|")):
+            prose_words += len(INLINE_MATH_RE.sub("MATH", stripped).split())
+            for bm in INLINE_BOLD_RE.finditer(stripped):
+                phrase = bm.group(1).strip().rstrip(":")
+                if phrase and phrase.lower() not in GENERIC_STOPWORDS:
+                    terms.append(phrase)
+        for cm in INLINE_CODE_RE.finditer(stripped):
+            tok = cm.group(1)
+            if tok.lower() not in GENERIC_STOPWORDS and not tok.startswith("0x"):
+                code_syms.append(tok)
+        for mm in INLINE_MATH_RE.finditer(stripped):
+            math_syms.extend(MATH_SYMBOL_RE.findall(mm.group(0)))
+
+    return ChapterInventory(
+        prose_words=prose_words,
+        terms=_dedupe_novel(terms, set(), 40),
+        code_symbols=_dedupe_novel(code_syms, set(), 30),
+        math_symbols=_dedupe_novel(math_syms, set(), 25),
+    )
+
+
 def _build_chapter_metas(chap_path: Path) -> ChapterMeta:
-    """Parse headings, novel tokens, drills, and downstream consumers for one chapter file."""
+    """Parse headings, novel tokens, prose words, and downstream consumers for one chapter file."""
     lines = chap_path.read_text(encoding="utf-8").splitlines()
     title = chap_path.stem
     for raw in lines[:20]:
@@ -225,7 +323,16 @@ def _build_chapter_metas(chap_path: Path) -> ChapterMeta:
         if not has_h3:
             _populate_meta_tokens(meta, lines[meta.start_line - 1 : meta.end_line], seen_terms, seen_syms)
     _link_downstream_consumers(metas)
-    return ChapterMeta(title=title, total_lines=len(lines), sections=metas)
+    inv = _extract_chapter_inventory(lines)
+    return ChapterMeta(
+        title=title,
+        total_lines=len(lines),
+        prose_words=inv.prose_words,
+        sections=metas,
+        all_terms=inv.terms,
+        all_code_symbols=inv.code_symbols,
+        all_math_symbols=inv.math_symbols,
+    )
 
 
 def _format_cell(items: list[str]) -> str:
@@ -236,13 +343,13 @@ def _format_cell(items: list[str]) -> str:
 
 
 def render_chapter_index_md(root_dir: Path | None = None) -> str:
-    """Compile `docs/CHAPTER_INDEX.md` across all `systems/*/chapters/*.md` files."""
+    """Compile `docs/CHAPTER_INDEX.md` in canonical book order across authored chapters."""
     resolved_root = (root_dir or ROOT_DIR).resolve()
-    chapters = sorted(resolved_root.glob("systems/*/chapters/*.md"))
+    chapters = discover_chapters_in_book_order(resolved_root)
     out = [
         "# Apex Textbook Chapter Index",
         "",
-        "Compact, auto-generated structural and dependency map (`scripts/build.py`) for isolated textbook reviewers and readers.",
+        "Compact, auto-generated structural and dependency map (`scripts/build.py`) in book order for reviewers and readers.",
         "",
     ]
     if not chapters:
@@ -270,12 +377,49 @@ def render_chapter_index_md(root_dir: Path | None = None) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
+def render_book_ledger_md(root_dir: Path | None = None) -> str:
+    """Compile `docs/BOOK_LEDGER.md` listing established terms, math symbols, and code identifiers per chapter."""
+    resolved_root = (root_dir or ROOT_DIR).resolve()
+    chapters = discover_chapters_in_book_order(resolved_root)
+    out = [
+        "# Apex Book Continuity Ledger",
+        "",
+        "Auto-generated book-ordered inventory (`scripts/build.py`) of established terms, math symbols, and code identifiers across authored chapters.",
+        "",
+    ]
+    if not chapters:
+        out.append("*(No textbook chapters authored yet.)*")
+        return "\n".join(out) + "\n"
+
+    for chap_path in chapters:
+        rel = chap_path.relative_to(resolved_root).as_posix()
+        cmeta = _build_chapter_metas(chap_path)
+        h2_list = [m.label for m in cmeta.sections if m.level == 2]
+        out.extend([
+            f"## {cmeta.title} (`{rel}`, {cmeta.total_lines} lines, ~{cmeta.prose_words} prose words)",
+            "",
+            f"- **Sections**: {', '.join(h2_list) if h2_list else '—'}",
+            f"- **Defined Terms**: {', '.join(cmeta.all_terms) if cmeta.all_terms else '—'}",
+            f"- **Math Symbols**: {', '.join(f'`{s}`' for s in cmeta.all_math_symbols) if cmeta.all_math_symbols else '—'}",
+            f"- **Code Symbols**: {', '.join(f'`{s}`' for s in cmeta.all_code_symbols) if cmeta.all_code_symbols else '—'}",
+            "",
+        ])
+    return "\n".join(out).rstrip() + "\n"
+
+
 def main() -> int:
-    """Regenerate `docs/CHAPTER_INDEX.md` directly and print path summary."""
-    rendered = render_chapter_index_md(ROOT_DIR)
+    """Regenerate `docs/CHAPTER_INDEX.md` and `docs/BOOK_LEDGER.md` and print summaries."""
+    rendered_idx = render_chapter_index_md(ROOT_DIR)
+    rendered_ledger = render_book_ledger_md(ROOT_DIR)
+    ledger_path = ROOT_DIR / "docs" / "BOOK_LEDGER.md"
     CHAPTER_INDEX_MD_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CHAPTER_INDEX_MD_PATH.write_text(rendered, encoding="utf-8")
-    print(f"OK: Generated {CHAPTER_INDEX_MD_PATH.relative_to(ROOT_DIR)} ({len(rendered.splitlines())} lines).")
+    ledger_path.parent.mkdir(parents=True, exist_ok=True)
+    CHAPTER_INDEX_MD_PATH.write_text(rendered_idx, encoding="utf-8")
+    ledger_path.write_text(rendered_ledger, encoding="utf-8")
+    print(
+        f"OK: Generated {CHAPTER_INDEX_MD_PATH.relative_to(ROOT_DIR)} ({len(rendered_idx.splitlines())} lines) "
+        f"and {ledger_path.relative_to(ROOT_DIR)} ({len(rendered_ledger.splitlines())} lines)."
+    )
     return 0
 
 

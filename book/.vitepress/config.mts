@@ -114,8 +114,10 @@ export default defineConfig({
 
   rewrites: {
     'book/index.md': 'index.md',
+    'book/notation.md': 'notation.md',
     'VISION.md': 'vision.md',
     'systems/:sys/chapters/:chapter.md': ':sys/:chapter.md',
+    'systems/:sys/reference/:doc.md': ':sys/reference/:doc.md',
   },
 
   markdown: {

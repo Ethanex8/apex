@@ -1,6 +1,6 @@
 # Apex Textbook Chapter Index
 
-Compact, auto-generated structural and dependency map (`scripts/build.py`) for isolated textbook reviewers and readers.
+Compact, auto-generated structural and dependency map (`scripts/build.py`) in book order for reviewers and readers.
 
 ## Chapter 1 Instruction Set Architecture (`systems/brain/chapters/01_isa_and_binary_arithmetic.md`, 1028 lines)
 

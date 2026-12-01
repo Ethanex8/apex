@@ -1,16 +1,21 @@
-# Global Macro & Dependency Critic Rubric
+# Global Macro & Continuity Critic Rubric
 
-Audit whole-document macro architecture, section balance, and consumer-driven placement using the repo's outline/chapter index (if present) alongside every subsection's opening bridge:
+Audit whole-chapter architecture, template compliance, and cross-chapter continuity using `docs/CHAPTER_TEMPLATE.md`, `docs/BOOK_LEDGER.md`, `docs/notation.yaml`, and `roadmap.yaml` (`book.parts`).
 
-## 1. Macro Layering & Core-vs-Application Scoping
-1. **Consumer-Driven Placement & Foundational Coherence**: Flag specialized variants taught far ahead of consumers, small sets of elementary primitives scattered piecemeal downstream instead of receiving a brief cohesive overview in core theory, and simpler stateless primitives placed after coupled multi-part mechanisms.
-2. **Unintroduced Opening Motivations**: Flag any subsection whose opening paragraph justifies itself using downstream tasks, data structures, or system mechanisms not yet introduced at that point in the document.
-3. **Base-Before-Custom Progression**: Verify core standard architectures complete end-to-end before custom domain extensions or project-specific optimizations.
-4. **One Core Topic per Subsection**: Flag oversized `###` subsections—especially with compound "A, B, and C" headings—that pack distinct conceptual layers (such as representation, operational mechanics, and formal theory) into one block; keep small cohesive primitive sets unified in one overview.
+## Gate-Enforced (Do Not Review)
+Heading punctuation/word caps, `---` dividers, `<details>` toggles, and `Example`/`Exercise`/`Problem` headings are checked by `check_book.py`.
 
-## 2. Rule-of-Four Balance & Woven Examples
-5. **End-to-End Rule-of-Four & Quantitative Balance**: Check the full document outline to confirm every section balances Words, Visuals, Numbers, and Algebra cleanly—preserving concrete invariants and quantitative contracts in later sections without either proof-wall overload or superficial API narration.
-6. **Woven Examples Only (Zero Standalone Example Headings or Drills)**: Flag any standalone `### Example` / `#### Example` heading, homework drill (`#### Exercise`), closing `Problems` section, or `<details>` toggle, verifying concrete examples live woven naturally inside section prose.
-7. **Heading Conciseness & Alignment**: Check every H1 (`<= 6` words) and `##`/`###` (`<= 8` words, no colons/`&`/backticks) aligns strictly with its subsection contents.
-8. **Cross-Chapter Continuity & Unified Naming**: Back-link earlier chapters rather than re-teaching established concepts, enforce one canonical term per concept across chapters, and flag identical terms reused with conflicting meanings or scopes.
-9. **Chapter Scope Budget**: Flag deep technical excursions belonging to another chapter's outline or syllabus entry, recommending a brief conceptual summary and forward reference instead.
+## Rules
+- **MC-01 Template Completeness**: Verify `CHAPTER_TEMPLATE.md` structure: robot opener, `4–6` objectives, roadmap, section takeaways, `## Key Ideas` (ideas, not file map), and `## Check Your Understanding` (`3–6` linked questions). *Not*: omitting objectives or summary. *Why*: Audit.
+- **MC-02 Chapter Scope and Word Budget (`SD-01`)**: Keep chapters focused (`<= 7,000` prose words); flag reference catalogs (register/CSR/opcode maps) belonging in a linked appendix and deep excursions belonging to another syllabus chapter. *Not*: 12k-word multi-topic chapters. *Why*: E014, Audit.
+- **MC-03 Consumer-Driven Placement**: Flag specialized variants taught far ahead of consumers, small cohesive primitive sets scattered downstream, and stateless primitives placed after coupled mechanisms. *Not*: scattering bitwise ops across four sections. *Why*: E014, E016.
+- **MC-04 Valid Opening Motivations**: Flag subsections whose opening justifies itself using downstream concepts not yet introduced, and verify standard architectures complete before custom extensions. *Not*: motivating core arithmetic with an unintroduced accelerator. *Why*: E006, E014.
+- **MC-05 One Core Topic per Subsection**: Flag compound `###` subsections packing distinct conceptual layers (representation, mechanics, formal theory) into one block; keep small primitive sets unified. *Not*: 100-line multi-layer `###` blocks. *Why*: E020.
+- **MC-06 End-to-End Rule-of-Four Balance**: Verify every section balances Words, Visuals, Numbers, and Algebra with woven examples, avoiding proof-wall overload or superficial API narration. *Not*: rigorous early sections vs. flat late summaries. *Why*: E006, E024.
+- **MC-07 Cross-Chapter Continuity**: Back-link earlier chapters in `BOOK_LEDGER.md` instead of re-teaching established concepts, and flag topics duplicated across `roadmap.yaml` chapter summaries. *Not*: re-deriving Ch1 sign extension in Ch2. *Why*: Audit.
+- **MC-08 Book-Wide Naming and Notation (`SD-06`)**: Flag terms reused with conflicting meanings across chapters or notation drifting from `docs/notation.yaml`. *Not*: defining `stage` differently across sections. *Why*: Audit.
+- **MC-09 Heading Alignment**: Verify every `##` and `###` heading accurately reflects its subsection's actual contents. *Not*: promising sequential logic in an all-combinational draft without framing. *Why*: E015, Audit.
+- **MC-10 Code-Tour Restraint**: Flag prose that narrates source files line-by-line instead of teaching the underlying engineering concepts, models, and invariants. *Not*: linking every helper in a walk-through. *Why*: Audit.
+
+## Retired IDs
+- (none yet)

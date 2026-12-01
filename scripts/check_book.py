@@ -46,6 +46,7 @@ MAX_ASCII_FENCE_COLS = 80
 MAX_CODE_FENCE_COLS = 100
 MAX_SKILL_LINES = 120
 MAX_RUBRIC_LINES = 100
+MAX_RUBRIC_RULES = 12
 MAX_SKILL_BULLET_WORDS = 50
 SKILL_BULLET_RE = re.compile(r"^\s*(?:[-*+]|\d+\.)\s+(.*)$")
 MAX_CHAPTER_TITLE_WORDS = 6
@@ -53,13 +54,16 @@ MAX_SECTION_HEADING_WORDS = 8
 MAX_PROSE_BOLD_WORDS = 6
 MAX_SENTENCE_WORDS = 40
 SOFT_SENTENCE_WORDS = 32
+SOFT_CHAPTER_PROSE_WORDS = 7000
+MAX_CHAPTER_PROSE_WORDS = 9000
 MIN_SVG_FONT_SIZE = 9.5
 MAX_PROSE_COORDINATE_REFS = 4
 MAX_MERMAID_LR_EDGES = 4
 BLOCKQUOTE_PREFIX_RE = re.compile(r"^(?:>\s*)+")
 ASCII_FENCE_LANGS = {"", "text", "txt", "ascii", "diagram"}
 REQUIRED_CALIBRATED_SKILLS = ("apex-couch-mentor", "technical-writing-author", "code-author")
-PROSE_NON_CODE_TERMS = frozenset({
+RETIRED_SKILL_NAMES = ("apex-textbook-author", "apex-skill-healer", "apex-artifact-author")
+DEFAULT_PROSE_NON_CODE_TERMS = frozenset({
     "HDL", "ISA", "ISAs", "ALU", "FPGA", "FPGAs", "RTL", "EDA", "DSP", "LUT", "LUT4",
     "MMIO", "FIFO", "FIFOs", "CSR", "CSRs", "WARL", "IRQ", "IRQs", "ISR", "ISRs",
     "MLP", "SIMD", "RTOS", "PCB", "PCBA", "RAM", "ROM", "SRAM", "BRAM", "SDRAM", "DRAM",
@@ -70,17 +74,22 @@ PROSE_NON_CODE_TERMS = frozenset({
     "CPU", "SoC", "NPU", "GPU", "M-mode", "RO", "WO",
     "MIE", "MPIE", "MPP", "MSIE", "MTIE", "MEIE", "MSIP", "MTIP", "MEIP",
 })
+PROSE_NON_CODE_TERMS = DEFAULT_PROSE_NON_CODE_TERMS
 
 LEGACY_EXPECT_RE = re.compile(r"^<!--\s*expect-symbol:\s*(.+?)\s*-->$")
 BOOK_GATE_RE = re.compile(
     r"^<!--\s*book-gate:\s*"
-    r"(allow-long-slice|allow-wide-fence|allow-wide-mermaid|allow-ascii-fence|allow-multi-sentence-line|allow-enumerative-prose|allow-long-sentence)"
+    r"(allow-long-slice|allow-wide-fence|allow-wide-mermaid|allow-ascii-fence|allow-multi-sentence-line|allow-enumerative-prose|allow-long-sentence|allow-long-chapter)"
     r"\s*\(([^)]*)\s*\)\s*-->$"
 )
+TEMPLATE_V1_RE = re.compile(r"^<!--\s*chapter-template:\s*v1\s*-->$")
 TRANSCLUDE_RE = re.compile(
     r"^<<<\s+(@/[^\s{#\[]+|\.\.?/[^\s{#\[]+)(?:#L(\d+)(?:-L?(\d+))?)?"
 )
-BARE_PROSE_LINE_RE = re.compile(r"\blines?\s+`?\d+(?:\s*[–-]\s*\d+)?", re.IGNORECASE)
+BARE_PROSE_LINE_RE = re.compile(
+    r"\blines?\s+`?\d+\b(?:\s*[–-]\s*\d+\b)?(?!\s*(?:V|mV|kV|A|mA|W|mW|Hz|kHz|MHz|GHz|Ω|ohm|ohms|mm|cm|m|ms|us|µs|ns|bit|bits|byte|bytes)\b)",
+    re.IGNORECASE,
+)
 INLINE_CODE_RE = re.compile(r"(`+)((?:\\.|.)*?)\1")
 INLINE_MATH_RE = re.compile(
     r"(?<!\\)\$\$(?:\\.|[^$])*?(?<!\\)\$\$|(?<!\\)\$(?:\\.|[^$\\])*?(?<!\\)\$"
@@ -91,7 +100,11 @@ HTML_ENTITY_RE = re.compile(r"&(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#x[0-9A-Fa-f]+);"
 SEQ_MSG_SEMI_RE = re.compile(r"^[^\n:]+(?:->|--?>|->>|-->>|-x|--x|-\)|--\))[^\n:]*:.*;")
 H1_HEADING_RE = re.compile(r"^#\s+(.+)$")
 HEADING_RE = re.compile(r"^(#{2,4})\s+(.+)$")
-PRACTICE_HEADING_RE = re.compile(r"\b(?:Exercises?|Problems?)(?:\s+\d+(?:\.\d+)?)?\b", re.IGNORECASE)
+PRACTICE_HEADING_RE = re.compile(
+    r"^(?:(?:Graded|Engineering|Review|Practice|Chapter)\s+)*(?:Exercises?|Problems?|Problem\s+Set)(?:\s+\d+(?:\.\d+)?)?$",
+    re.IGNORECASE,
+)
+MATH_PAREN_TOKEN_RE = re.compile(r"\b(?:SE|SO|GL|SL|O|Theta|Omega)\([A-Za-z0-9,\s+]+\)")
 EXAMPLE_SUBHEADING_RE = re.compile(r"^Examples?\b", re.IGNORECASE)
 DRILL_SUBHEADING_RE = re.compile(r"^(?:Exercises?|Problems?)\b", re.IGNORECASE)
 SECTION_NUM_PREFIX_RE = re.compile(r"^\d+(?:\.\d+)*\.?\s+")
@@ -113,16 +126,86 @@ BACKTICK_UNIT_RE = re.compile(r"`\d+(?:[.,]\d+)*\s+(?:MHz|kHz|GHz|Hz|ms|µs|us|n
 BACKTICK_COUNT_NOUN_RE = re.compile(
     r"`(?:[2-9]|\d{2,})`\s+(?:wires?|bits?|bytes?|patterns?|registers?|entries|lanes?|joints?|legs?|motors?|weights?|words?|slots?|pages?)\b"
 )
-ABBREV_RE = re.compile(r"\b(?:e\.g|i\.e|vs|cf|etc|approx|Sec|Ch|Fig|Eq|No)\.", re.IGNORECASE)
+ABBREV_RE = re.compile(r"\b(?:e\.g|i\.e|vs|cf|etc|approx|ca|Dr|Prof|Sec|Ch|Fig|Eq|No)\.", re.IGNORECASE)
 MULTI_SENTENCE_RE = re.compile(r"[.!?](?:['\")\]*]+)?\s+[A-Z\"`*($]")
 ABRUPT_IMPERATIVE_RE = re.compile(r"^(?:Trace|Examine|Inspect|Click|Play with|Experiment with)\b")
 CONVERSATIONAL_CRUTCH_RE = re.compile(r"\b(?:Wait:\s+why|Hold on:|Wait a second:)", re.IGNORECASE)
 DATASHEET_SHORTHAND_RE = re.compile(r"imm\[[^\]]*\|[^\]]*\]|\[\d+\|imm|\[[\d.]+\|[\d.]+\]")
 COORDINATE_BIT_RE = re.compile(r"\bBits?\s+\d+(?:\.\.\d+)?\b")
+STEP_ID_PROSE_RE = re.compile(r"\b(?:brain|drive|power|limb|walker|sight)-\d{2}\b")
+VOLATILE_STATS_RE = re.compile(r"\b\d+/\d+\s+(?:suites?|tests?)\b|\bin\s+\d+(?:\.\d+)?\s*s\b", re.IGNORECASE)
+WIDGET_POST_CAPTION_RE = re.compile(r"^(?:Toggling|Switching|Clicking|Dragging|The\s+\w+\s+above)\b.*\babove\b", re.IGNORECASE)
+RULE_ID_BULLET_RE = re.compile(r"^\*\*([A-Z]{2}-\d{2})\b")
 SVG_STATIC_FONT_RE = re.compile(r'(?<!:)font-size="([0-9]+(?:\.[0-9]+)?)"')
 SVG_DYNAMIC_FONT_RE = re.compile(r':font-size="([^"]+)"')
 QUOTED_NUM_RE = re.compile(r"""['"]([0-9]+(?:\.[0-9]+)?)['"]""")
 SVG_FONT_PRAGMA_RE = re.compile(r"allow-small-svg-font\s*\(([^)]*)\)")
+
+
+def _load_notation_config(root_dir: Path) -> tuple[frozenset[str], tuple[str, ...]]:
+    """Parse `prose_terms` and math `avoid` aliases from `docs/notation.yaml` with stdlib only."""
+    notation_path = root_dir / "docs" / "notation.yaml"
+    if not notation_path.is_file():
+        return DEFAULT_PROSE_NON_CODE_TERMS, ()
+    terms: list[str] = []
+    avoid: list[str] = []
+    mode: str | None = None
+    for raw in notation_path.read_text(encoding="utf-8").splitlines():
+        stripped = raw.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if stripped == "prose_terms:":
+            mode = "terms"
+            continue
+        if stripped == "avoid:":
+            mode = "avoid"
+            continue
+        if re.match(r"^[a-z_]+:", stripped) and not raw.startswith("      "):
+            mode = None
+            continue
+        if stripped.startswith("- "):
+            val = stripped[2:].strip().strip('"').strip("'").replace("\\\\", "\\")
+            if mode == "terms":
+                terms.append(val)
+            elif mode == "avoid":
+                avoid.append(val)
+    return (frozenset(terms) if terms else DEFAULT_PROSE_NON_CODE_TERMS), tuple(avoid)
+
+
+def _load_chapter_packs(root_dir: Path, rel_chap: Path) -> set[str]:
+    """Return `review_packs` declared for `rel_chap` in `roadmap.yaml` (defaults `{'digital_hw'}` if unmapped)."""
+    roadmap_path = root_dir / "roadmap.yaml"
+    if not roadmap_path.is_file() or len(rel_chap.parts) < 4:
+        return {"digital_hw"}
+    target_sys = rel_chap.parts[1]
+    target_slug = rel_chap.stem
+    in_book = False
+    cur_sys: str | None = None
+    cur_slug: str | None = None
+    reading_packs = False
+    packs_by_key: dict[tuple[str, str], set[str]] = {}
+    for raw in roadmap_path.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^[a-z_]+:", raw):
+            in_book = raw.startswith("book:")
+            reading_packs = False
+            continue
+        if not in_book:
+            continue
+        if m := re.match(r"^\s+system:\s*([a-z0-9_-]+)\s*$", raw):
+            cur_sys = m.group(1)
+            reading_packs = False
+        elif m := re.match(r"^\s+slug:\s*([a-z0-9_]+)\s*$", raw):
+            cur_slug = m.group(1)
+            if cur_sys:
+                packs_by_key.setdefault((cur_sys, cur_slug), set())
+            reading_packs = False
+        elif re.match(r"^\s+review_packs:\s*$", raw):
+            reading_packs = True
+        elif reading_packs and (pm := re.match(r"^\s+-\s*([a-z0-9_]+)\s*$", raw)) and cur_sys and cur_slug:
+            packs_by_key[(cur_sys, cur_slug)].add(pm.group(1))
+        elif not raw.startswith("      "):
+            reading_packs = False
+    return packs_by_key.get((target_sys, target_slug), {"digital_hw"})
 
 
 @dataclass
@@ -323,9 +406,15 @@ def _validate_markdown_links(
 
 
 def _check_prose_hygiene(
-    raw_line: str, idx: int, rel_chap: Path, errors: list[str], allow_enum: bool = False
+    raw_line: str,
+    idx: int,
+    rel_chap: Path,
+    errors: list[str],
+    allow_enum: bool = False,
+    is_digital_hw: bool = True,
+    strict_v1: bool = False,
 ) -> None:
-    """Reject accidental GFM strikethrough, bare prose line numbers, filler crutches, bit shorthand, and coord walls."""
+    """Reject GFM strikethrough, bare prose line numbers, crutches, and pack-scoped bit-slice walls."""
     prose_only = _strip_inline_code_and_math(raw_line)
     if prose_only.count("~") >= 2 and "~~" not in prose_only:
         _append_unique(
@@ -338,18 +427,30 @@ def _check_prose_hygiene(
             errors,
             f"[{rel_chap}:{idx}] Conversational crutch '{m.group(0)}'; state the technical motivation directly",
         )
-    if m := DATASHEET_SHORTHAND_RE.search(raw_line):
-        _append_unique(
-            errors,
-            f"[{rel_chap}:{idx}] Cryptic bit-slice shorthand '{m.group(0)}'; use explicit 'Bits A..B' labels",
-        )
-    if not allow_enum and not raw_line.lstrip().startswith("|"):
-        coord_hits = COORDINATE_BIT_RE.findall(prose_only)
-        if len(coord_hits) > MAX_PROSE_COORDINATE_REFS:
+    if is_digital_hw:
+        if m := DATASHEET_SHORTHAND_RE.search(raw_line):
             _append_unique(
                 errors,
-                f"[{rel_chap}:{idx}] Coordinate-recitation prose wall ({len(coord_hits)} 'Bits ...' refs); "
-                "present bit-slice maps in a Markdown table (or add '<!-- book-gate: allow-enumerative-prose (<reason>) -->')",
+                f"[{rel_chap}:{idx}] Cryptic bit-slice shorthand '{m.group(0)}'; use explicit 'Bits A..B' labels",
+            )
+        if not allow_enum and not raw_line.lstrip().startswith("|"):
+            coord_hits = COORDINATE_BIT_RE.findall(prose_only)
+            if len(coord_hits) > MAX_PROSE_COORDINATE_REFS:
+                _append_unique(
+                    errors,
+                    f"[{rel_chap}:{idx}] Coordinate-recitation prose wall ({len(coord_hits)} 'Bits ...' refs); "
+                    "present bit-slice maps in a Markdown table (or add '<!-- book-gate: allow-enumerative-prose (<reason>) -->')",
+                )
+    if strict_v1:
+        if m := STEP_ID_PROSE_RE.search(raw_line):
+            _append_unique(
+                errors,
+                f"[{rel_chap}:{idx}] Internal roadmap step ID '{m.group(0)}' leaked into reader prose",
+            )
+        if m := VOLATILE_STATS_RE.search(prose_only):
+            _append_unique(
+                errors,
+                f"[{rel_chap}:{idx}] Volatile run metric '{m.group(0)}' in prose; describe invariants instead",
             )
 
     without_links = MD_LINK_RE.sub("", raw_line)
@@ -408,7 +509,8 @@ def _validate_heading_style(
             errors,
             f"[{rel_chap}:{idx}] Section heading '{body}' uses '&'; write 'and' or focus on the primary topic",
         )
-    if "(" in core or ")" in core:
+    paren_check = MATH_PAREN_TOKEN_RE.sub("MATH", core)
+    if "(" in paren_check or ")" in paren_check:
         _append_unique(
             errors,
             f"[{rel_chap}:{idx}] Section heading '{body}' contains parenthetical clutter; "
@@ -425,11 +527,11 @@ def _validate_heading_style(
             f"[{rel_chap}:{idx}] Section heading '{core}' exceeds {MAX_SECTION_HEADING_WORDS} words "
             f"({len(core.split())}); tighten to the primary topic",
         )
-    if hashes == "##" and PRACTICE_HEADING_RE.search(body):
+    if hashes == "##" and core.lower() != "check your understanding" and PRACTICE_HEADING_RE.match(core):
         _append_unique(
             errors,
             f"[{rel_chap}:{idx}] Problem/exercise section heading '{body}' is banned; "
-            "weave non-redundant calculations naturally into section prose",
+            "use '## Check Your Understanding' or weave calculations into prose",
         )
     if hashes in ("###", "####") and DRILL_SUBHEADING_RE.match(core):
         _append_unique(
@@ -463,11 +565,20 @@ def _check_frontmatter_banner(
         )
 
 
-def _check_backtick_hygiene(raw_line: str, idx: int, rel_chap: Path, errors: list[str]) -> None:
-    """Ban inline backticks around English acronyms, proper nouns, prose numbers/units, and raw TeX math."""
+def _check_backtick_hygiene(
+    raw_line: str,
+    idx: int,
+    rel_chap: Path,
+    errors: list[str],
+    prose_terms: frozenset[str] = DEFAULT_PROSE_NON_CODE_TERMS,
+    avoid_math: tuple[str, ...] = (),
+    warnings: list[str] | None = None,
+    strict_v1: bool = False,
+) -> None:
+    """Ban backticks on registered prose terms/units/TeX and flag non-canonical math aliases."""
     for match in INLINE_CODE_RE.finditer(raw_line):
         code_txt = match.group(2).strip()
-        if code_txt in PROSE_NON_CODE_TERMS:
+        if code_txt in prose_terms:
             _append_unique(
                 errors,
                 f"[{rel_chap}:{idx}] Non-code acronym or proper noun '`{code_txt}`' wrapped in backticks; "
@@ -493,6 +604,13 @@ def _check_backtick_hygiene(raw_line: str, idx: int, rel_chap: Path, errors: lis
                 f"[{rel_chap}:{idx}] Prose number/measurement '{m.group(0)}' uses backticks; "
                 "write plain numbers and units without backticks",
             )
+    if avoid_math:
+        for mm in INLINE_MATH_RE.finditer(raw_line):
+            m_txt = mm.group(0)
+            for alias in avoid_math:
+                if alias in m_txt:
+                    msg = f"[{rel_chap}:{idx}] Non-canonical notation '{alias}' violates docs/notation.yaml"
+                    _append_unique(errors if strict_v1 else (warnings if warnings is not None else errors), msg)
 
 
 def _check_bold_and_term_adjacency(raw_line: str, idx: int, rel_chap: Path, errors: list[str]) -> None:
@@ -530,7 +648,8 @@ def _check_semantic_line_breaks(
     stripped = raw_line.strip()
     if allow_multi or not stripped or stripped.startswith(("#", "|")) or HTML_TAG_LINE_RE.match(stripped):
         return
-    unlinked = MD_LINK_RE.sub(lambda m: m.group(1), stripped)
+    unlinked = re.sub(r"\s*\(\[[^\]]+\]\([^)]+\)\)\s*$", "", stripped)
+    unlinked = MD_LINK_RE.sub(lambda m: m.group(1), unlinked)
     masked = INLINE_MATH_RE.sub("MATH", INLINE_CODE_RE.sub("CODE", unlinked))
     masked = BLOCKQUOTE_PREFIX_RE.sub("", masked)
     masked = LIST_OPEN_RE.sub("", masked)
@@ -821,6 +940,11 @@ def _validate_prose_line(
     state: _ChapterScanState,
     file_cache: dict[Path, list[str]],
     errors: list[str],
+    *,
+    prose_terms: frozenset[str] = DEFAULT_PROSE_NON_CODE_TERMS,
+    avoid_math: tuple[str, ...] = (),
+    is_digital_hw: bool = True,
+    strict_v1: bool = False,
 ) -> None:
     """Validate headings, front-matter banners, links, backticks, bold spans, sentence length, and line breaks."""
     if _validate_heading_style(rel_chap, idx, stripped, state, errors):
@@ -837,8 +961,19 @@ def _validate_prose_line(
     state.anchor_count += _validate_markdown_links(
         raw_line, idx, rel_chap, resolved_chap, resolved_root, file_cache, errors
     )
-    _check_prose_hygiene(raw_line, idx, rel_chap, errors, allow_enum=allow_enum)
-    _check_backtick_hygiene(raw_line, idx, rel_chap, errors)
+    _check_prose_hygiene(
+        raw_line, idx, rel_chap, errors, allow_enum=allow_enum, is_digital_hw=is_digital_hw, strict_v1=strict_v1
+    )
+    _check_backtick_hygiene(
+        raw_line,
+        idx,
+        rel_chap,
+        errors,
+        prose_terms=prose_terms,
+        avoid_math=avoid_math,
+        warnings=state.warnings,
+        strict_v1=strict_v1,
+    )
     _check_bold_and_term_adjacency(raw_line, idx, rel_chap, errors)
     _check_semantic_line_breaks(raw_line, idx, rel_chap, allow_multi, errors)
     _check_sentence_length(raw_line, idx, rel_chap, allow_long, errors, state.warnings)
@@ -892,14 +1027,157 @@ def _validate_no_double_hr(lines: list[str], rel_doc: Path, errors: list[str]) -
         pending_rule_idx = None
 
 
+def _slugify_heading(raw_heading: str) -> str:
+    """Replicate VitePress `config.mts` markdown heading anchor slugification."""
+    s = raw_heading.strip().lower()
+    s = re.sub(r"[\u2013\u2014]", "-", s)
+    s = re.sub(r"[^\w\u00C0-\u024f\s-]", "", s)
+    s = re.sub(r"[\s_-]+", "-", s)
+    return s.strip("-")
+
+
+def _count_prose_words(lines: list[str]) -> tuple[int, bool]:
+    """Count main-body prose words (before optional `## Derivations`) and detect `allow-long-chapter`."""
+    in_fence = False
+    in_math = False
+    allow_long_chap = False
+    words = 0
+    for raw in lines:
+        stripped = raw.strip()
+        if "allow-long-chapter" in stripped and BOOK_GATE_RE.match(stripped):
+            allow_long_chap = True
+            continue
+        if (m := HEADING_RE.match(stripped)) and m.group(1) == "##" and m.group(2).strip().lower() == "derivations":
+            break
+        active = False
+        if FENCE_OPEN_RE.match(stripped):
+            in_fence = not in_fence
+            active = True
+        if active or in_fence:
+            continue
+        if stripped == "$$":
+            in_math = not in_math
+            continue
+        if in_math or not stripped or stripped.startswith(("<<<", "<", "<!--", ":::")):
+            continue
+        if stripped.startswith("|") and re.match(r"^\|[\s:|\-]+\|$", stripped):
+            continue
+        words += len(INLINE_MATH_RE.sub("MATH", stripped.lstrip("#| ")).split())
+    return words, allow_long_chap
+
+
+def _validate_widget_leadins(lines: list[str], rel_chap: Path, errors: list[str]) -> None:
+    """Enforce SD-05: prose lead-in ending in `:` before every widget and no `above` post-caption."""
+    in_fence = False
+    for idx, raw in enumerate(lines, start=1):
+        stripped = raw.strip()
+        if FENCE_OPEN_RE.match(stripped):
+            in_fence = not in_fence
+            continue
+        if in_fence or not VUE_TAG_RE.match(stripped):
+            continue
+        prev_ln = next(
+            (lines[j].strip() for j in range(idx - 2, -1, -1) if lines[j].strip() and not lines[j].strip().startswith("<!--")),
+            "",
+        )
+        if not prev_ln or prev_ln.startswith(("#", "|", "<", "```")) or not prev_ln.endswith(":"):
+            _append_unique(
+                errors,
+                f"[{rel_chap}:{idx}] Widget '{stripped}' must follow a prose lead-in sentence ending in ':' (SD-05)",
+            )
+        next_ln = next((lines[j].strip() for j in range(idx, len(lines)) if lines[j].strip()), "")
+        if next_ln and WIDGET_POST_CAPTION_RE.match(next_ln):
+            _append_unique(
+                errors,
+                f"[{rel_chap}:{idx + 1}] Post-widget caption uses 'above'; describe what to observe in the pre-widget lead-in",
+            )
+
+
+def _validate_template_sections(lines: list[str], rel_chap: Path, errors: list[str]) -> None:
+    """Enforce `CHAPTER_TEMPLATE.md` (`v1`) objectives, `## Key Ideas`, and linked `## Check Your Understanding`."""
+    in_fence = False
+    slugs: set[str] = set()
+    sections: dict[str, list[str]] = {}
+    pre_h2: list[str] = []
+    cur_h2: str | None = None
+    for raw in lines:
+        stripped = raw.strip()
+        if FENCE_OPEN_RE.match(stripped):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        if hm := HEADING_RE.match(stripped):
+            slugs.add(_slugify_heading(hm.group(2)))
+            if hm.group(1) == "##":
+                cur_h2 = hm.group(2).strip()
+                sections.setdefault(cur_h2, [])
+                continue
+        if cur_h2 is None:
+            pre_h2.append(stripped)
+        else:
+            sections[cur_h2].append(stripped)
+
+    obj_bullets = [ln for ln in pre_h2 if re.match(r"^[-*+]\s+\S+", ln)]
+    if not (4 <= len(obj_bullets) <= 6):
+        _append_unique(errors, f"[{rel_chap}] Template v1 requires 4–6 learning-objective bullets before first '##', found {len(obj_bullets)}")
+    if "Key Ideas" not in sections:
+        _append_unique(errors, f"[{rel_chap}] Template v1 requires a closing '## Key Ideas' section")
+    else:
+        ki_bullets = [ln for ln in sections["Key Ideas"] if re.match(r"^[-*+]\s+\S+", ln)]
+        if not (5 <= len(ki_bullets) <= 10):
+            _append_unique(errors, f"[{rel_chap}] '## Key Ideas' requires 5–10 bullets, found {len(ki_bullets)}")
+    if "Check Your Understanding" not in sections:
+        _append_unique(errors, f"[{rel_chap}] Template v1 requires '## Check Your Understanding' (SD-03)")
+    else:
+        cyu = [ln for ln in sections["Check Your Understanding"] if re.match(r"^\d+\.\s+\S+", ln)]
+        if not (3 <= len(cyu) <= 6):
+            _append_unique(errors, f"[{rel_chap}] '## Check Your Understanding' requires 3–6 numbered questions, found {len(cyu)}")
+        for q in cyu:
+            anchors = re.findall(r"\(#([A-Za-z0-9_-]+)\)", q)
+            if not anchors or any(a not in slugs for a in anchors):
+                _append_unique(errors, f"[{rel_chap}] Check Your Understanding item must link a valid '#section-slug': {q[:60]}")
+
+
+def _validate_template_and_budget(
+    lines: list[str],
+    rel_chap: Path,
+    errors: list[str],
+    warnings: list[str] | None,
+    has_template_v1: bool,
+) -> None:
+    """Check `SD-01` word budgets and either enforce `v1` template gates or warn on legacy chapters."""
+    prose_words, allow_long_chap = _count_prose_words(lines)
+    if prose_words > MAX_CHAPTER_PROSE_WORDS and has_template_v1 and not allow_long_chap:
+        _append_unique(
+            errors,
+            f"[{rel_chap}] Chapter has {prose_words} prose words (hard limit {MAX_CHAPTER_PROSE_WORDS}, SD-01; "
+            "move reference specs to an appendix or add 'allow-long-chapter')",
+        )
+    elif prose_words > SOFT_CHAPTER_PROSE_WORDS and warnings is not None:
+        _append_unique(
+            warnings,
+            f"[{rel_chap}] Chapter has {prose_words} prose words (soft target {SOFT_CHAPTER_PROSE_WORDS}, SD-01)",
+        )
+    if has_template_v1:
+        _validate_template_sections(lines, rel_chap, errors)
+        _validate_widget_leadins(lines, rel_chap, errors)
+    elif len(lines) > 100 and warnings is not None:
+        _append_unique(
+            warnings,
+            f"[{rel_chap}] Chapter has not opted into '<!-- chapter-template: v1 -->' yet",
+        )
+
+
 def _finalize_chapter_scan(
     lines: list[str],
     rel_chap: Path,
     state: _ChapterScanState,
     errors: list[str],
     warnings: list[str] | None,
+    has_template_v1: bool = False,
 ) -> None:
-    """Flush trailing directives, validate unclosed blocks, and forward collected warnings."""
+    """Flush trailing directives, validate unclosed blocks, template/budgets, and forward warnings."""
     _flush_unused_anchor(rel_chap, state.pending_anchor, errors)
     _flush_unused_gates(rel_chap, state.pending_gates, keep_slice=False, errors=errors)
     if state.active_fence is not None:
@@ -908,6 +1186,7 @@ def _finalize_chapter_scan(
         _append_unique(errors, f"[{rel_chap}] Unclosed '$$' math block at end of file")
     _validate_chapter_details(lines, rel_chap, errors)
     _validate_no_double_hr(lines, rel_chap, errors)
+    _validate_template_and_budget(lines, rel_chap, errors, state.warnings, has_template_v1)
     if warnings is not None:
         for msg in state.warnings:
             _append_unique(warnings, msg)
@@ -919,12 +1198,17 @@ def _validate_single_chapter(
     file_cache: dict[Path, list[str]],
     errors: list[str],
     warnings: list[str] | None = None,
+    *,
+    prose_terms: frozenset[str] = DEFAULT_PROSE_NON_CODE_TERMS,
+    avoid_math: tuple[str, ...] = (),
 ) -> int:
     """Validate one textbook chapter file and return verified anchor count."""
     resolved_chap, resolved_root = chap_path.resolve(), root_dir.resolve()
     rel_chap = resolved_chap.relative_to(resolved_root)
     orig_text = _load_checked_chapter_text(resolved_chap, resolved_root, rel_chap, errors)
     lines = orig_text.splitlines()
+    has_template_v1 = any(TEMPLATE_V1_RE.match(ln.strip()) for ln in lines[:10])
+    is_digital_hw = "digital_hw" in _load_chapter_packs(resolved_root, rel_chap)
     state = _ChapterScanState()
 
     for idx, raw_line in enumerate(lines, start=1):
@@ -951,22 +1235,19 @@ def _validate_single_chapter(
             state.pending_heading = _check_heading_opening(rel_chap, state.pending_heading, stripped, False, errors)
             state.in_math = not state.in_math
             continue
-        if state.in_math or _process_chapter_directive(rel_chap, idx, stripped, state, errors):
+        if state.in_math:
+            for alias in avoid_math:
+                if alias in stripped:
+                    msg = f"[{rel_chap}:{idx}] Non-canonical notation '{alias}' violates docs/notation.yaml"
+                    _append_unique(errors if has_template_v1 else state.warnings, msg)
+            continue
+        if _process_chapter_directive(rel_chap, idx, stripped, state, errors):
             continue
 
         allow_slice = "allow-long-slice" in state.pending_gates
         allow_wide = "allow-wide-fence" in state.pending_gates
         if _validate_transclusion(
-            raw_line,
-            idx,
-            rel_chap,
-            resolved_chap,
-            resolved_root,
-            state.pending_anchor,
-            allow_slice,
-            allow_wide,
-            file_cache,
-            errors,
+            raw_line, idx, rel_chap, resolved_chap, resolved_root, state.pending_anchor, allow_slice, allow_wide, file_cache, errors
         ):
             state.pending_heading = _check_heading_opening(rel_chap, state.pending_heading, stripped, False, errors)
             state.anchor_count += 1
@@ -980,10 +1261,11 @@ def _validate_single_chapter(
             _flush_unused_anchor(rel_chap, state.pending_anchor, errors)
             state.pending_anchor = None
         _validate_prose_line(
-            raw_line, stripped, idx, rel_chap, resolved_chap, resolved_root, state, file_cache, errors
+            raw_line, stripped, idx, rel_chap, resolved_chap, resolved_root, state, file_cache, errors,
+            prose_terms=prose_terms, avoid_math=avoid_math, is_digital_hw=is_digital_hw, strict_v1=has_template_v1,
         )
 
-    _finalize_chapter_scan(lines, rel_chap, state, errors, warnings)
+    _finalize_chapter_scan(lines, rel_chap, state, errors, warnings, has_template_v1=has_template_v1)
     return state.anchor_count
 
 
@@ -993,11 +1275,20 @@ def validate_chapters(
 ) -> ChapterValidationResult:
     """Return `ChapterValidationResult` across all `systems/*/chapters/*.md` and front-matter surfaces."""
     resolved_root = (root_dir or ROOT_DIR).resolve()
+    prose_terms, avoid_math = _load_notation_config(resolved_root)
     errors: list[str] = []
     file_cache: dict[Path, list[str]] = {}
     chapter_paths = sorted(resolved_root.glob("systems/*/chapters/*.md"))
     anchor_count = sum(
-        _validate_single_chapter(chap_path, resolved_root, file_cache, errors, warnings=warnings)
+        _validate_single_chapter(
+            chap_path,
+            resolved_root,
+            file_cache,
+            errors,
+            warnings=warnings,
+            prose_terms=prose_terms,
+            avoid_math=avoid_math,
+        )
         for chap_path in chapter_paths
     )
     for rel_surface in (Path("VISION.md"), Path("book/index.md")):
@@ -1072,8 +1363,41 @@ def _validate_skill_bullets(lines: list[str], rel_path: str, errors: list[str]) 
                 )
 
 
+def _validate_rubric_ids_and_budget(r_lines: list[str], rel_rubric: str, errors: list[str]) -> None:
+    """Verify stable `XX-NN` rule IDs, `<= MAX_RUBRIC_RULES` cap, and zero retired-ID reuse."""
+    section = ""
+    active_ids: set[str] = set()
+    retired_ids: set[str] = set()
+    active_count = 0
+    for idx, line in enumerate(r_lines, start=1):
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            section = stripped[3:].strip().lower()
+            continue
+        if section == "rules" and (m := SKILL_BULLET_RE.match(line)):
+            active_count += 1
+            rm = RULE_ID_BULLET_RE.match(m.group(1).strip())
+            if not rm:
+                errors.append(f"[{rel_rubric}:{idx}] Rule bullet must start with '**XX-NN ...**' stable ID")
+            else:
+                rid = rm.group(1)
+                if rid in active_ids:
+                    errors.append(f"[{rel_rubric}:{idx}] Duplicate rule ID '{rid}'")
+                active_ids.add(rid)
+        elif section == "retired ids" and (m := SKILL_BULLET_RE.match(line)) and (
+            rm := re.match(r"^(?:\*\*)?([A-Z]{2}-\d{2})\b", m.group(1).strip())
+        ):
+            retired_ids.add(rm.group(1))
+    if active_count > MAX_RUBRIC_RULES:
+        errors.append(
+            f"[{rel_rubric}] Has {active_count} active rules (limit {MAX_RUBRIC_RULES}; merge or retire a rule)"
+        )
+    if overlap := sorted(active_ids & retired_ids):
+        errors.append(f"[{rel_rubric}] Reused retired rule ID(s): {', '.join(overlap)}")
+
+
 def _validate_skill_rubrics(sdir: Path, rel_dir: Path, errors: list[str]) -> None:
-    """Validate `references/rubric_*.md` line budgets and atomic bullet lengths."""
+    """Validate `references/rubric_*.md` line/rule budgets, stable IDs, and bullet lengths."""
     refs_dir = sdir / "references"
     if not refs_dir.is_dir():
         return
@@ -1085,6 +1409,28 @@ def _validate_skill_rubrics(sdir: Path, rel_dir: Path, errors: list[str]) -> Non
                 f"[{rel_rubric}] Exceeds {MAX_RUBRIC_LINES}-line rubric budget ({len(r_lines)} lines)"
             )
         _validate_skill_bullets(r_lines, rel_rubric, errors)
+        if any(ln.strip().lower() == "## rules" for ln in r_lines):
+            _validate_rubric_ids_and_budget(r_lines, rel_rubric, errors)
+
+
+def validate_docs_skill_refs(root_dir: Path | None = None) -> list[str]:
+    """Reject stale references or broken links to retired skill names across `docs/` and `.agents/`."""
+    resolved = (root_dir or ROOT_DIR).resolve()
+    errors: list[str] = []
+    scan_roots = [resolved / "docs", resolved / ".agents"]
+    for base in scan_roots:
+        if not base.is_dir():
+            continue
+        for md in sorted(base.rglob("*.md")):
+            rel = md.relative_to(resolved)
+            if "corpus" in rel.parts:
+                continue
+            text = md.read_text(encoding="utf-8")
+            for idx, line in enumerate(text.splitlines(), start=1):
+                for retired in RETIRED_SKILL_NAMES:
+                    if retired in line:
+                        errors.append(f"[{rel}:{idx}] Stale reference to retired skill '{retired}'")
+    return errors
 
 
 def validate_skills(root_dir: Path | None = None) -> SkillValidationResult:
@@ -1157,6 +1503,7 @@ def main() -> int:
     errors.extend(validate_widgets(ROOT_DIR))
     skill_result = validate_skills(ROOT_DIR)
     errors.extend(skill_result.errors)
+    errors.extend(validate_docs_skill_refs(ROOT_DIR))
     errors.extend(validate_gemini_rules(ROOT_DIR))
     for warn in warnings:
         print(f"WARNING: {warn}", file=sys.stderr)

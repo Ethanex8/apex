@@ -1,0 +1,114 @@
+title: Book Notation and Terminology
+intro: Canonical mathematical symbols, operator conventions, and plain-English prose terms shared across all 34 chapters of Apex Systems Engineering.
+symbols:
+  - symbol: "\\land,\\; \\lor,\\; \\lnot,\\; \\oplus"
+    code_form: "&, |, ~, ^"
+    meaning: Boolean AND, OR, NOT, and XOR in mathematical expressions versus code/HDL operators
+    introduced_in: ch-01
+    avoid:
+      - "\\vee"
+      - "\\wedge"
+  - symbol: "U_N(b),\\; S_N(b)"
+    code_form: "u32(b), s32(b)"
+    meaning: Unsigned and two's complement N-bit integer interpretations of bit vector b
+    introduced_in: ch-01
+    avoid: []
+  - symbol: "\\text{Bits } hi..lo"
+    code_form: "b[hi:lo]"
+    meaning: Inclusive bit slice from MSB index hi down to LSB index lo
+    introduced_in: ch-01
+    avoid:
+      - "imm["
+  - symbol: "\\lfloor x \\rfloor,\\; \\lceil x \\rceil"
+    code_form: "x // m"
+    meaning: Floor and ceiling integer rounding
+    introduced_in: ch-01
+    avoid: []
+  - symbol: "t_{\\text{pd}},\\; t_{\\text{FA}},\\; t_{\\text{carry}}"
+    code_form: ""
+    meaning: Propagation delay of a gate stage, full adder, and dedicated FPGA carry slice
+    introduced_in: ch-02
+    avoid: []
+prose_terms:
+  - HDL
+  - ISA
+  - ISAs
+  - ALU
+  - FPGA
+  - FPGAs
+  - RTL
+  - EDA
+  - DSP
+  - LUT
+  - LUT4
+  - MMIO
+  - FIFO
+  - FIFOs
+  - CSR
+  - CSRs
+  - WARL
+  - IRQ
+  - IRQs
+  - ISR
+  - ISRs
+  - MLP
+  - SIMD
+  - RTOS
+  - PCB
+  - PCBA
+  - RAM
+  - ROM
+  - SRAM
+  - BRAM
+  - SDRAM
+  - DRAM
+  - QSPI
+  - QSPI Flash
+  - Boot ROM
+  - XIP
+  - DMA
+  - SPI
+  - CAN
+  - CAN-FD
+  - GPIO
+  - CLINT
+  - UART
+  - RISC-V
+  - RV32
+  - RV32I
+  - RV32M
+  - RV32IM
+  - Zicsr
+  - Xapex
+  - Xapex MAC
+  - MAC
+  - SystemVerilog
+  - Verilog
+  - Verilator
+  - Yosys
+  - nextpnr
+  - KiCad
+  - MuJoCo
+  - Python
+  - Linux
+  - ARM
+  - x86
+  - x86-64
+  - JVM
+  - POSIX
+  - CPU
+  - SoC
+  - NPU
+  - GPU
+  - M-mode
+  - RO
+  - WO
+  - MIE
+  - MPIE
+  - MPP
+  - MSIE
+  - MTIE
+  - MEIE
+  - MSIP
+  - MTIP
+  - MEIP

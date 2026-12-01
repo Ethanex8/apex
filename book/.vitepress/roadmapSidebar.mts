@@ -29,11 +29,20 @@ interface BookPart {
   chapters: BookChapter[]
 }
 
+/** Metadata for an optional companion appendix or reference page under `book.appendices`. */
+interface BookAppendix {
+  id: string
+  title: string
+  system: string
+  path: string
+}
+
 /** Top-level parsed `roadmap.yaml` subset consumed to build the textbook sidebar. */
 interface RoadmapData {
   /** Textbook part and chapter syllabus tree. */
   book: {
     parts: BookPart[]
+    appendices?: BookAppendix[]
   }
 }
 
@@ -76,7 +85,7 @@ function loadValidatedRoadmap(resolvedRoot: string): RoadmapData {
 }
 
 /**
- * Build the VitePress textbook sidebar tree (`Front Matter` + `Part I–VIII`) from `<repoRoot>/roadmap.yaml`.
+ * Build the VitePress textbook sidebar tree (`Front Matter` + `Part I–VIII` + optional `Appendices`).
  * Collapses parts with zero published chapter files and marks unpublished syllabus rows as upcoming.
  */
 export function buildTextbookSidebar(repoRoot: string): DefaultTheme.SidebarItem[] {
@@ -86,14 +95,19 @@ export function buildTextbookSidebar(repoRoot: string): DefaultTheme.SidebarItem
   const resolvedRoot = path.resolve(repoRoot)
   const data = loadValidatedRoadmap(resolvedRoot)
 
+  const frontItems: DefaultTheme.SidebarItem[] = [
+    { text: 'About This Book', link: '/' },
+    { text: 'Prologue — System Architecture and Contracts', link: '/vision' },
+  ]
+  if (fs.existsSync(path.join(resolvedRoot, 'book', 'notation.md'))) {
+    frontItems.push({ text: 'Notation and Symbols', link: '/notation' })
+  }
+
   const sidebar: DefaultTheme.SidebarItem[] = [
     {
       text: 'Front Matter',
       collapsed: false,
-      items: [
-        { text: 'About This Book', link: '/' },
-        { text: 'Prologue — System Architecture and Contracts', link: '/vision' },
-      ],
+      items: frontItems,
     },
   ]
 
@@ -121,6 +135,22 @@ export function buildTextbookSidebar(repoRoot: string): DefaultTheme.SidebarItem
       text: `Part ${part.number} — ${part.title}`,
       collapsed: !hasPublished,
       items: partItems,
+    })
+  }
+
+  const appendixItems: DefaultTheme.SidebarItem[] = []
+  for (const app of data.book.appendices ?? []) {
+    const appPath = path.join(resolvedRoot, app.path)
+    if (fs.existsSync(appPath)) {
+      const cleanRoute = '/' + app.path.replace(/^systems\//, '').replace(/\.md$/, '')
+      appendixItems.push({ text: app.title, link: cleanRoute })
+    }
+  }
+  if (appendixItems.length > 0) {
+    sidebar.push({
+      text: 'Reference Appendices',
+      collapsed: false,
+      items: appendixItems,
     })
   }
 

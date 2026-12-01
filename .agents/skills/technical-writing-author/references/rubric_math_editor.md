@@ -1,21 +1,21 @@
 # Editorial Pacing, Logic & Math Editor Rubric
 
-Activate whenever a document includes headings, equations, derivations, quantitative bounds, or worked numeric traces. Audit every bridge, formula, bound, and inline numeric check inside the primary shard:
+Audit every formula, bound, physical scaling claim, and worked numeric trace inside the primary shard.
 
-## 1. Mathematical & Logical Soundness
-1. **Strict Dependency Order**: Flag any step citing an unestablished property, convention, forward corollary, or identity introduced later in the document (checking prior-section boundaries explicitly).
-2. **Just-in-Time Prerequisite Refreshers**: Flag non-trivial math or physics rules—including qualitative physical scaling limits asserted in prose (e.g., how physical elements combine in series or parallel)—used without a brief 1–2 sentence intuitive refresher, operational boundaries (what holds vs. breaks), and a concrete check.
-3. **Simple-to-Derived Ordering**: Flag lists or explanations that place implementation tricks ahead of simpler direct consequences they rely upon.
-4. **Strict Causal Entailment & Zero Logic Leaps**: Test every causal connective (*because*, *therefore*, *thus*, *so*), inequality step, and concluding claim on examples or derivations; flag any unstated domain, omitted discreteness condition, or leap from one concrete calculation to an unproven general property.
-5. **Exact Arithmetic & Boundary Verification**: Verify every domain bound, equivalence, identity, rounding convention, and worked numeric calculation for complete accuracy.
+## Gate-Enforced (Do Not Review)
+Heading punctuation/length, `---` dividers, `<details>` toggles, one-sentence lines, and `Example`/`Exercise`/`Problem` headings are checked by `check_book.py`.
 
-## 2. Rule-of-Four Representation Fit & Proof Economy
-6. **Symmetric Rule-of-Four Fit**: Flag **mode mismatches** in any direction—tangled verbal `if`/`else` cases where concise `\begin{cases}` fits, algebraic walls where words/numbers/visuals clarify better, or parallel labeled numeric comparisons forced into two-column `\begin{aligned}` blocks that zig-zag on the left margin or clip narrow screens (tabulate cleanly instead).
-7. **Proof Economy (Zero Proof Theater)**: Reserve multi-step formal derivations strictly for genuinely non-obvious invariants or surprising structural equivalences; flag auxiliary lemmas, forced proof ceremonies, or multi-block proofs where an intuitive, visual, numeric, or 2-line algebraic check suffices.
-8. **Prose-Equation Alignment & Interleaving**: When derivations combine two or more substitutions or multi-equality steps, interleave one concise sentence per move ahead of each equation rather than front-loading dense prose summaries before multi-step or aligned `$$` blocks (keep single-move identities compact); flag unseen sub-terms or skipped steps.
-9. **Zero Parenthetical Sub-Proofs or Redundant Re-Derivations**: Flag hidden sub-proofs inside parentheses, motivating sentences overloaded with secondary boundary caveats, full parallel re-derivations duplicating an established rule, or separate near-identical symmetric cases that collapse cleanly.
+## Rules
+- **ME-01 Strict Dependency Order**: Flag any step citing an unestablished property, convention, or forward corollary ahead of its introduction. *Not*: citing Item 2 before Item 2 is proved. *Why*: E004.
+- **ME-02 Just-in-Time Refreshers**: Flag non-trivial math or qualitative physical scaling rules (such as series/parallel combination) used without a 1–2 sentence anchor, validity boundary, and concrete check. *Not*: invoking modular inverses unrefreshed. *Why*: E005, E027.
+- **ME-03 Simple-to-Derived Order**: Flag explanations that place circuit or algebraic tricks ahead of the simpler direct property they rely upon. *Not*: deriving `a + ~b + 1` before `a + b` congruence. *Why*: E009.
+- **ME-04 Causal Entailment and Domains**: Test every *because*/*therefore*/*thus*, inequality, and generalization; flag unstated domains, discreteness conditions, or leaps from one example to a general claim. *Not*: skipping integer step from `> -2^{31}`. *Why*: E004, E024.
+- **ME-05 Exact Arithmetic and Units**: Verify every bound, identity, rounding direction, unit conversion, and worked numeric calculation for complete accuracy. *Not*: dropping an input route delay from a speedup ratio. *Why*: E004, E028.
+- **ME-06 Rule-of-Four Fit**: Flag mode mismatches in any direction: tangled verbal `if`/`else` needing `\begin{cases}`, algebraic walls where tables/visuals clarify, or zig-zagging aligned blocks better tabulated. *Not*: two-column `\begin{aligned}` numeric lists. *Why*: E024, E025.
+- **ME-07 Engineering Proof Budget (`SD-02`)**: State invariants, show a concrete example, and point to tests; keep `<= 3` multi-step formal proofs per chapter, placing optional extra derivations in `## Derivations`. *Not*: proving obvious bijection/bounds inline. *Why*: E017, Audit.
+- **ME-08 Interleaved Steps and Economy**: Interleave one concise sentence ahead of each move in multi-substitution derivations (keep 1–2 line identities compact); cut parenthetical sub-proofs and duplicate symmetric derivations. *Not*: dense summary before 4-step `$$`. *Why*: E018, E026.
+- **ME-09 Notation Discipline (`SD-06`)**: Flag symbols used before definition, aliases violating `docs/notation.yaml`, and unmotivated 8+ digit decimal literals where compact notation clarifies. *Not*: mixing `\cdot`/`\land` or `-2,147,483,648`. *Why*: E029, Audit.
+- **ME-10 Worked Numbers and Proportional Lead-Ins**: Pair every multi-equation derivation family with a concrete numeric trace, keep table lead-ins proportional across all categories, and tabulate `3+` structured items. *Not*: 3-sentence lead-in covering 1 of 7 rows. *Why*: E016, E021.
 
-## 3. Editorial Discipline & Clean Notation
-10. **Pacing, Proportional Lead-Ins & Formatting**: Verify calm 2–4 sentence bridges matching `<= 8`-word headings, proportional lead-ins across all groups in multi-category tables, Markdown tables over `3+` item prose catalogs, one-sentence-per-line formatting, and zero stiff `"Next we prove..."` announcements.
-11. **Clean Notation & Zero Standalone Example Headings**: Verify every symbol is defined before use, prefer compact power-of-two boundary notation ($2^{31}-1$) over 8+ digit decimal literals in derivations, and flag any standalone `### Example` / `#### Example` heading, exercise, problem set, or `<details>` toggle anywhere in the shard.
-12. **Worked Numbers per Derivation Family**: Verify every multi-equation derivation family (such as recurrences, trees, expansions, or multi-field encodings) weaves in at least one concrete worked numerical instance either before or interleaved with the algebra.
+## Retired IDs
+- (none yet)

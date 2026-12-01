@@ -17,6 +17,7 @@ Outputs:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import sys
 from collections import defaultdict, deque
@@ -38,6 +39,9 @@ ROADMAP_YAML_PATH = ROOT_DIR / "roadmap.yaml"
 ROADMAP_MD_PATH = ROOT_DIR / "ROADMAP.md"
 README_MD_PATH = ROOT_DIR / "README.md"
 CHAPTER_INDEX_MD_PATH = ROOT_DIR / "docs" / "CHAPTER_INDEX.md"
+BOOK_LEDGER_MD_PATH = ROOT_DIR / "docs" / "BOOK_LEDGER.md"
+NOTATION_YAML_PATH = ROOT_DIR / "docs" / "notation.yaml"
+BOOK_NOTATION_MD_PATH = ROOT_DIR / "book" / "notation.md"
 PAGES_BOOK_URL = "https://ethanex8.github.io/apex/"
 
 VALID_MODES = {"couch", "bench"}
@@ -45,6 +49,45 @@ VALID_STATUSES = {"pending", "in_review", "approved"}
 # Reject human prose notes like "pytest ... (note)" inside automated couch verification commands.
 PROSE_PAREN_RE = re.compile(r"\s+\(")
 UPCOMING_CALLOUT_OPEN_RE = re.compile(r"^:::\s*info\s+Upcoming\b")
+
+
+def compute_rules_fingerprint(root_dir: Path | None = None) -> str:
+    """Return 8-char SHA-256 fingerprint of style decisions, chapter template, and rubrics."""
+    resolved = (root_dir or ROOT_DIR).resolve()
+    paths = [
+        resolved / "docs" / "STYLE_DECISIONS.md",
+        resolved / "docs" / "CHAPTER_TEMPLATE.md",
+        *sorted((resolved / ".agents" / "skills" / "technical-writing-author" / "references").glob("rubric_*.md")),
+    ]
+    digest = hashlib.sha256()
+    for p in paths:
+        if p.is_file():
+            digest.update(p.relative_to(resolved).as_posix().encode("utf-8"))
+            digest.update(b"\0")
+            digest.update(p.read_bytes())
+    return digest.hexdigest()[:8]
+
+
+def render_notation_md(notation_path: Path) -> str:
+    """Compile `docs/notation.yaml` into reader-facing `book/notation.md`."""
+    raw = yaml.safe_load(notation_path.read_text(encoding="utf-8")) or {}
+    title = str(raw.get("title") or "Book Notation and Terminology")
+    intro = str(raw.get("intro") or "Canonical symbols and terminology used across all chapters.")
+    lines = [f"# {title}", "", intro, "", "## Canonical Symbols", ""]
+    lines.extend(["| Math Form | Code Form | Meaning | Introduced In |", "| :--- | :--- | :--- | :---: |"])
+    for entry in raw.get("symbols") or []:
+        sym = f"${entry['symbol']}$" if entry.get("symbol") else "—"
+        code = f"`{entry['code_form']}`" if entry.get("code_form") else "—"
+        meaning = str(entry.get("meaning") or "").replace("|", "\\|")
+        intro_ch = str(entry.get("introduced_in") or "—")
+        lines.append(f"| {sym} | {code} | {meaning} | `{intro_ch}` |")
+    terms = [str(t) for t in (raw.get("prose_terms") or [])]
+    lines.extend(["", "## Plain-English Technical Terms", ""])
+    lines.append(
+        "The acronyms and proper nouns below appear in plain text without code backticks "
+        f"({len(terms)} registered terms in [`docs/notation.yaml`](../docs/notation.yaml))."
+    )
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def _load_roadmap(path: Path) -> dict:
@@ -256,6 +299,12 @@ def _validate_book_chapter(
             f"[{cid or part_id}] Chapter title '{c_title}' must be concise (<= 6 words, "
             "focused on the primary topic without '&', ':', or comma lists)"
         )
+    if "review_packs" in chap:
+        packs = chap.get("review_packs")
+        if not isinstance(packs, list) or not all(isinstance(pk, str) and pk.strip() for pk in packs):
+            errors.append(f"[{cid or part_id}] Chapter 'review_packs' must be a list of non-empty pack names")
+    if "audited_rules" in chap and (not isinstance(chap["audited_rules"], str) or not chap["audited_rules"].strip()):
+        errors.append(f"[{cid or part_id}] Chapter 'audited_rules' must be a non-empty string")
     c_steps = chap.get("steps")
     if not isinstance(c_steps, list) or not c_steps:
         errors.append(f"[{cid or part_id}] Chapter 'steps' must be a non-empty list")
@@ -271,6 +320,31 @@ def _validate_book_chapter(
                 errors.append(
                     f"[{cid or part_id}] Step '{sid}' belongs to '{step_sys_by_id[sid]}', not '{part_sys}'"
                 )
+
+
+def _validate_book_appendices(book: dict, sys_by_id: dict[str, dict], errors: list[str]) -> None:
+    """Validate optional `book.appendices` entries if declared in `roadmap.yaml`."""
+    apps = book.get("appendices")
+    if apps is None:
+        return
+    if not isinstance(apps, list):
+        errors.append("[book] 'appendices' must be a list when provided")
+        return
+    seen_app: set[str] = set()
+    for idx, app in enumerate(apps, 1):
+        if not isinstance(app, dict):
+            errors.append(f"[book] Appendix entry #{idx} must be a mapping")
+            continue
+        aid = app.get("id")
+        if not aid or aid in seen_app:
+            errors.append(f"[book] Missing or duplicate appendix id '{aid}'")
+        else:
+            seen_app.add(str(aid))
+        if app.get("system") not in sys_by_id:
+            errors.append(f"[{aid or 'appendix'}] Unknown appendix system '{app.get('system')}'")
+        for req in ("title", "path"):
+            if not app.get(req):
+                errors.append(f"[{aid or 'appendix'}] Appendix missing '{req}'")
 
 
 def _validate_book_outline(
@@ -328,6 +402,7 @@ def _validate_book_outline(
             )
             chap_num += 1
 
+    _validate_book_appendices(book, sys_by_id, errors)
     missing_steps = [sid for sid in step_sys_by_id if sid not in assigned_steps]
     if missing_steps:
         errors.append(f"[book] Unmapped steps missing from book chapters: {missing_steps}")
@@ -338,6 +413,31 @@ def _validate_book_outline(
                 errors.append(
                     f"[book] Chapter file '{md_path.relative_to(root_dir)}' is not registered in book.parts"
                 )
+
+
+def collect_stale_chapter_warnings(data: dict, root_dir: Path | None = None) -> list[str]:
+    """Warn when authored chapters carry missing or outdated `audited_rules` hashes."""
+    resolved = (root_dir or ROOT_DIR).resolve()
+    current_fp = compute_rules_fingerprint(resolved)
+    warnings: list[str] = []
+    for part in (data.get("book") or {}).get("parts") or []:
+        if not isinstance(part, dict) or not part.get("system"):
+            continue
+        sys_id = str(part["system"])
+        for chap in part.get("chapters") or []:
+            if not isinstance(chap, dict) or not chap.get("slug"):
+                continue
+            md_path = resolved / "systems" / sys_id / "chapters" / f"{chap['slug']}.md"
+            if not md_path.is_file():
+                continue
+            recorded = str(chap.get("audited_rules") or "")
+            cid = str(chap.get("id") or chap["slug"])
+            if recorded != current_fp:
+                warnings.append(
+                    f"[{cid}] '{md_path.relative_to(resolved)}' audited_rules='{recorded or 'unset'}' "
+                    f"!= current '{current_fp}'; schedule re-sweep"
+                )
+    return warnings
 
 
 def _has_trailing_upcoming_callout(text: str) -> bool:
@@ -754,6 +854,20 @@ def render_readme_md(data: dict, metrics: dict) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _build_outputs(data: dict, metrics: dict) -> list[tuple[Path, str]]:
+    """Collect `(path, content)` outputs derived from `ROOT_DIR`."""
+    outputs: list[tuple[Path, str]] = [
+        (ROADMAP_MD_PATH, render_roadmap_md(data, metrics)),
+        (README_MD_PATH, render_readme_md(data, metrics)),
+        (CHAPTER_INDEX_MD_PATH, chapter_index.render_chapter_index_md(ROOT_DIR)),
+        (ROOT_DIR / "docs" / "BOOK_LEDGER.md", chapter_index.render_book_ledger_md(ROOT_DIR)),
+    ]
+    notation_yaml = ROOT_DIR / "docs" / "notation.yaml"
+    if notation_yaml.is_file():
+        outputs.append((ROOT_DIR / "book" / "notation.md", render_notation_md(notation_yaml)))
+    return outputs
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for validating invariants and syncing/generating Markdown docs."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -792,18 +906,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
+    for warn in collect_stale_chapter_warnings(data, ROOT_DIR):
+        print(f"WARNING: {warn}", file=sys.stderr)
+
     metrics = compute_metrics(data)
-    outputs = (
-        (ROADMAP_MD_PATH, render_roadmap_md(data, metrics), "ROADMAP.md is out of sync with roadmap.yaml"),
-        (README_MD_PATH, render_readme_md(data, metrics), "README.md is out of sync with roadmap.yaml"),
-        (
-            CHAPTER_INDEX_MD_PATH,
-            chapter_index.render_chapter_index_md(ROOT_DIR),
-            "docs/CHAPTER_INDEX.md is out of sync with chapters",
-        ),
-    )
+    outputs = _build_outputs(data, metrics)
     if args.check:
-        drift = [msg for path, content, msg in outputs if not path.exists() or path.read_text(encoding="utf-8") != content]
+        drift = [
+            f"{path.relative_to(ROOT_DIR)} is out of sync"
+            for path, content in outputs
+            if not path.exists() or path.read_text(encoding="utf-8") != content
+        ]
         if drift:
             for d in drift:
                 print(f"ERROR: {d}. Run 'python3 scripts/build.py' to regenerate.", file=sys.stderr)
@@ -811,17 +924,17 @@ def main(argv: list[str] | None = None) -> int:
         print(
             f"OK: Validated {len(metrics['sys_metrics'])} systems, {metrics['total_steps']} steps "
             f"({metrics['total_couch']} couch / {metrics['total_bench']} bench), and "
-            f"{metrics['total_approved']} approved; chapters, ROADMAP.md, README.md, and docs/CHAPTER_INDEX.md are 100% in sync."
+            f"{metrics['total_approved']} approved; chapters, indexes, and docs are 100% in sync."
         )
         return 0
 
-    for path, content, _ in outputs:
+    for path, content in outputs:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(content, encoding="utf-8")
     print(
         f"OK: Validated {len(metrics['sys_metrics'])} systems, {metrics['total_steps']} steps "
         f"({metrics['total_couch']} couch / {metrics['total_bench']} bench), and "
-        f"{metrics['total_approved']} approved; generated ROADMAP.md, README.md, and docs/CHAPTER_INDEX.md."
+        f"{metrics['total_approved']} approved; generated ROADMAP.md, README.md, indexes, and notation."
     )
     return 0
 

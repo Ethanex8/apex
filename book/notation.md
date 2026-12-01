@@ -1,0 +1,17 @@
+# Book Notation and Terminology
+
+Canonical mathematical symbols, operator conventions, and plain-English prose terms shared across all 34 chapters of Apex Systems Engineering.
+
+## Canonical Symbols
+
+| Math Form | Code Form | Meaning | Introduced In |
+| :--- | :--- | :--- | :---: |
+| $\land,\; \lor,\; \lnot,\; \oplus$ | `&, |, ~, ^` | Boolean AND, OR, NOT, and XOR in mathematical expressions versus code/HDL operators | `ch-01` |
+| $U_N(b),\; S_N(b)$ | `u32(b), s32(b)` | Unsigned and two's complement N-bit integer interpretations of bit vector b | `ch-01` |
+| $\text{Bits } hi..lo$ | `b[hi:lo]` | Inclusive bit slice from MSB index hi down to LSB index lo | `ch-01` |
+| $\lfloor x \rfloor,\; \lceil x \rceil$ | `x // m` | Floor and ceiling integer rounding | `ch-01` |
+| $t_{\text{pd}},\; t_{\text{FA}},\; t_{\text{carry}}$ | — | Propagation delay of a gate stage, full adder, and dedicated FPGA carry slice | `ch-02` |
+
+## Plain-English Technical Terms
+
+The acronyms and proper nouns below appear in plain text without code backticks (82 registered terms in [`docs/notation.yaml`](../docs/notation.yaml)).
