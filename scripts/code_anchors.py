@@ -79,7 +79,7 @@ def _extract_python_symbols(text: str) -> dict[str, tuple[int, int]]:
     return symbols
 
 
-def _find_matching_brace_end(lines: list[str], open_idx: int, label: str = "<source>") -> int:
+def find_matching_brace_end(lines: list[str], open_idx: int, label: str = "<source>") -> int:
     """Scan forward from 0-indexed `open_idx` counting `{`/`}` to locate block end."""
     depth = 0
     saw_open = False
@@ -138,7 +138,7 @@ def _extract_sv_symbols(text: str) -> dict[str, tuple[int, int]]:
     return symbols
 
 
-def _match_c_function_header(lines: list[str], start_idx: int) -> tuple[str, int] | None:
+def match_c_function_header(lines: list[str], start_idx: int) -> tuple[str, int] | None:
     """Return `(func_name, open_brace_idx)` if `lines[start_idx:]` starts a C function definition."""
     first = lines[start_idx].strip()
     if not first or first.startswith(("#", "//", "/*", "*", "}", "if", "for", "while", "switch", "else")):
@@ -176,9 +176,9 @@ def _extract_c_or_asm_symbols(text: str, label: str = "<source>") -> dict[str, t
             while end < len(lines) and lines[end - 1].rstrip().endswith("\\"):
                 end += 1
             symbols.setdefault(m.group(1), (i + 1, end))
-        elif fn_hit := _match_c_function_header(lines, i):
+        elif fn_hit := match_c_function_header(lines, i):
             name, brace_idx = fn_hit
-            symbols[name] = (i + 1, _find_matching_brace_end(lines, brace_idx, label))
+            symbols[name] = (i + 1, find_matching_brace_end(lines, brace_idx, label))
         elif m := asm_re.match(line):
             name = m.group(1)
             end = i + 1
@@ -201,7 +201,7 @@ def _extract_shell_symbols(text: str, label: str = "<source>") -> dict[str, tupl
     for i, line in enumerate(lines):
         if m := fn_re.match(line):
             name = m.group(1)
-            symbols[name] = (i + 1, _find_matching_brace_end(lines, i, label))
+            symbols[name] = (i + 1, find_matching_brace_end(lines, i, label))
         elif m := var_re.match(line):
             symbols.setdefault(m.group(1), (i + 1, i + 1))
     return symbols

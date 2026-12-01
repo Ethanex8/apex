@@ -22,17 +22,16 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
-CORPUS_DIR = ROOT_DIR / "docs" / "calibration" / "corpus"
-RUBRICS_DIR = ROOT_DIR / ".agents" / "skills" / "technical-writing-author" / "references"
+from _common import (
+    ROOT_DIR,
+    WRITING_RUBRIC_FILES,
+    WRITING_RUBRICS_REL,
+    split_yaml_frontmatter,
+)
 
-RUBRIC_FILES = {
-    "cold_reader": "rubric_cold_reader.md",
-    "math_editor": "rubric_math_editor.md",
-    "macro_critic": "rubric_macro_critic.md",
-    "visual_critic": "rubric_visual_critic.md",
-    "diff_guardian": "rubric_diff_guardian.md",
-}
+CORPUS_DIR = ROOT_DIR / "docs" / "calibration" / "corpus"
+RUBRICS_DIR = ROOT_DIR / WRITING_RUBRICS_REL
+RUBRIC_FILES = WRITING_RUBRIC_FILES
 
 
 @dataclass
@@ -62,17 +61,17 @@ class EvalScore:
 def _parse_frontmatter(text: str, rel_path: str) -> tuple[dict[str, str], str]:
     """Extract `key: value` metadata lines and passage body from a corpus Markdown file."""
     lines = text.splitlines()
-    if len(lines) < 3 or lines[0].strip() != "---":
-        raise ValueError(f"Corpus file '{rel_path}' missing YAML frontmatter '---'")
-    end_idx = next((i for i, ln in enumerate(lines[1:], start=1) if ln.strip() == "---"), None)
-    if end_idx is None:
+    split = split_yaml_frontmatter(lines)
+    if split is None:
+        if len(lines) < 3 or lines[0].strip() != "---":
+            raise ValueError(f"Corpus file '{rel_path}' missing YAML frontmatter '---'")
         raise ValueError(f"Corpus file '{rel_path}' has unclosed frontmatter")
     meta: dict[str, str] = {}
-    for ln in lines[1:end_idx]:
+    for ln in split.frontmatter_lines:
         if ":" in ln:
             k, v = ln.split(":", 1)
             meta[k.strip()] = v.strip()
-    return meta, "\n".join(lines[end_idx + 1 :]).strip()
+    return meta, "\n".join(split.body_lines).strip()
 
 
 def _parse_inline_list(raw: str) -> list[str]:
@@ -114,7 +113,7 @@ def emit_prompts(cases: list[CorpusCase], rubric_filter: str | None = None) -> d
 
     prompts: dict[str, str] = {}
     for rub, r_cases in sorted(grouped.items()):
-        rub_path = f".agents/skills/technical-writing-author/references/{RUBRIC_FILES[rub]}"
+        rub_path = (WRITING_RUBRICS_REL / RUBRIC_FILES[rub]).as_posix()
         passages = "\n\n".join(
             f"### Passage `{c.case_id}`\n```markdown\n{c.body}\n```" for c in r_cases
         )

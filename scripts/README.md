@@ -33,6 +33,7 @@ All automation under `scripts/` keeps CLI interfaces CWD-independent. Scripts ma
 
 | Script | Deps | Purpose |
 | :--- | :---: | :--- |
+| [`_common.py`](_common.py) | stdlib | Shared root discovery, `roadmap.yaml` outline parser, Markdown fence/math scanner, YAML frontmatter splitter, `git`/`gh` wrappers, and CLI error/JSON helpers. |
 | [`code_anchors.py`](code_anchors.py) | stdlib | AST- and parser-based 1-indexed `(start, end)` symbol/span resolver for Python, SystemVerilog, C/H/Assembly, and Shell; powers `sync_book.py` and `check_book.py`. |
 
 Unit tests live in [`scripts/tests/`](tests/) and run via `uv run --with-requirements requirements-dev.txt pytest`.

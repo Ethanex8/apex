@@ -23,24 +23,33 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-
-from code_anchors import AnchorError, resolve_anchor  # noqa: E402 — repo scripts run standalone without package install
-from sync_book import (  # noqa: E402 — repo scripts run standalone without package install
+from _common import (
     FENCE_OPEN_RE,
+    INLINE_MATH_RE,
+    ROOT_DIR,
+    VUE_COMPONENTS_REL,
+    VUE_TAG_RE,
+    discover_chapter_files,
+    iter_markdown_lines,
+    parse_roadmap_book_chapters,
+    print_error_list,
+    resolve_root,
+    split_yaml_frontmatter,
+    update_fence_state,
+)
+from _common import H1_RE as H1_HEADING_RE
+from _common import TRANSCLUDE_SLICE_RE as TRANSCLUDE_RE
+from _common import resolve_repo_target as resolve_target_file
+from code_anchors import AnchorError, resolve_anchor
+from sync_book import (
     MD_LINK_RE,
     SYNC_DIRECTIVE_RE,
     format_line_fragment,
     infer_implicit_symbol,
     is_inside_outer_backticks,
-    resolve_target_file,
     sync_chapter_text,
-    update_fence_state,
 )
 
-ROOT_DIR = SCRIPT_DIR.parent
 MAX_TRANSCLUSION_LINES = 25
 MAX_ASCII_FENCE_COLS = 80
 MAX_CODE_FENCE_COLS = 100
@@ -83,22 +92,15 @@ BOOK_GATE_RE = re.compile(
     r"\s*\(([^)]*)\s*\)\s*-->$"
 )
 TEMPLATE_V1_RE = re.compile(r"^<!--\s*chapter-template:\s*v1\s*-->$")
-TRANSCLUDE_RE = re.compile(
-    r"^<<<\s+(@/[^\s{#\[]+|\.\.?/[^\s{#\[]+)(?:#L(\d+)(?:-L?(\d+))?)?"
-)
 BARE_PROSE_LINE_RE = re.compile(
     r"\blines?\s+`?\d+\b(?:\s*[–-]\s*\d+\b)?(?!\s*(?:V|mV|kV|A|mA|W|mW|Hz|kHz|MHz|GHz|Ω|ohm|ohms|mm|cm|m|ms|us|µs|ns|bit|bits|byte|bytes)\b)",
     re.IGNORECASE,
 )
 INLINE_CODE_RE = re.compile(r"(`+)((?:\\.|.)*?)\1")
-INLINE_MATH_RE = re.compile(
-    r"(?<!\\)\$\$(?:\\.|[^$])*?(?<!\\)\$\$|(?<!\\)\$(?:\\.|[^$\\])*?(?<!\\)\$"
-)
 MERMAID_LR_RE = re.compile(r"^(?:flowchart|graph)\s+LR\b")
 MERMAID_ARROW_RE = re.compile(r"-->|---|-\.->|==>")
 HTML_ENTITY_RE = re.compile(r"&(?:[A-Za-z][A-Za-z0-9]+|#[0-9]+|#x[0-9A-Fa-f]+);")
 SEQ_MSG_SEMI_RE = re.compile(r"^[^\n:]+(?:->|--?>|->>|-->>|-x|--x|-\)|--\))[^\n:]*:.*;")
-H1_HEADING_RE = re.compile(r"^#\s+(.+)$")
 HEADING_RE = re.compile(r"^(#{2,4})\s+(.+)$")
 PRACTICE_HEADING_RE = re.compile(
     r"^(?:(?:Graded|Engineering|Review|Practice|Chapter)\s+)*(?:Exercises?|Problems?|Problem\s+Set)(?:\s+\d+(?:\.\d+)?)?$",
@@ -113,7 +115,6 @@ CHAPTER_BANNER_NOISE_RE = re.compile(
     r"\b(?:Reading Time|Interactive Figures|Primary Modules)\b|\*\*Part\s+[IVX]+:",
     re.IGNORECASE,
 )
-VUE_TAG_RE = re.compile(r"^<[A-Z][A-Za-z0-9]*(?:\s|/>|>)")
 HTML_TAG_LINE_RE = re.compile(r"^<!--.*-->$|^</?[A-Za-z][^>]*>(?:.*</[A-Za-z][^>]*>)?$")
 LIST_OPEN_RE = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 LIST_LEAD_BOLD_RE = re.compile(r"^(?:\s*(?:[-*+]|\d+[.)])\s+)\*\*([^*]+)\*\*")
@@ -179,32 +180,11 @@ def _load_chapter_packs(root_dir: Path, rel_chap: Path) -> set[str]:
         return {"digital_hw"}
     target_sys = rel_chap.parts[1]
     target_slug = rel_chap.stem
-    in_book = False
-    cur_sys: str | None = None
-    cur_slug: str | None = None
-    reading_packs = False
-    packs_by_key: dict[tuple[str, str], set[str]] = {}
-    for raw in roadmap_path.read_text(encoding="utf-8").splitlines():
-        if re.match(r"^[a-z_]+:", raw):
-            in_book = raw.startswith("book:")
-            reading_packs = False
-            continue
-        if not in_book:
-            continue
-        if m := re.match(r"^\s+system:\s*([a-z0-9_-]+)\s*$", raw):
-            cur_sys = m.group(1)
-            reading_packs = False
-        elif m := re.match(r"^\s+slug:\s*([a-z0-9_]+)\s*$", raw):
-            cur_slug = m.group(1)
-            if cur_sys:
-                packs_by_key.setdefault((cur_sys, cur_slug), set())
-            reading_packs = False
-        elif re.match(r"^\s+review_packs:\s*$", raw):
-            reading_packs = True
-        elif reading_packs and (pm := re.match(r"^\s+-\s*([a-z0-9_]+)\s*$", raw)) and cur_sys and cur_slug:
-            packs_by_key[(cur_sys, cur_slug)].add(pm.group(1))
-        elif not raw.startswith("      "):
-            reading_packs = False
+    packs_by_key = {
+        (c.system, c.slug): set(c.review_packs)
+        for c in parse_roadmap_book_chapters(roadmap_path)
+        if c.system and c.slug
+    }
     return packs_by_key.get((target_sys, target_slug), {"digital_hw"})
 
 
@@ -998,25 +978,19 @@ def _validate_chapter_details(lines: list[str], rel_chap: Path, errors: list[str
 
 def _validate_no_double_hr(lines: list[str], rel_doc: Path, errors: list[str]) -> None:
     """Ban bare `---` horizontal rules immediately above `##` headings (duplicate border)."""
-    start_idx = 0
-    if lines and lines[0].strip() == "---":
-        close_idx = next((i for i, ln in enumerate(lines[1:], start=1) if ln.strip() == "---"), None)
-        if close_idx is not None:
-            start_idx = close_idx + 1
-
-    active_fence: tuple[str, int] | None = None
+    split = split_yaml_frontmatter(lines)
+    start_idx = split.body_start_idx if split is not None else 0
     pending_rule_idx: int | None = None
 
-    for idx, raw_line in enumerate(lines[start_idx:], start=start_idx + 1):
-        stripped = raw_line.strip()
-        active_fence, toggled = update_fence_state(stripped, active_fence)
-        if toggled or active_fence is not None:
+    for ml in iter_markdown_lines(lines[start_idx:], start_line=start_idx + 1):
+        if ml.fence_toggled or ml.in_fence:
             pending_rule_idx = None
             continue
+        stripped = ml.stripped
         if not stripped or HTML_TAG_LINE_RE.match(stripped):
             continue
         if stripped == "---":
-            pending_rule_idx = idx
+            pending_rule_idx = ml.line_no
             continue
         if pending_rule_idx is not None and stripped.startswith("## "):
             _append_unique(
@@ -1038,27 +1012,19 @@ def _slugify_heading(raw_heading: str) -> str:
 
 def _count_prose_words(lines: list[str]) -> tuple[int, bool]:
     """Count main-body prose words (before optional `## Derivations`) and detect `allow-long-chapter`."""
-    in_fence = False
-    in_math = False
     allow_long_chap = False
     words = 0
-    for raw in lines:
-        stripped = raw.strip()
-        if "allow-long-chapter" in stripped and BOOK_GATE_RE.match(stripped):
-            allow_long_chap = True
+    for ml in iter_markdown_lines(lines, track_math=True):
+        stripped = ml.stripped
+        if not ml.in_fence and not ml.fence_toggled:
+            if "allow-long-chapter" in stripped and BOOK_GATE_RE.match(stripped):
+                allow_long_chap = True
+                continue
+            if (m := HEADING_RE.match(stripped)) and m.group(1) == "##" and m.group(2).strip().lower() == "derivations":
+                break
+        if ml.fence_toggled or ml.in_fence or ml.math_toggled or ml.in_math:
             continue
-        if (m := HEADING_RE.match(stripped)) and m.group(1) == "##" and m.group(2).strip().lower() == "derivations":
-            break
-        active = False
-        if FENCE_OPEN_RE.match(stripped):
-            in_fence = not in_fence
-            active = True
-        if active or in_fence:
-            continue
-        if stripped == "$$":
-            in_math = not in_math
-            continue
-        if in_math or not stripped or stripped.startswith(("<<<", "<", "<!--", ":::")):
+        if not stripped or stripped.startswith(("<<<", "<", "<!--", ":::")):
             continue
         if stripped.startswith("|") and re.match(r"^\|[\s:|\-]+\|$", stripped):
             continue
@@ -1068,14 +1034,10 @@ def _count_prose_words(lines: list[str]) -> tuple[int, bool]:
 
 def _validate_widget_leadins(lines: list[str], rel_chap: Path, errors: list[str]) -> None:
     """Enforce SD-05: prose lead-in ending in `:` before every widget and no `above` post-caption."""
-    in_fence = False
-    for idx, raw in enumerate(lines, start=1):
-        stripped = raw.strip()
-        if FENCE_OPEN_RE.match(stripped):
-            in_fence = not in_fence
+    for ml in iter_markdown_lines(lines):
+        if ml.fence_toggled or ml.in_fence or not VUE_TAG_RE.match(ml.stripped):
             continue
-        if in_fence or not VUE_TAG_RE.match(stripped):
-            continue
+        idx, stripped = ml.line_no, ml.stripped
         prev_ln = next(
             (lines[j].strip() for j in range(idx - 2, -1, -1) if lines[j].strip() and not lines[j].strip().startswith("<!--")),
             "",
@@ -1095,18 +1057,14 @@ def _validate_widget_leadins(lines: list[str], rel_chap: Path, errors: list[str]
 
 def _validate_template_sections(lines: list[str], rel_chap: Path, errors: list[str]) -> None:
     """Enforce `CHAPTER_TEMPLATE.md` (`v1`) objectives, `## Key Ideas`, and linked `## Check Your Understanding`."""
-    in_fence = False
     slugs: set[str] = set()
     sections: dict[str, list[str]] = {}
     pre_h2: list[str] = []
     cur_h2: str | None = None
-    for raw in lines:
-        stripped = raw.strip()
-        if FENCE_OPEN_RE.match(stripped):
-            in_fence = not in_fence
+    for ml in iter_markdown_lines(lines):
+        if ml.fence_toggled or ml.in_fence:
             continue
-        if in_fence:
-            continue
+        stripped = ml.stripped
         if hm := HEADING_RE.match(stripped):
             slugs.add(_slugify_heading(hm.group(2)))
             if hm.group(1) == "##":
@@ -1275,11 +1233,11 @@ def validate_chapters(
     warnings: list[str] | None = None,
 ) -> ChapterValidationResult:
     """Return `ChapterValidationResult` across all `systems/*/chapters/*.md` and front-matter surfaces."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
     prose_terms, avoid_math = _load_notation_config(resolved_root)
     errors: list[str] = []
     file_cache: dict[Path, list[str]] = {}
-    chapter_paths = sorted(resolved_root.glob("systems/*/chapters/*.md"))
+    chapter_paths = discover_chapter_files(resolved_root)
     anchor_count = sum(
         _validate_single_chapter(
             chap_path,
@@ -1336,8 +1294,8 @@ def _check_vue_svg_fonts(lines: list[str], rel_vue: Path, errors: list[str]) -> 
 
 def validate_widgets(root_dir: Path | None = None) -> list[str]:
     """Scan interactive Vue widgets for bit-slice shorthand and sub-minimum SVG font sizes."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
-    comp_dir = resolved_root / "book" / ".vitepress" / "theme" / "components"
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
+    comp_dir = resolved_root / VUE_COMPONENTS_REL
     if not comp_dir.is_dir():
         return []
     errors: list[str] = []
@@ -1349,17 +1307,14 @@ def validate_widgets(root_dir: Path | None = None) -> list[str]:
 
 def _validate_skill_bullets(lines: list[str], rel_path: str, errors: list[str]) -> None:
     """Enforce `<= MAX_SKILL_BULLET_WORDS` per bullet outside fenced code blocks."""
-    active_fence: tuple[str, int] | None = None
-    for idx, line in enumerate(lines, start=1):
-        stripped = line.strip()
-        active_fence, toggled = update_fence_state(stripped, active_fence)
-        if toggled or active_fence is not None:
+    for ml in iter_markdown_lines(lines):
+        if ml.fence_toggled or ml.in_fence:
             continue
-        if m := SKILL_BULLET_RE.match(line):
+        if m := SKILL_BULLET_RE.match(ml.raw):
             words = len(m.group(1).split())
             if words > MAX_SKILL_BULLET_WORDS:
                 errors.append(
-                    f"[{rel_path}:{idx}] Bullet has {words} words (limit {MAX_SKILL_BULLET_WORDS}); "
+                    f"[{rel_path}:{ml.line_no}] Bullet has {words} words (limit {MAX_SKILL_BULLET_WORDS}); "
                     "split monolithic rules into atomic bullets"
                 )
 
@@ -1416,7 +1371,7 @@ def _validate_skill_rubrics(sdir: Path, rel_dir: Path, errors: list[str]) -> Non
 
 def validate_docs_skill_refs(root_dir: Path | None = None) -> list[str]:
     """Reject stale references or broken links to retired skill names across `docs/` and `.agents/`."""
-    resolved = (root_dir or ROOT_DIR).resolve()
+    resolved = resolve_root(root_dir, ROOT_DIR)
     errors: list[str] = []
     scan_roots = [resolved / "docs", resolved / ".agents"]
     for base in scan_roots:
@@ -1436,7 +1391,7 @@ def validate_docs_skill_refs(root_dir: Path | None = None) -> list[str]:
 
 def validate_skills(root_dir: Path | None = None) -> SkillValidationResult:
     """Enforce frontmatter, `<= 120`-line prompt budget, bullet caps, and calibration isolation."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
     skills_dir = resolved_root / ".agents" / "skills"
     if not skills_dir.is_dir():
         return SkillValidationResult(errors=[], skill_count=0)
@@ -1456,12 +1411,11 @@ def validate_skills(root_dir: Path | None = None) -> SkillValidationResult:
             errors.append(f"[{rel_dir}] Missing SKILL.md")
             continue
         lines = skill_md.read_text(encoding="utf-8").splitlines()
-        # Parse leading YAML frontmatter with stdlib only so check_book stays zero-dependency in CI.
-        if not lines or lines[0].strip() != "---" or "---" not in [ln.strip() for ln in lines[1:]]:
+        split = split_yaml_frontmatter(lines)
+        if split is None:
             errors.append(f"[{rel_dir}/SKILL.md:1] Missing valid YAML frontmatter delimited by '---'")
         else:
-            close_idx = next(i for i, ln in enumerate(lines[1:], start=1) if ln.strip() == "---")
-            fm_body = "\n".join(lines[1:close_idx])
+            fm_body = "\n".join(split.frontmatter_lines)
             if not re.search(r"^name:[ \t]*\S+", fm_body, re.MULTILINE) or not re.search(
                 r"^description:[ \t]*\S+", fm_body, re.MULTILINE
             ):
@@ -1486,7 +1440,7 @@ def validate_skills(root_dir: Path | None = None) -> SkillValidationResult:
 
 def validate_gemini_rules(root_dir: Path | None = None) -> list[str]:
     """Enforce `<= MAX_SKILL_BULLET_WORDS` atomic bullets inside `GEMINI.md` when present."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
     gemini_path = resolved_root / "GEMINI.md"
     if not gemini_path.is_file():
         return []
@@ -1509,10 +1463,7 @@ def main() -> int:
     for warn in warnings:
         print(f"WARNING: {warn}", file=sys.stderr)
     if errors:
-        print("Textbook validation FAILED:", file=sys.stderr)
-        for err in errors:
-            print(f"  - {err}", file=sys.stderr)
-        return 1
+        return print_error_list("Textbook validation FAILED:", errors)
     print(
         f"OK: Validated {result.chapter_count} textbook chapter(s), {result.anchor_count} code/file anchor(s), "
         f"and {skill_result.skill_count} skill(s) with zero drift."

@@ -24,17 +24,18 @@ from collections import defaultdict, deque
 from datetime import datetime
 from pathlib import Path
 
+import chapter_index
+import check_book
+import sync_book
 import yaml
+from _common import (
+    ROOT_DIR,
+    WRITING_RUBRICS_REL,
+    discover_chapter_files,
+    print_error_list,
+    resolve_root,
+)
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-
-import chapter_index  # noqa: E402 — repo scripts run standalone without package install
-import check_book  # noqa: E402 — repo scripts run standalone without package install
-import sync_book  # noqa: E402 — repo scripts run standalone without package install
-
-ROOT_DIR = SCRIPT_DIR.parent
 ROADMAP_YAML_PATH = ROOT_DIR / "roadmap.yaml"
 ROADMAP_MD_PATH = ROOT_DIR / "ROADMAP.md"
 README_MD_PATH = ROOT_DIR / "README.md"
@@ -53,11 +54,11 @@ UPCOMING_CALLOUT_OPEN_RE = re.compile(r"^:::\s*info\s+Upcoming\b")
 
 def compute_rules_fingerprint(root_dir: Path | None = None) -> str:
     """Return 8-char SHA-256 fingerprint of style decisions, chapter template, and rubrics."""
-    resolved = (root_dir or ROOT_DIR).resolve()
+    resolved = resolve_root(root_dir, ROOT_DIR)
     paths = [
         resolved / "docs" / "STYLE_DECISIONS.md",
         resolved / "docs" / "CHAPTER_TEMPLATE.md",
-        *sorted((resolved / ".agents" / "skills" / "technical-writing-author" / "references").glob("rubric_*.md")),
+        *sorted((resolved / WRITING_RUBRICS_REL).glob("rubric_*.md")),
     ]
     digest = hashlib.sha256()
     for p in paths:
@@ -407,7 +408,7 @@ def _validate_book_outline(
     if missing_steps:
         errors.append(f"[book] Unmapped steps missing from book chapters: {missing_steps}")
     if root_dir is not None:
-        for md_path in sorted(root_dir.glob("systems/*/chapters/*.md")):
+        for md_path in discover_chapter_files(root_dir):
             sys_id = md_path.parent.parent.name
             if (sys_id, md_path.stem) not in declared_slugs:
                 errors.append(
@@ -888,25 +889,16 @@ def main(argv: list[str] | None = None) -> int:
 
     errors = validate_roadmap(data, ROOT_DIR)
     if errors:
-        print("Roadmap invariant validation FAILED:", file=sys.stderr)
-        for err in errors:
-            print(f"  - {err}", file=sys.stderr)
-        return 1
+        return print_error_list("Roadmap invariant validation FAILED:", errors)
 
     if not args.check:
         _, sync_errs = sync_book.sync_all_chapters(ROOT_DIR, check_only=False)
         if sync_errs:
-            print("Textbook sync FAILED:", file=sys.stderr)
-            for err in sync_errs:
-                print(f"  - {err}", file=sys.stderr)
-            return 1
+            return print_error_list("Textbook sync FAILED:", sync_errs)
 
     book_errors, _, _ = check_book.validate_chapters(ROOT_DIR)
     if book_errors:
-        print("Textbook invariant validation FAILED:", file=sys.stderr)
-        for err in book_errors:
-            print(f"  - {err}", file=sys.stderr)
-        return 1
+        return print_error_list("Textbook invariant validation FAILED:", book_errors)
 
     for warn in collect_stale_chapter_warnings(data, ROOT_DIR):
         print(f"WARNING: {warn}", file=sys.stderr)

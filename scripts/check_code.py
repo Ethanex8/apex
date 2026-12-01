@@ -36,7 +36,9 @@ import sys
 import tokenize
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+from _common import ROOT_DIR, print_error_list, relativize_path
+from code_anchors import AnchorError, find_matching_brace_end, match_c_function_header
+
 IGNORED_PARTS = {".git", ".tools", ".venv", "__pycache__", "node_modules", "dist", "sim_build"}
 SUPPORTED_EXTS = {".py", ".sh", ".sv", ".v", ".svh", ".c", ".h", ".s"}
 MAX_PY_FUNC_LINES = 80
@@ -196,7 +198,7 @@ def _check_python_function(
 
 def check_python_file(path: Path, root_dir: Path) -> list[str]:
     """Validate AST docstrings, function lengths, tuple returns, imports, and test asserts."""
-    rel = path.relative_to(root_dir) if path.is_relative_to(root_dir) else path
+    rel = relativize_path(path, root_dir)
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
     errors: list[str] = []
@@ -250,7 +252,7 @@ def check_python_file(path: Path, root_dir: Path) -> list[str]:
 
 def check_shell_file(path: Path, root_dir: Path) -> list[str]:
     """Validate syntax, `shellcheck -x`, strict mode, headers, and CWD safety on one `.sh` file."""
-    rel = path.relative_to(root_dir) if path.is_relative_to(root_dir) else path
+    rel = relativize_path(path, root_dir)
     text = path.read_text(encoding="utf-8")
     lines = text.splitlines()
     errors: list[str] = []
@@ -338,31 +340,6 @@ def _check_sv_always_blocks(lines: list[str], rel: Path, errors: list[str]) -> N
         idx += 1
 
 
-def _match_c_func_sig(lines: list[str], start_idx: int) -> tuple[str, int] | None:
-    """Return `(func_name, open_brace_idx)` if `lines[start_idx:]` starts a C function body."""
-    first = lines[start_idx].strip()
-    if not first or first.startswith(("#", "//", "/*", "*", "}", "if", "for", "while", "switch", "else")):
-        return None
-    if ";" in first or "=" in first:
-        return None
-    next_ln = lines[start_idx + 1].strip() if start_idx + 1 < len(lines) else ""
-    if "(" not in first and "(" not in next_ln:
-        return None
-    sig_buf = ""
-    for j in range(start_idx, min(len(lines), start_idx + 8)):
-        part = re.sub(r"//.*$|/\*.*?\*/", "", lines[j]).strip()
-        if ";" in part and "{" not in part:
-            return None
-        sig_buf = f"{sig_buf} {part}".strip()
-        if "{" in sig_buf:
-            sig = sig_buf.split("{", 1)[0].strip()
-            m = re.match(r"^(?:[A-Za-z_][\w\s\*]*?[\s\*])([A-Za-z_]\w*)\s*\([^;]*\)\s*$", sig)
-            if m and m.group(1) not in {"if", "for", "while", "switch"}:
-                return m.group(1), j
-            return None
-    return None
-
-
 def _check_c_functions_and_headers(path: Path, lines: list[str], rel: Path, errors: list[str]) -> None:
     """Check `.h` include guards, `<= 80`-line C functions, and `gcc`/`clang` syntax on `.c`."""
     head = "\n".join(lines[:50])
@@ -374,22 +351,15 @@ def _check_c_functions_and_headers(path: Path, lines: list[str], rel: Path, erro
 
     idx = 0
     while idx < len(lines):
-        hit = _match_c_func_sig(lines, idx)
+        hit = match_c_function_header(lines, idx)
         if hit is None:
             idx += 1
             continue
         fn_name, brace_idx = hit
-        depth = 0
-        saw = False
-        end = idx + 1
-        for j in range(brace_idx, len(lines)):
-            clean = re.sub(r"/\*.*?\*/|//.*$|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'", "", lines[j])
-            depth += clean.count("{") - clean.count("}")
-            if "{" in clean:
-                saw = True
-            end = j + 1
-            if saw and depth <= 0:
-                break
+        try:
+            end = find_matching_brace_end(lines, brace_idx, str(rel))
+        except AnchorError:
+            end = len(lines)
         if end - idx > MAX_PY_FUNC_LINES and not _has_code_gate_exemption(lines, idx + 1, "allow-long-dispatch"):
             errors.append(
                 f"[{rel}:{idx + 1}] C function '{fn_name}' is {end - idx} lines "
@@ -421,7 +391,7 @@ def _check_c_functions_and_headers(path: Path, lines: list[str], rel: Path, erro
 
 def check_rtl_or_c_file(path: Path, root_dir: Path) -> list[str]:
     """Validate contracts, guards, block lengths, and linters on `.sv`/`.v`/`.svh`/`.c`/`.h`/`.S`."""
-    rel = path.relative_to(root_dir) if path.is_relative_to(root_dir) else path
+    rel = relativize_path(path, root_dir)
     lines = path.read_text(encoding="utf-8").splitlines()
     errors: list[str] = []
     head = "\n".join(lines[:45])
@@ -470,45 +440,54 @@ def check_rtl_or_c_file(path: Path, root_dir: Path) -> list[str]:
     return errors
 
 
-def _run_ruff(py_files: list[Path], root_dir: Path) -> list[str]:
-    """Run `ruff check` across `py_files`, using direct binary or `uv run --with ruff`."""
+def _run_uv_tool(
+    tool: str,
+    uv_with: list[str],
+    tool_args: list[str],
+    py_files: list[Path],
+    root_dir: Path,
+    *,
+    missing_label: str,
+    fail_label: str,
+) -> list[str]:
+    """Run `tool` directly or via `uv run --with ...` across `py_files`."""
     if not py_files:
         return []
     targets = [str(p) for p in py_files]
-    ruff_bin = shutil.which("ruff")
-    if ruff_bin:
-        cmd = [ruff_bin, "check", *targets]
+    tool_bin = shutil.which(tool)
+    if tool_bin:
+        cmd = [tool_bin, *tool_args, *targets]
     elif uv_bin := shutil.which("uv"):
-        cmd = [uv_bin, "run", "--with", "ruff", "ruff", "check", *targets]
+        with_flags = [flag for pkg in uv_with for flag in ("--with", pkg)]
+        cmd = [uv_bin, "run", *with_flags, tool, *tool_args, *targets]
     else:
-        return ["Missing required linter 'ruff' (or 'uv') on PATH"]
+        return [f"Missing required {missing_label} '{tool}' (or 'uv') on PATH"]
 
     proc = subprocess.run(cmd, cwd=root_dir, capture_output=True, text=True, check=False)
     if proc.returncode != 0:
         msg = (proc.stdout + "\n" + proc.stderr).strip()
-        return [f"ruff check failed:\n{msg}"]
+        return [f"{fail_label} failed:\n{msg}"]
     return []
+
+
+def _run_ruff(py_files: list[Path], root_dir: Path) -> list[str]:
+    """Run `ruff check` across `py_files`, using direct binary or `uv run --with ruff`."""
+    return _run_uv_tool(
+        "ruff", ["ruff"], ["check"], py_files, root_dir, missing_label="linter", fail_label="ruff check"
+    )
 
 
 def _run_mypy(py_files: list[Path], root_dir: Path) -> list[str]:
     """Run `mypy` static type checks across `py_files`, using direct binary or `uv`."""
-    if not py_files:
-        return []
-    targets = [str(p) for p in py_files]
-    mypy_flags = ["--ignore-missing-imports", "--no-error-summary"]
-    mypy_bin = shutil.which("mypy")
-    if mypy_bin:
-        cmd = [mypy_bin, *mypy_flags, *targets]
-    elif uv_bin := shutil.which("uv"):
-        cmd = [uv_bin, "run", "--with", "mypy", "--with", "types-PyYAML", "--with", "pytest", "mypy", *mypy_flags, *targets]
-    else:
-        return ["Missing required type-checker 'mypy' (or 'uv') on PATH"]
-
-    proc = subprocess.run(cmd, cwd=root_dir, capture_output=True, text=True, check=False)
-    if proc.returncode != 0:
-        msg = (proc.stdout + "\n" + proc.stderr).strip()
-        return [f"mypy type check failed:\n{msg}"]
-    return []
+    return _run_uv_tool(
+        "mypy",
+        ["mypy", "types-PyYAML", "pytest"],
+        ["--ignore-missing-imports", "--no-error-summary"],
+        py_files,
+        root_dir,
+        missing_label="type-checker",
+        fail_label="mypy type check",
+    )
 
 
 def run_checks(
@@ -543,10 +522,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv if argv is not None else [])
     errors, count = run_checks(ROOT_DIR, args.files or None, run_mypy=not args.no_mypy)
     if errors:
-        print("Code quality gate FAILED:", file=sys.stderr)
-        for err in errors:
-            print(f"  - {err}", file=sys.stderr)
-        return 1
+        return print_error_list("Code quality gate FAILED:", errors)
     print(f"OK: Verified {count} code/script file(s) with 100% docstring, modularity, type, and lint compliance.")
     return 0
 

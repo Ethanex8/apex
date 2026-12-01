@@ -27,13 +27,19 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
+from _common import (
+    ROOT_DIR,
+    discover_chapter_files,
+    parse_hunk_new_span,
+    print_error_list,
+    relativize_path,
+    resolve_root,
+    run_git,
+    update_fence_state,
+)
+from _common import resolve_repo_target as resolve_target_file
+from code_anchors import AnchorError, resolve_anchor
 
-from code_anchors import AnchorError, resolve_anchor  # noqa: E402 — repo scripts run standalone without package install
-
-ROOT_DIR = SCRIPT_DIR.parent
 SYNC_DIRECTIVE_RE = re.compile(r"^<!--\s*book-sync:\s*(.+?)\s*-->$")
 TRANSCLUDE_RE = re.compile(
     r"^(<<<\s+)(@/[^\s{#\[]+|\.\.?/[^\s{#\[]+)(?:#L\d+(?:-L?\d+)?)?(.*)$"
@@ -41,8 +47,6 @@ TRANSCLUDE_RE = re.compile(
 MD_LINK_RE = re.compile(r'\[([^\]]+)\]\(([^)\s"]+)(?:\s+"([^"]*)")?\)')
 LINE_BADGE_RE = re.compile(r"^(\s*\(`?)([\d,]+)(`?\s+lines?\))")
 LABEL_LINES_RE = re.compile(r"\blines?\s+\d+(?:\s*([–-])\s*\d+)?\b")
-HUNK_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
-FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})(.*)$")
 
 
 @dataclass
@@ -104,33 +108,6 @@ def is_inside_outer_backticks(line: str, pos: int) -> bool:
             continue
         i += 1
     return fence_len > 0
-
-
-def update_fence_state(
-    stripped: str, active_fence: tuple[str, int] | None
-) -> tuple[tuple[str, int] | None, bool]:
-    """Track fenced code block boundaries supporting arbitrary backtick/tilde lengths."""
-    fm = FENCE_OPEN_RE.match(stripped)
-    if not fm:
-        return active_fence, False
-    marker, info = fm.groups()
-    if active_fence is None:
-        return (marker[0], len(marker)), True
-    if marker[0] == active_fence[0] and len(marker) >= active_fence[1] and not info.strip():
-        return None, True
-    return active_fence, False
-
-
-def resolve_target_file(chap_dir: Path, root_dir: Path, raw_target: str) -> Path | None:
-    """Resolve `@/...` repo-root or relative paths, returning None if outside `root_dir`."""
-    resolved_root = root_dir.resolve()
-    if raw_target.startswith("@/"):
-        candidate = (resolved_root / raw_target[2:]).resolve()
-    else:
-        candidate = (chap_dir.resolve() / raw_target).resolve()
-    if not candidate.is_relative_to(resolved_root):
-        return None
-    return candidate
 
 
 def _resolve_link_rewrite(
@@ -227,13 +204,9 @@ def _rewrite_line_links(
 
 def sync_chapter_text(chap_path: Path, root_dir: Path | None = None) -> tuple[str, list[str]]:
     """Return `(synced_text, errors)` for one textbook chapter without writing to disk."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
     resolved_chap = chap_path.resolve()
-    rel_chap = (
-        resolved_chap.relative_to(resolved_root)
-        if resolved_chap.is_relative_to(resolved_root)
-        else chap_path
-    )
+    rel_chap = relativize_path(resolved_chap, resolved_root)
     raw_text = resolved_chap.read_text(encoding="utf-8")
     lines = raw_text.splitlines()
     errors: list[str] = []
@@ -306,10 +279,10 @@ def sync_all_chapters(
     root_dir: Path | None = None, check_only: bool = False
 ) -> tuple[list[Path], list[str]]:
     """Sync every `systems/*/chapters/*.md`, returning `(changed_paths, errors)`."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
     changed: list[Path] = []
     all_errors: list[str] = []
-    for chap_path in sorted(resolved_root.glob("systems/*/chapters/*.md")):
+    for chap_path in discover_chapter_files(resolved_root):
         orig = chap_path.read_text(encoding="utf-8")
         synced, errs = sync_chapter_text(chap_path, resolved_root)
         all_errors.extend(errs)
@@ -323,27 +296,27 @@ def sync_all_chapters(
 def _collect_git_changed_ranges(root_dir: Path, base_ref: str) -> dict[Path, list[tuple[int, int]]]:
     """Return modified new-file line ranges per `systems/` file vs. `base_ref`."""
     resolved_root = root_dir.resolve()
-    proc = subprocess.run(
-        ["git", "diff", "--unified=0", base_ref, "--", "systems/"],
-        cwd=resolved_root,
-        capture_output=True,
-        text=True,
-        check=False,
+    diff_stdout = run_git(
+        resolved_root,
+        "diff",
+        "--unified=0",
+        base_ref,
+        "--",
+        "systems/",
+        error_context=f"git diff against '{base_ref}' failed",
+        run_fn=subprocess.run,
     )
-    if proc.returncode != 0:
-        raise RuntimeError(proc.stderr.strip() or f"git diff against '{base_ref}' failed")
 
     ranges: dict[Path, list[tuple[int, int]]] = {}
     current_file: Path | None = None
-    for raw in proc.stdout.splitlines():
+    for raw in diff_stdout.splitlines():
         if raw.startswith("+++ b/"):
             current_file = (resolved_root / raw[6:]).resolve()
             ranges.setdefault(current_file, [])
         elif raw == "+++ /dev/null":
             current_file = None
-        elif current_file is not None and (hm := HUNK_RE.match(raw)):
-            start = int(hm.group(1))
-            count = int(hm.group(2)) if hm.group(2) is not None else 1
+        elif current_file is not None and (span := parse_hunk_new_span(raw)):
+            start, count = span
             end = start if count == 0 else start + count - 1
             ranges[current_file].append((start, end))
     return ranges
@@ -351,11 +324,11 @@ def _collect_git_changed_ranges(root_dir: Path, base_ref: str) -> dict[Path, lis
 
 def detect_prose_impact(base_ref: str, root_dir: Path | None = None) -> list[str]:
     """Identify chapter sections whose transcluded code lines changed relative to `base_ref`."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
     diff_ranges = _collect_git_changed_ranges(resolved_root, base_ref)
     impacts: list[str] = []
 
-    for chap_path in sorted(resolved_root.glob("systems/*/chapters/*.md")):
+    for chap_path in discover_chapter_files(resolved_root):
         rel_chap = chap_path.relative_to(resolved_root)
         lines = chap_path.read_text(encoding="utf-8").splitlines()
         heading = "(Top of chapter)"
@@ -425,16 +398,13 @@ def main(argv: list[str] | None = None) -> int:
 
     changed, errors = sync_all_chapters(ROOT_DIR, check_only=args.check)
     if errors:
-        print("Textbook sync FAILED:", file=sys.stderr)
-        for err in errors:
-            print(f"  - {err}", file=sys.stderr)
-        return 1
+        return print_error_list("Textbook sync FAILED:", errors)
 
     if args.check and changed:
-        print("Textbook sync drift detected:", file=sys.stderr)
-        for ch in changed:
-            print(f"  - {ch.relative_to(ROOT_DIR.resolve())} (run 'python3 scripts/sync_book.py')", file=sys.stderr)
-        return 1
+        return print_error_list(
+            "Textbook sync drift detected:",
+            [f"{ch.relative_to(ROOT_DIR.resolve())} (run 'python3 scripts/sync_book.py')" for ch in changed],
+        )
 
     if changed:
         print(f"OK: Synchronized {len(changed)} textbook chapter(s).")

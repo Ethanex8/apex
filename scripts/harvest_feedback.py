@@ -29,7 +29,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import NamedTuple
 
-REPO_SLUG_RE = re.compile(r"^[^/\s]+/[^/\s]+$")
+from _common import (
+    require_executable,
+    run_gh_command,
+    validate_repo_slug,
+    write_json_output,
+)
+
 PREVIEW_COMMENT_MARKER = "<!-- apex-book-preview -->"
 PREVIEW_LOC_RE = re.compile(
     r"<!--\s*apex-preview-loc:\s*path=([^\s>]+?)(?:\s+line=(\d+)(?:-\d+)?)?\s*-->"
@@ -88,10 +94,7 @@ def parse_iso_timestamp(raw: str) -> datetime:
 
 def _require_gh_bin() -> str:
     """Return resolved `gh` binary path on PATH or raise `RuntimeError`."""
-    gh_bin = shutil.which("gh")
-    if not gh_bin:
-        raise RuntimeError("Missing required 'gh' CLI on PATH")
-    return gh_bin
+    return require_executable("gh", error_message="Missing required 'gh' CLI on PATH", which_fn=shutil.which)
 
 
 def _extract_user(entry: dict[str, object]) -> dict[str, object]:
@@ -108,34 +111,28 @@ def _author_login(user: dict[str, object]) -> str:
 def resolve_repo_slug(explicit_repo: str | None = None) -> str:
     """Return `owner/repo` from `--repo` or active `gh repo view`, failing fast if unavailable."""
     if explicit_repo:
-        cleaned = explicit_repo.strip()
-        if not REPO_SLUG_RE.match(cleaned):
-            raise ValueError(f"Invalid --repo '{explicit_repo}' (expected owner/repo)")
-        return cleaned
-    gh_bin = _require_gh_bin()
-    proc = subprocess.run(
-        [gh_bin, "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0 or not proc.stdout.strip():
-        raise RuntimeError(f"Failed to detect GitHub repository: {proc.stderr.strip() or 'unknown error'}")
-    return proc.stdout.strip()
+        return validate_repo_slug(explicit_repo)
+    out = run_gh_command(
+        ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
+        timeout_s=30.0,
+        error_context="Failed to detect GitHub repository",
+        which_fn=shutil.which,
+        run_fn=subprocess.run,
+    ).strip()
+    if not out:
+        raise RuntimeError("Failed to detect GitHub repository: unknown error")
+    return out
 
 
 def fetch_gh_json(endpoint: str) -> list[dict[str, object]]:
     """Invoke `gh api --paginate` for `endpoint` and decode single or multi-page JSON arrays."""
-    gh_bin = _require_gh_bin()
-    proc = subprocess.run(
-        [gh_bin, "api", "--paginate", endpoint],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if proc.returncode != 0:
-        raise RuntimeError(f"gh api '{endpoint}' failed: {proc.stderr.strip() or proc.stdout.strip()}")
-    raw = proc.stdout.strip()
+    raw = run_gh_command(
+        ["api", "--paginate", endpoint],
+        timeout_s=30.0,
+        error_context=f"gh api '{endpoint}' failed",
+        which_fn=shutil.which,
+        run_fn=subprocess.run,
+    ).strip()
     if not raw:
         return []
 
@@ -158,15 +155,13 @@ def fetch_gh_json(endpoint: str) -> list[dict[str, object]]:
 
 def fetch_review_thread_states(repo: str, pr_number: int) -> dict[int, ReviewThreadState]:
     """Query GraphQL `reviewThreads` and map inline comment `databaseId` to `ReviewThreadState`."""
-    gh_bin = _require_gh_bin()
     owner, name = repo.split("/", 1)
     comment_map: dict[int, ReviewThreadState] = {}
     cursor: str | None = None
 
     while True:
         # Use raw `-f` for string variables so numeric/boolean-looking logins never coerce types.
-        cmd = [
-            gh_bin,
+        args = [
             "api",
             "graphql",
             "-f",
@@ -179,11 +174,15 @@ def fetch_review_thread_states(repo: str, pr_number: int) -> dict[int, ReviewThr
             f"pr={pr_number}",
         ]
         if cursor is not None:
-            cmd.extend(["-f", f"after={cursor}"])
-        proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
-        if proc.returncode != 0:
-            raise RuntimeError(f"gh api graphql failed: {proc.stderr.strip() or proc.stdout.strip()}")
-        payload = json.loads(proc.stdout)
+            args.extend(["-f", f"after={cursor}"])
+        stdout = run_gh_command(
+            args,
+            timeout_s=30.0,
+            error_context="gh api graphql failed",
+            which_fn=shutil.which,
+            run_fn=subprocess.run,
+        )
+        payload = json.loads(stdout)
         if not isinstance(payload, dict):
             raise RuntimeError(f"Unexpected GraphQL payload type: {type(payload).__name__}")
         if g_errors := payload.get("errors"):
@@ -535,20 +534,19 @@ def _reaction_target_endpoint(repo: str, item: dict[str, object]) -> str | None:
 
 def ack_feedback_eyes(repo: str, items: list[dict[str, object]]) -> int:
     """Post idempotent GitHub `eyes` pickup reactions onto newly harvested human comments."""
-    gh_bin = _require_gh_bin()
+    _require_gh_bin()
     acked = 0
     for item in items:
         endpoint = _reaction_target_endpoint(repo, item)
         if endpoint is None:
             continue
-        proc = subprocess.run(
-            [gh_bin, "api", "-X", "POST", endpoint, "-f", "content=eyes"],
-            capture_output=True,
-            text=True,
-            check=False,
+        run_gh_command(
+            ["api", "-X", "POST", endpoint, "-f", "content=eyes"],
+            timeout_s=30.0,
+            error_context=f"gh api '{endpoint}' reaction failed",
+            which_fn=shutil.which,
+            run_fn=subprocess.run,
         )
-        if proc.returncode != 0:
-            raise RuntimeError(f"gh api '{endpoint}' reaction failed: {proc.stderr.strip() or proc.stdout.strip()}")
         acked += 1
     return acked
 
@@ -609,8 +607,7 @@ def main(argv: list[str] | None = None) -> int:
             after_review_id=args.after_review_id,
         )
         if args.out is not None:
-            args.out.parent.mkdir(parents=True, exist_ok=True)
-            args.out.write_text(json.dumps({"pr": args.pr, "repo": repo, "items": items}, indent=2) + "\n", encoding="utf-8")
+            write_json_output({"pr": args.pr, "repo": repo, "items": items}, args.out)
         if args.ack_eyes and items:
             ack_feedback_eyes(repo, items)
     except (RuntimeError, ValueError, json.JSONDecodeError, OSError) as exc:
