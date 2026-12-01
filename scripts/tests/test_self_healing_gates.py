@@ -41,6 +41,7 @@ import check_book  # noqa: E402 — repo test runner imports standalone scripts 
 import check_code  # noqa: E402 — repo test runner imports standalone scripts without package install
 import check_visuals  # noqa: E402 — repo test runner imports standalone scripts without package install
 import code_anchors  # noqa: E402 — repo test runner imports standalone scripts without package install
+import eval_rubrics  # noqa: E402 — repo test runner imports standalone scripts without package install
 import harvest_feedback  # noqa: E402 — repo test runner imports standalone scripts without package install
 
 _REAL_IMPORT = builtins.__import__
@@ -1352,6 +1353,137 @@ def test_check_book_svg_font_size_gates(tmp_path: Path) -> None:
     assert "9.5" in joined
     assert "font-size '6'" not in joined
     assert len(errs) == 4
+
+
+def test_domain_safe_gates_and_non_digital_packs(tmp_path: Path) -> None:
+    """Verify non-digital chapters pass SE(3)/Problem headings and supply lines while template v1 enforces SD-01..06."""
+    _write(
+        tmp_path / "roadmap.yaml",
+        "book:\n  parts:\n    - id: part-1\n      system: limb\n      chapters:\n"
+        "        - id: ch-22\n          slug: 22_kinematics\n          title: Rigid-Body Kinematics\n",
+    )
+    _write(
+        tmp_path / "docs" / "notation.yaml",
+        "symbols:\n  - symbol: '\\land'\n    avoid:\n      - '\\vee'\nprose_terms:\n  - SE3\n",
+    )
+    clean_kin = _write(
+        tmp_path / "systems" / "limb" / "chapters" / "22_kinematics.md",
+        "# Rigid-Body Kinematics\n<!-- chapter-template: v1 -->\n\n"
+        "The quadruped leg links move in 3D space.\n\n"
+        "Objectives:\n- Model transforms.\n- Derive Jacobians.\n- Solve IK.\n- Verify torque.\n\n"
+        "## 1. Inverse Kinematics Problem\n\n"
+        "This section introduces SE(3) frames and supply lines 12 V cleanly.\n"
+        "See how bits [30..25|10..5] and Bits 1..2 Bits 3..4 Bits 5..6 Bits 7..8 Bits 9..10 pass without digital_hw pack.\n\n"
+        "## 2. Transforms in SE(3)\n\nFrames compose via multiplication.\n\n"
+        "## Key Ideas\n\nCore takeaways from this chapter:\n\n- Idea 1.\n- Idea 2.\n- Idea 3.\n- Idea 4.\n- Idea 5.\n\n"
+        "## Check Your Understanding\n\nTest your understanding using the linked sections:\n\n"
+        "1. Why use homogeneous frames? ([Section 2](#2-transforms-in-se3))\n"
+        "2. What makes IK non-unique? ([Section 1](#1-inverse-kinematics-problem))\n"
+        "3. How do wrenches transform? ([Section 2](#2-transforms-in-se3))\n",
+    )
+    errs = check_book.validate_chapters(tmp_path).errors
+    assert errs == []
+
+    # Now violate template v1: bad widget lead-in, volatile stat, step ID, and non-canonical \vee
+    clean_kin.write_text(
+        clean_kin.read_text(encoding="utf-8").replace(
+            "Frames compose via multiplication.",
+            "<DemoWidget />\n\nToggling switches above shows gain.\n\nPasses 6/6 suites in 0.12 s for `limb-02`.\n\n$a \\vee b$\n",
+        ),
+        encoding="utf-8",
+    )
+    bad_errs = "\n".join(check_book.validate_chapters(tmp_path).errors)
+    assert "must follow a prose lead-in sentence ending in ':'" in bad_errs
+    assert "Post-widget caption uses 'above'" in bad_errs
+    assert "Volatile run metric" in bad_errs
+    assert "Internal roadmap step ID 'limb-02'" in bad_errs
+    assert "Non-canonical notation '\\vee'" in bad_errs
+
+
+def test_rubric_ids_cap_retired_and_stale_skill_refs(tmp_path: Path) -> None:
+    """Verify check_book enforces <=12 rules, unique XX-NN IDs, retired IDs, and zero stale skill refs."""
+    bad_rubric = "\n".join(f"- **CR-{i:02d} Rule**: Statement." for i in range(1, 14))
+    _write(
+        tmp_path / ".agents" / "skills" / "technical-writing-author" / "SKILL.md",
+        "---\nname: technical-writing-author\ndescription: demo\n---\n# Title\n",
+    )
+    _write(
+        tmp_path / ".agents" / "skills" / "technical-writing-author" / "references" / "rubric_cold_reader.md",
+        f"# Rubric\n\n## Rules\n{bad_rubric}\n- **CR-01 Dup**: Again.\n\n## Retired IDs\n- CR-02 retired.\n",
+    )
+    _write(tmp_path / "docs" / "calibration" / "technical-writing-author.md", "Use apex-textbook-author here.\n")
+    skill_errs = "\n".join(check_book.validate_skills(tmp_path).errors)
+    assert "Has 14 active rules (limit 12" in skill_errs
+    assert "Duplicate rule ID 'CR-01'" in skill_errs
+    assert "Reused retired rule ID(s): CR-02" in skill_errs
+    assert "apex-textbook-author" in "\n".join(check_book.validate_docs_skill_refs(tmp_path))
+
+
+def test_book_ordered_ledger_and_eval_rubrics(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """Verify book-ordered BOOK_LEDGER, review_packs/continuity in planner, and eval_rubrics scoring."""
+    _write(
+        tmp_path / "roadmap.yaml",
+        "book:\n  parts:\n    - id: p1\n      system: brain\n      chapters:\n"
+        "        - id: ch-01\n          slug: 01_first\n          title: First\n          summary: Intro.\n"
+        "          review_packs:\n            - digital_hw\n"
+        "        - id: ch-02\n          slug: 02_second\n          title: Second\n          summary: Next.\n",
+    )
+    _write(tmp_path / "docs" / "STYLE_DECISIONS.md", "# SD\n")
+    _write(tmp_path / ".agents" / "skills" / "technical-writing-author" / "references" / "rubric_pack_digital_hw.md", "# Pack\n")
+    _write(tmp_path / "systems" / "brain" / "chapters" / "01_first.md", "# First\n\n## 1. One\nDefine **Alpha** and `tok_a`.\n")
+    ch2 = _write(tmp_path / "systems" / "brain" / "chapters" / "02_second.md", "# Second\n\n## 1. Two\nUse **Beta**.\n")
+    _write(tmp_path / "docs" / "BOOK_LEDGER.md", chapter_index.render_book_ledger_md(tmp_path))
+    _write(tmp_path / "docs" / "CHAPTER_INDEX.md", chapter_index.render_chapter_index_md(tmp_path))
+
+    plan = build_review_plan.build_review_plan(ch2, root_dir=tmp_path)
+    macro = next(t for t in plan.tasks if t.role == "Global Macro & Dependency Critic")
+    assert "Alpha" in macro.prompt
+    assert "First" in macro.prompt
+
+    # Evaluate corpus emit + score
+    corpus_dir = tmp_path / "corpus"
+    _write(corpus_dir / "bad" / "b1.md", "---\nid: b1\nrubric: cold_reader\nexpect: [CR-06]\n---\nSoftware does X.\n")
+    _write(corpus_dir / "good" / "g1.md", "---\nid: g1\nrubric: cold_reader\nexpect: []\n---\nThe compiler emits X.\n")
+    cases = eval_rubrics.load_corpus(corpus_dir)
+    prompts = eval_rubrics.emit_prompts(cases)
+    assert "b1" in prompts["cold_reader"]
+    score_ok = eval_rubrics.score_results(cases, {"b1": [{"rule_id": "CR-06", "severity": "P1"}], "g1": []})
+    assert score_ok.caught_bad == 1
+    assert score_ok.noisy_good == 0
+    score_fp = eval_rubrics.score_results(cases, {"b1": [], "g1": [{"rule_id": "CR-01", "severity": "P1"}]})
+    assert score_fp.caught_bad == 0
+    assert score_fp.noisy_good == 1
+    assert eval_rubrics.CORPUS_DIR.is_dir()
+    assert eval_rubrics.main(["--emit", "--rubric", "diff_guardian"]) == 0
+    assert "bad_dg03_boilerplate" in capsys.readouterr().out
+    res_json = tmp_path / "results.json"
+    res_json.write_text(json.dumps({"bad_dg03_boilerplate": [{"rule_id": "DG-03", "severity": "P1"}]}), encoding="utf-8")
+    assert eval_rubrics.main(["--score", str(res_json)]) == 1
+    assert "Recall:" in capsys.readouterr().out
+
+    # Test build.py notation rendering, appendix validation, and stale audited_rules warnings
+    not_yaml = _write(
+        tmp_path / "docs" / "notation.yaml",
+        "title: Book Notation\nsymbols:\n  - symbol: '\\land'\n    code_form: '&'\n    meaning: AND\n    introduced_in: ch-01\nprose_terms:\n  - ISA\n",
+    )
+    assert "| $\\land$ | `&` | AND | `ch-01` |" in build.render_notation_md(not_yaml)
+    bad_book = {
+        "book": {
+            "parts": [],
+            "appendices": [{"id": "app-1", "system": "ghost", "title": "", "path": ""}, {"id": "app-1", "system": "brain", "title": "Ref", "path": "ref.md"}],
+        }
+    }
+    app_errs: list[str] = []
+    build._validate_book_appendices(bad_book["book"], {"brain": {}}, app_errs)
+    assert any("Unknown appendix system" in e for e in app_errs)
+    assert any("Duplicate appendix id" in e.lower() or "duplicate appendix id" in e for e in app_errs)
+    stale_data = {
+        "book": {
+            "parts": [{"system": "brain", "chapters": [{"id": "ch-01", "slug": "01_first", "audited_rules": "00000000"}]}]
+        }
+    }
+    assert len(build.collect_stale_chapter_warnings(stale_data, tmp_path)) == 1
+
 
 
 

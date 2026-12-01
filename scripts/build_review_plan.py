@@ -67,12 +67,28 @@ RUBRIC_PATHS = {
     "code_arch": ".agents/skills/code-author/references/rubric_code_arch.md",
     "code_clarity": ".agents/skills/code-author/references/rubric_code_clarity.md",
 }
+PACK_RUBRIC_TEMPLATE = ".agents/skills/technical-writing-author/references/rubric_pack_{pack}.md"
 
 ISOLATION_PROHIBITION = (
     "ISOLATION RULE: Do NOT read `/tmp/`, `*triage*`, `*calibration_log*`, "
     "`docs/calibration/*`, session transcripts, `git log`, or run `gh`. "
     "Evaluate strictly the files and line ranges listed below."
 )
+READER_IMPACT_STEP4 = (
+    "4. Check every rubric rule by ID (and any active domain pack). Report only findings that would change the "
+    "target reader's understanding, trust, or ability to follow; cite the rule ID. Items under 'Gate-enforced' "
+    "are out of scope. Report P0/P1/P2 with exact lines and fixes, or output `ZERO P0/P1/P2 DEFECTS FOUND`."
+)
+
+
+@dataclass
+class ChapterBookContext:
+    """Book-wide continuity context, active domain packs, and syllabus neighbors for one chapter."""
+
+    pack_rubrics: list[str] = field(default_factory=list)
+    extra_docs: list[str] = field(default_factory=list)
+    syllabus_note: str = ""
+    prior_ledger_note: str = ""
 
 
 @dataclass
@@ -381,6 +397,96 @@ def _format_ledger_summary(ledger: PriorLedger) -> str:
     return "\n".join(parts)
 
 
+def _parse_roadmap_chapters(roadmap_path: Path) -> list[dict[str, str]]:
+    """Parse `(system, slug, title, summary, packs)` rows from `roadmap.yaml` `book.parts` using stdlib."""
+    rows: list[dict[str, str]] = []
+    in_book = False
+    cur_sys = ""
+    cur: dict[str, str] | None = None
+    reading_packs = False
+    for raw in roadmap_path.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^[a-z_]+:", raw):
+            in_book = raw.startswith("book:")
+            reading_packs = False
+            continue
+        if not in_book:
+            continue
+        if m := re.match(r"^\s+system:\s*([a-z0-9_-]+)\s*$", raw):
+            cur_sys = m.group(1)
+            reading_packs = False
+        elif m := re.match(r"^\s+-\s+id:\s*(ch-\d+)\s*$", raw):
+            cur = {"id": m.group(1), "system": cur_sys, "slug": "", "title": "", "summary": "", "packs": ""}
+            rows.append(cur)
+            reading_packs = False
+        elif cur is not None:
+            if m := re.match(r"^\s+slug:\s*([a-z0-9_]+)\s*$", raw):
+                cur["slug"] = m.group(1)
+            elif m := re.match(r"^\s+title:\s*(.+?)\s*$", raw):
+                cur["title"] = m.group(1)
+            elif m := re.match(r"^\s+summary:\s*(.+?)\s*$", raw):
+                cur["summary"] = m.group(1)
+            elif re.match(r"^\s+review_packs:\s*$", raw):
+                reading_packs = True
+            elif reading_packs and (pm := re.match(r"^\s+-\s*([a-z0-9_]+)\s*$", raw)):
+                cur["packs"] = f"{cur['packs']},{pm.group(1)}".strip(",")
+            elif not raw.startswith("      "):
+                reading_packs = False
+    return rows
+
+
+def _extract_prior_ledger_excerpt(ledger_path: Path, prior_rels: set[str]) -> str:
+    """Return `BOOK_LEDGER.md` blocks strictly for chapters preceding the current target."""
+    if not ledger_path.is_file() or not prior_rels:
+        return "Prior-Chapter Continuity Ledger: (none — first chapter in book)."
+    blocks: list[str] = []
+    keep = False
+    for line in ledger_path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("## "):
+            keep = any(f"(`{rel}`" in line for rel in prior_rels)
+        if keep:
+            blocks.append(line)
+    return "\n".join(blocks).strip() if blocks else "Prior-Chapter Continuity Ledger: (none authored before this chapter)."
+
+
+def _load_chapter_book_context(resolved_root: Path, chapter_rel: str) -> ChapterBookContext:
+    """Build active domain packs, syllabus neighbors, and prior-chapter continuity context."""
+    extra_docs = [
+        rel
+        for rel in ("docs/STYLE_DECISIONS.md", "docs/CHAPTER_TEMPLATE.md", "docs/notation.yaml", "docs/BOOK_LEDGER.md")
+        if (resolved_root / rel).is_file()
+    ]
+    roadmap_path = resolved_root / "roadmap.yaml"
+    if not roadmap_path.is_file():
+        return ChapterBookContext(extra_docs=extra_docs)
+    rows = _parse_roadmap_chapters(roadmap_path)
+    idx = next((i for i, r in enumerate(rows) if f"systems/{r['system']}/chapters/{r['slug']}.md" == chapter_rel), None)
+    if idx is None:
+        return ChapterBookContext(extra_docs=extra_docs)
+    cur = rows[idx]
+    packs = [
+        PACK_RUBRIC_TEMPLATE.format(pack=pk)
+        for pk in cur["packs"].split(",")
+        if pk and (resolved_root / PACK_RUBRIC_TEMPLATE.format(pack=pk)).is_file()
+    ]
+    neighbors = [
+        f"- {tag}: {r['id']} *{r['title']}* (`{r['system']}`) — {r['summary']}"
+        for tag, r in (
+            ("Prev", rows[idx - 1] if idx > 0 else None),
+            ("Current", cur),
+            ("Next", rows[idx + 1] if idx + 1 < len(rows) else None),
+        )
+        if r is not None
+    ]
+    prior_rels = {f"systems/{r['system']}/chapters/{r['slug']}.md" for r in rows[:idx]}
+    prior_note = _extract_prior_ledger_excerpt(resolved_root / "docs" / "BOOK_LEDGER.md", prior_rels)
+    return ChapterBookContext(
+        pack_rubrics=packs,
+        extra_docs=extra_docs,
+        syllabus_note="Book Syllabus Neighbors:\n" + "\n".join(neighbors),
+        prior_ledger_note=prior_note,
+    )
+
+
 def _render_shard_task(
     role_prefix: str,
     rubric_key: str,
@@ -389,31 +495,32 @@ def _render_shard_task(
     ledger: PriorLedger,
     extra_files: list[str],
     scope_anchor_end: int = 0,
+    book_ctx: ChapterBookContext | None = None,
 ) -> SubagentTask:
     """Render one deterministic, content-agnostic shard audit task."""
+    ctx = book_ctx or ChapterBookContext()
     rubric_rel = RUBRIC_PATHS[rubric_key]
     prev_txt = f"L{shard.overlap_prev[0]}-L{shard.overlap_prev[1]}" if shard.overlap_prev else "none"
     next_txt = f"L{shard.overlap_next[0]}-L{shard.overlap_next[1]}" if shard.overlap_next else "none"
     widget_txt = "\n".join(f"  - {w}" for w in shard.widgets) if shard.widgets else "  - (none in this shard)"
-    slice_txt = (
-        "\n".join(f"  - {s}" for s in shard.transclusions)
-        if shard.transclusions
-        else "  - (none in this shard)"
-    )
+    slice_txt = "\n".join(f"  - {s}" for s in shard.transclusions) if shard.transclusions else "  - (none in this shard)"
     anchor_ref = f"{chapter_rel}#L1-L{scope_anchor_end}" if scope_anchor_end > 0 else ""
+    ctx_docs = [d for d in ctx.extra_docs if d != "docs/CHAPTER_TEMPLATE.md"]
     allowed = [
         "GEMINI.md",
         "docs/CHAPTER_INDEX.md",
+        *ctx_docs,
         rubric_rel,
+        *ctx.pack_rubrics,
         *([anchor_ref] if anchor_ref else []),
         f"{chapter_rel}#L{shard.start_line}-L{shard.end_line}",
         *extra_files,
     ]
+    read_list = ", ".join(f"`{f}`" for f in ["GEMINI.md", "docs/CHAPTER_INDEX.md", *ctx_docs, rubric_rel, *ctx.pack_rubrics])
     step1 = (
-        f"1. Read `GEMINI.md`, `docs/CHAPTER_INDEX.md`, `{rubric_rel}`, and the read-only Chapter Scope Anchor "
-        f"`{anchor_ref}` (enforcing the chapter's declared abstraction boundary) before reading the chapter slice."
+        f"1. Read {read_list}, and the read-only Chapter Scope Anchor `{anchor_ref}` before reading the chapter slice."
         if anchor_ref
-        else f"1. Read `GEMINI.md`, `docs/CHAPTER_INDEX.md`, and `{rubric_rel}` completely before reading the chapter slice."
+        else f"1. Read {read_list} completely before reading the chapter slice."
     )
     prompt = "\n".join([
         f"You are `{role_prefix}` auditing Shard {shard.index}/{shard.total} of `{chapter_rel}`.",
@@ -426,11 +533,9 @@ def _render_shard_task(
         "3. Inspect every widget and code slice listed below at its exact Markdown insertion line:",
         "Widgets:\n" + widget_txt,
         "Transcluded code slices:\n" + slice_txt,
+        *([ctx.prior_ledger_note] if ctx.prior_ledger_note else []),
         _format_ledger_summary(ledger),
-        (
-            "4. Check every rubric item systematically. Report P0 (critical), P1 (major), or P2 (minor) "
-            "findings with exact line numbers and fixes, or output `ZERO P0/P1/P2 DEFECTS FOUND`."
-        ),
+        READER_IMPACT_STEP4,
     ])
     return SubagentTask(
         role=f"{role_prefix} (Shard {shard.index}/{shard.total})",
@@ -441,24 +546,25 @@ def _render_shard_task(
     )
 
 
-def _render_macro_task(chapter_rel: str, total_lines: int) -> SubagentTask:
-    """Render the dedicated whole-chapter macro architecture and dependency audit task."""
+def _render_macro_task(
+    chapter_rel: str, total_lines: int, book_ctx: ChapterBookContext | None = None
+) -> SubagentTask:
+    """Render the dedicated whole-chapter macro architecture and continuity audit task."""
+    ctx = book_ctx or ChapterBookContext()
     rubric_rel = RUBRIC_PATHS["macro_critic"]
-    allowed = ["GEMINI.md", "docs/CHAPTER_INDEX.md", rubric_rel, chapter_rel]
+    allowed = ["GEMINI.md", "docs/CHAPTER_INDEX.md", *ctx.extra_docs, rubric_rel, *ctx.pack_rubrics, chapter_rel]
+    read_list = ", ".join(f"`{f}`" for f in ["GEMINI.md", "docs/CHAPTER_INDEX.md", *ctx.extra_docs, rubric_rel, *ctx.pack_rubrics])
     prompt = "\n".join([
-        f"You are `Global Macro & Dependency Critic` auditing `{chapter_rel}` (`1..{total_lines}`).",
+        f"You are `Global Macro & Continuity Critic` auditing `{chapter_rel}` (`1..{total_lines}`).",
         ISOLATION_PROHIBITION,
-        f"1. Read `GEMINI.md`, `docs/CHAPTER_INDEX.md`, and `{rubric_rel}` completely.",
+        f"1. Read {read_list} completely.",
         (
-            f"2. For every section and subsection in `docs/CHAPTER_INDEX.md`, read its opening lines in "
-            f"`{chapter_rel}` and verify each topic sits cleanly with its prerequisite representations "
-            "or first motivating subsystem rather than floating detached."
+            f"2. Check whole-chapter template completeness (`CHAPTER_TEMPLATE.md`), scope/word budget (`SD-01`), "
+            f"section layering (`CHAPTER_INDEX.md`), and cross-chapter continuity (`{chapter_rel}` vs. prior chapters)."
         ),
-        (
-            "3. Audit base-before-custom layering, end-to-end Rule-of-Four balance, absence of standalone "
-            "`#### Example` headings, problem sets, or `<details>` drills, and concise headings."
-        ),
-        "4. Report P0/P1/P2 defects with exact line numbers, or output `ZERO P0/P1/P2 DEFECTS FOUND`.",
+        *([ctx.syllabus_note] if ctx.syllabus_note else []),
+        *([ctx.prior_ledger_note] if ctx.prior_ledger_note else []),
+        READER_IMPACT_STEP4,
     ])
     return SubagentTask(
         role="Global Macro & Dependency Critic",
@@ -502,28 +608,34 @@ def _render_visual_task(
     cache_status: str,
     total_lines: int,
     all_widgets: list[str],
+    book_ctx: ChapterBookContext | None = None,
 ) -> SubagentTask:
     """Render the visual pedagogy, widget surface, CSS, and MathJax audit task."""
+    ctx = book_ctx or ChapterBookContext()
     rubric_rel = RUBRIC_PATHS["visual_critic"]
     shot_rel = f".cache/visual-audit/{visual_slug}/"
     vue_files = sorted({w.split("-> ", 1)[1] for w in all_widgets if "-> " in w and "<unresolved:" not in w})
     widget_txt = "\n".join(f"  - {w}" for w in all_widgets) if all_widgets else "  - (none in chapter)"
+    ctx_docs = [d for d in ctx.extra_docs if d in ("docs/STYLE_DECISIONS.md", "docs/notation.yaml")]
     allowed = [
         "GEMINI.md",
+        *ctx_docs,
         rubric_rel,
+        *ctx.pack_rubrics,
         chapter_rel,
         "book/.vitepress/theme/custom.css",
         *vue_files,
         shot_rel,
     ]
+    read_list = ", ".join(f"`{f}`" for f in ["GEMINI.md", *ctx_docs, rubric_rel, *ctx.pack_rubrics])
     prompt = "\n".join([
         f"You are `Visual Pedagogy Critic` auditing `{chapter_rel}` (`1..{total_lines}`).",
         ISOLATION_PROHIBITION,
-        f"1. Read `GEMINI.md` and `{rubric_rel}` completely.",
+        f"1. Read {read_list} completely.",
         "2. Inspect `.vue` widgets at their exact Markdown insertion lines plus `book/.vitepress/theme/custom.css`:",
         widget_txt,
         f"3. Inspect light/dark desktop and mobile screenshots in `{shot_rel}` [Status: {cache_status}] using `{rubric_rel}`.",
-        "4. Report P0/P1/P2 defects with exact lines or screenshots, or output `ZERO P0/P1/P2 DEFECTS FOUND`.",
+        READER_IMPACT_STEP4,
     ])
     return SubagentTask(
         role="Visual Pedagogy Critic",
@@ -858,6 +970,22 @@ def _changed_files_since(resolved_root: Path, since_ref: str, rel_paths: list[st
     return {ln.strip() for ln in (proc.stdout + "\n" + untracked.stdout).splitlines() if ln.strip()}
 
 
+def _build_shards(
+    resolved_chap: Path, resolved_root: Path, lines: list[str], target_lines: int, overlap_lines: int
+) -> list[ShardSpec]:
+    """Pack `lines` into overlapping `ShardSpec` ranges with widget and code seams."""
+    total_lines = len(lines)
+    vue_map = _index_vue_components(resolved_root)
+    packed = _pack_units_into_ranges(_collect_section_units(lines, target_lines), target_lines)
+    shards: list[ShardSpec] = []
+    for idx, span in enumerate(packed, start=1):
+        ov_prev = (max(1, span.start_line - overlap_lines), span.start_line - 1) if overlap_lines > 0 and span.start_line > 1 else None
+        ov_next = (span.end_line + 1, min(total_lines, span.end_line + overlap_lines)) if overlap_lines > 0 and span.end_line < total_lines else None
+        widgets, transclusions = _collect_shard_seams(lines, span.start_line, span.end_line, resolved_chap, resolved_root, vue_map)
+        shards.append(ShardSpec(idx, len(packed), span.start_line, span.end_line, ov_prev, ov_next, span.headings, widgets, transclusions))
+    return shards
+
+
 def _build_chapter_tasks(
     chapter_path: Path,
     resolved_root: Path,
@@ -867,7 +995,7 @@ def _build_chapter_tasks(
     allow_stale_index: bool,
     scope_reasons: list[str],
 ) -> ChapterPlanBundle:
-    """Build chapter shards, PriorLedgers, and frozen textbook subagent tasks."""
+    """Build chapter shards, PriorLedgers, continuity context, and frozen textbook subagent tasks."""
     resolved_chap = (chapter_path if chapter_path.is_absolute() else (resolved_root / chapter_path)).resolve()
     if not resolved_chap.is_file():
         raise FileNotFoundError(f"Chapter file not found: '{chapter_path}'")
@@ -875,26 +1003,8 @@ def _build_chapter_tasks(
     chapter_rel = _relativize(resolved_chap, resolved_root)
     lines = resolved_chap.read_text(encoding="utf-8").splitlines()
     total_lines = len(lines)
-    vue_map = _index_vue_components(resolved_root)
-    packed = _pack_units_into_ranges(_collect_section_units(lines, target_lines), target_lines)
-    shards: list[ShardSpec] = []
-    for idx, span in enumerate(packed, start=1):
-        ov_prev = (
-            (max(1, span.start_line - overlap_lines), span.start_line - 1)
-            if overlap_lines > 0 and span.start_line > 1
-            else None
-        )
-        ov_next = (
-            (span.end_line + 1, min(total_lines, span.end_line + overlap_lines))
-            if overlap_lines > 0 and span.end_line < total_lines
-            else None
-        )
-        widgets, transclusions = _collect_shard_seams(
-            lines, span.start_line, span.end_line, resolved_chap, resolved_root, vue_map
-        )
-        shards.append(
-            ShardSpec(idx, len(packed), span.start_line, span.end_line, ov_prev, ov_next, span.headings, widgets, transclusions)
-        )
+    shards = _build_shards(resolved_chap, resolved_root, lines, target_lines, overlap_lines)
+    book_ctx = _load_chapter_book_context(resolved_root, chapter_rel)
 
     selected = [s.index for s in shards]
     run_macro, run_visual = True, True
@@ -905,18 +1015,12 @@ def _build_chapter_tasks(
         seam_slices = sorted({sl.split(": ", 1)[1].split("#", 1)[0] for s in shards for sl in s.transclusions})
         changed_seams = _changed_files_since(resolved_root, changed_since, [*seam_vues, *seam_slices])
         for s in shards:
-            s_files = {w.split("-> ", 1)[1] for w in s.widgets if "-> " in w} | {
-                sl.split(": ", 1)[1].split("#", 1)[0] for sl in s.transclusions
-            }
+            s_files = {w.split("-> ", 1)[1] for w in s.widgets if "-> " in w} | {sl.split(": ", 1)[1].split("#", 1)[0] for sl in s.transclusions}
             if s.index not in selected and (s_files & changed_seams):
                 selected.append(s.index)
         selected.sort()
-        run_visual = summary.visual_change or _theme_changed_since(resolved_root, changed_since) or bool(
-            set(seam_vues) & changed_seams
-        )
-        scope_reasons.append(
-            f"shards={selected}" + (" +macro(structural)" if run_macro else "") + (" +visual" if run_visual else "")
-        )
+        run_visual = summary.visual_change or _theme_changed_since(resolved_root, changed_since) or bool(set(seam_vues) & changed_seams)
+        scope_reasons.append(f"shards={selected}" + (" +macro(structural)" if run_macro else "") + (" +visual" if run_visual else ""))
 
     tasks: list[SubagentTask] = []
     scope_end = _find_scope_anchor_end(lines)
@@ -927,14 +1031,14 @@ def _build_chapter_tasks(
         vue_files = [w.split("-> ", 1)[1] for w in sh.widgets if "<unresolved:" not in w]
         slice_files = sorted({s.split(": ", 1)[1] for s in sh.transclusions})
         anchor_end = min(scope_end, sh.start_line - 1) if sh.index > 1 and scope_end > 0 else 0
-        tasks.append(_render_shard_task("Cold-Reader", "cold_reader", chapter_rel, sh, ledger, [*vue_files, *slice_files], anchor_end))
-        tasks.append(_render_shard_task("Math & Logic Editor", "math_editor", chapter_rel, sh, ledger, slice_files, anchor_end))
+        tasks.append(_render_shard_task("Cold-Reader", "cold_reader", chapter_rel, sh, ledger, [*vue_files, *slice_files], anchor_end, book_ctx))
+        tasks.append(_render_shard_task("Math & Logic Editor", "math_editor", chapter_rel, sh, ledger, slice_files, anchor_end, book_ctx))
     if run_macro:
-        tasks.append(_render_macro_task(chapter_rel, total_lines))
+        tasks.append(_render_macro_task(chapter_rel, total_lines, book_ctx))
     if run_visual:
         visual_slug = _resolve_visual_slug(resolved_chap)
         cache_status = _visual_cache_status(resolved_root, resolved_chap, visual_slug)
-        tasks.append(_render_visual_task(chapter_rel, visual_slug, cache_status, total_lines, [w for s in shards for w in s.widgets]))
+        tasks.append(_render_visual_task(chapter_rel, visual_slug, cache_status, total_lines, [w for s in shards for w in s.widgets], book_ctx))
     return ChapterPlanBundle(chapter_rel, resolved_chap.stem, total_lines, shards, tasks)
 
 
