@@ -279,7 +279,7 @@ async def _check_imm(dut: Any, insn: int, *, check_oracle: bool = False) -> None
 async def test_regfile_x0_hardwired_zero(dut: Any) -> None:
     """Verify `x0` ignores writes with `we=1` and always returns `0` on both read ports."""
     _init_inputs(dut)
-    cocotb.start_soon(Clock(dut.rf_clk, CLK_PERIOD_NS, unit="ns").start())
+    Clock(dut.rf_clk, CLK_PERIOD_NS, unit="ns").start()
 
     await _write_reg(dut, rd=1, wdata=PAT_X1_INIT, we=1)
     for pattern in (PAT_X0_POISON, MASK32, 1):
@@ -297,7 +297,7 @@ async def test_regfile_x0_hardwired_zero(dut: Any) -> None:
 async def test_regfile_all_registers_and_dual_read(dut: Any) -> None:
     """Verify independent storage across `x1..x31` (zero aliasing) and simultaneous dual reads."""
     _init_inputs(dut)
-    cocotb.start_soon(Clock(dut.rf_clk, CLK_PERIOD_NS, unit="ns").start())
+    Clock(dut.rf_clk, CLK_PERIOD_NS, unit="ns").start()
 
     patterns = [0] + [u32(PAT_BANK_BASE | (idx * PAT_BANK_STRIDE)) for idx in range(1, REG_COUNT)]
     for idx in range(1, REG_COUNT):
@@ -319,7 +319,7 @@ async def test_regfile_all_registers_and_dual_read(dut: Any) -> None:
 async def test_regfile_write_enable_and_edge_timing(dut: Any) -> None:
     """Verify `we=0` blocks writes and pending `wdata` is invisible before `posedge rf_clk`."""
     _init_inputs(dut)
-    cocotb.start_soon(Clock(dut.rf_clk, CLK_PERIOD_NS, unit="ns").start())
+    Clock(dut.rf_clk, CLK_PERIOD_NS, unit="ns").start()
 
     await _write_reg(dut, rd=WRITE_TEST_REG, wdata=PAT_X5_INIT, we=1)
     # Disabled write (`we=0`) must leave target register untouched across a rising clock edge.
@@ -348,7 +348,7 @@ async def test_regfile_write_enable_and_edge_timing(dut: Any) -> None:
 async def test_regfile_randomized_shadow_model(dut: Any) -> None:
     """Run 500 seeded random read/write cycles verified against a Python shadow register bank."""
     _init_inputs(dut)
-    cocotb.start_soon(Clock(dut.rf_clk, CLK_PERIOD_NS, unit="ns").start())
+    Clock(dut.rf_clk, CLK_PERIOD_NS, unit="ns").start()
     rng = random.Random(PRNG_SEED)
 
     shadow = [0] * REG_COUNT
