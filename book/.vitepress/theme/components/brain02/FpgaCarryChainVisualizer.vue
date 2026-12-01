@@ -168,7 +168,7 @@ const cells = computed(() => {
             P{{ s.bit }}={{ s.ai }}⊕{{ s.bi }}={{ s.pi }}
           </text>
           <text :x="s.x + 54" y="100" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">
-            G{{ s.bit }}={{ s.ai }}·{{ s.bi }}={{ s.gi }}
+            G{{ s.bit }}={{ s.ai }}∧{{ s.bi }}={{ s.gi }}
           </text>
 
           <!-- Internal LUT wires: P_i to MUX select + XOR; G_i to MUX 0 pin -->

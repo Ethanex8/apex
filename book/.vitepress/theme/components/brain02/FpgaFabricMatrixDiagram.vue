@@ -208,7 +208,7 @@ const routeMode = ref<RouteMode>('matrix')
 
     <div class="hw-widget-caption">
       <span v-if="routeMode === 'matrix'">
-        Moving signals between distant tiles crosses programmable SRAM switches inside each Switch Matrix (SM), adding multi-nanosecond interconnect delay.
+        Moving signals between distant tiles crosses programmable SRAM switches inside each Switch Matrix (SM), adding roughly 0.3–0.6 ns per hop (multi-nanosecond across long routes).
       </span>
       <span v-else>
         Pairing neighboring LUT4 cells through dedicated intra-tile wires (MUX2_LUT5..8 or direct carry wiring) avoids slow switch-matrix hops completely.

@@ -24,7 +24,7 @@ const SPECS: LutSpec[] = [
     id: 'AND',
     label: '2-Input AND',
     cmosCount: '6T CMOS',
-    formula: 'F = I1 · I0',
+    formula: 'F = I1 ∧ I0',
     evalFn: (_i3, _i2, i1, i0) => i1 & i0,
   },
   {

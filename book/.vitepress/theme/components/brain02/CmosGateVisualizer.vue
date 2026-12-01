@@ -83,10 +83,13 @@ const nandCols = computed(() => {
   const k = fanIn.value
   const labels = ['A', 'B', 'C', 'D'].slice(0, k)
   const xs = k === 2 ? [142, 234] : k === 3 ? [116, 188, 260] : [96, 158, 220, 282]
-  const nStepY = k === 2 ? [136, 190] : k === 3 ? [130, 162, 194] : [128, 152, 176, 200]
+  const nStepY = k === 2 ? [136, 190] : k === 3 ? [132, 180, 228] : [132, 180, 228, 276]
   const nAllOn = inBits.value.slice(0, k).every((v) => v === 1)
   return { k, labels, xs, nStepY, nAllOn }
 })
+
+const gndY = computed(() => (gate.value === 'NAND' && fanIn.value === 4 ? 304 : gate.value === 'NAND' && fanIn.value === 3 ? 256 : 224))
+const svgH = computed(() => gndY.value + 26)
 </script>
 
 <template>
@@ -147,7 +150,7 @@ const nandCols = computed(() => {
     <div class="hw-mobile-scroll-hint">Swipe horizontally to inspect transistor switches, node Y, and load capacitor</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
       <svg
-        viewBox="0 0 712 250"
+        :viewBox="`0 0 712 ${svgH}`"
         class="hw-svg-diagram"
         style="min-width: 550px"
         role="img"
@@ -158,8 +161,8 @@ const nandCols = computed(() => {
         <text x="52" y="26" text-anchor="end" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">
           V_DD (1)
         </text>
-        <line x1="60" y1="224" x2="466" y2="224" stroke="var(--vp-c-text-2)" stroke-width="2.2" />
-        <text x="52" y="228" text-anchor="end" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+        <line x1="60" :y1="gndY" x2="466" :y2="gndY" stroke="var(--vp-c-text-2)" stroke-width="2.2" />
+        <text x="52" :y="gndY + 4" text-anchor="end" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
           GND (0)
         </text>
 
@@ -170,7 +173,7 @@ const nandCols = computed(() => {
           <MosfetSymbol kind="pmos" :x="210" :y="70" :active="pAOn" :gate-len="38" gate-label="A" :state-text="pAOn ? 'ON' : 'OFF'" />
 
           <line x1="210" y1="118" x2="210" y2="146" :stroke="nAOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.6 : 1.4" />
-          <line x1="210" y1="194" x2="210" y2="224" :stroke="nAOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.6 : 1.4" />
+          <line x1="210" y1="194" x2="210" :y2="gndY" :stroke="nAOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.6 : 1.4" />
           <MosfetSymbol kind="nmos" :x="210" :y="170" :active="nAOn" :gate-len="38" gate-label="A" :state-text="nAOn ? 'ON' : 'OFF'" />
 
           <line x1="210" y1="118" x2="394" y2="118" stroke="var(--hw-sig-active)" stroke-width="2.4" />
@@ -209,12 +212,29 @@ const nandCols = computed(() => {
           <line :x1="nandCols.xs[0]" y1="104" :x2="394" y2="104" stroke="var(--hw-sig-active)" stroke-width="2" />
           <line x1="394" y1="104" x2="394" y2="118" stroke="var(--hw-sig-active)" stroke-width="2.2" />
 
-          <!-- Vertical Series nMOS Stack (k transistors) -->
+          <!-- Vertical Series nMOS Stack (k transistors, wired strictly outside each [ny-24, ny+24] channel box) -->
           <line
             x1="188"
             y1="104"
             x2="188"
-            y2="224"
+            :y2="nandCols.nStepY[0] - 24"
+            :stroke="nandCols.nAllOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'"
+            :stroke-width="nandCols.nAllOn ? 2.4 : 1.3"
+          />
+          <line
+            v-if="nandCols.k === 2"
+            x1="188"
+            y1="160"
+            x2="188"
+            y2="166"
+            :stroke="nandCols.nAllOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'"
+            :stroke-width="nandCols.nAllOn ? 2.4 : 1.3"
+          />
+          <line
+            x1="188"
+            :y1="nandCols.nStepY[nandCols.nStepY.length - 1] + 24"
+            x2="188"
+            :y2="gndY"
             :stroke="nandCols.nAllOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'"
             :stroke-width="nandCols.nAllOn ? 2.4 : 1.3"
           />
@@ -243,7 +263,9 @@ const nandCols = computed(() => {
           <MosfetSymbol kind="pmos" :x="142" :y="65" :active="pAOn" :gate-len="30" gate-label="A" :state-text="pAOn ? 'ON' : 'OFF'" />
           <MosfetSymbol kind="pmos" :x="234" :y="65" :active="pBOn" :gate-len="28" gate-label="B" :state-text="pBOn ? 'ON' : 'OFF'" />
 
-          <line x1="188" y1="108" x2="188" y2="224" :stroke="nAOn && nBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nAOn && nBOn ? 2.4 : 1.3" />
+          <line x1="188" y1="108" x2="188" y2="112" :stroke="nAOn && nBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nAOn && nBOn ? 2.4 : 1.3" />
+          <line x1="188" y1="160" x2="188" y2="166" :stroke="nAOn && nBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nAOn && nBOn ? 2.4 : 1.3" />
+          <line x1="188" y1="214" x2="188" :y2="gndY" :stroke="nAOn && nBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nAOn && nBOn ? 2.4 : 1.3" />
           <MosfetSymbol kind="nmos" :x="188" :y="136" :active="nAOn" :gate-len="32" gate-label="A" :state-text="nAOn ? 'ON' : 'OFF'" />
           <MosfetSymbol kind="nmos" :x="188" :y="190" :active="nBOn" :gate-len="32" gate-label="B" :state-text="nBOn ? 'ON' : 'OFF'" />
           <circle cx="188" cy="108" r="4" fill="var(--hw-sig-active)" />
@@ -260,7 +282,7 @@ const nandCols = computed(() => {
           <MosfetSymbol kind="pmos" :x="360" :y="65" :active="midNandOut === 0" :gate-len="34" />
 
           <line x1="360" y1="118" x2="360" y2="146" :stroke="midNandOut === 1 ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 1 ? 2.4 : 1.3" />
-          <line x1="360" y1="194" x2="360" y2="224" :stroke="midNandOut === 1 ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 1 ? 2.4 : 1.3" />
+          <line x1="360" y1="194" x2="360" :y2="gndY" :stroke="midNandOut === 1 ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="midNandOut === 1 ? 2.4 : 1.3" />
           <MosfetSymbol kind="nmos" :x="360" :y="170" :active="midNandOut === 1" :gate-len="34" />
 
           <text x="368" y="40" font-size="9.5" font-weight="700" fill="var(--vp-c-text-2)">Stage 2</text>
@@ -270,13 +292,17 @@ const nandCols = computed(() => {
 
         <!-- Mode 3: NOR Gate -->
         <g v-else>
-          <line x1="188" y1="22" x2="188" y2="128" :stroke="pAOn && pBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="pAOn && pBOn ? 2.4 : 1.3" />
+          <line x1="188" y1="22" x2="188" y2="26" :stroke="pAOn && pBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="pAOn && pBOn ? 2.4 : 1.3" />
+          <line x1="188" y1="74" x2="188" y2="78" :stroke="pAOn && pBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="pAOn && pBOn ? 2.4 : 1.3" />
+          <line x1="188" y1="126" x2="188" y2="128" :stroke="pAOn && pBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="pAOn && pBOn ? 2.4 : 1.3" />
           <MosfetSymbol kind="pmos" :x="188" :y="50" :active="pAOn" :gate-len="32" gate-label="A" :state-text="pAOn ? 'ON' : 'OFF'" />
           <MosfetSymbol kind="pmos" :x="188" :y="102" :active="pBOn" :gate-len="32" gate-label="B" :state-text="pBOn ? 'ON' : 'OFF'" />
 
           <line x1="142" y1="128" x2="234" y2="128" stroke="var(--hw-sig-active)" stroke-width="2" />
-          <line x1="142" y1="128" x2="142" y2="224" :stroke="nAOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.4 : 1.3" />
-          <line x1="234" y1="128" x2="234" y2="224" :stroke="nBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nBOn ? 2.4 : 1.3" />
+          <line x1="142" y1="128" x2="142" y2="152" :stroke="nAOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.4 : 1.3" />
+          <line x1="142" y1="200" x2="142" :y2="gndY" :stroke="nAOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nAOn ? 2.4 : 1.3" />
+          <line x1="234" y1="128" x2="234" y2="152" :stroke="nBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nBOn ? 2.4 : 1.3" />
+          <line x1="234" y1="200" x2="234" :y2="gndY" :stroke="nBOn ? 'var(--hw-sig-a)' : 'var(--vp-c-divider)'" :stroke-width="nBOn ? 2.4 : 1.3" />
 
           <MosfetSymbol kind="nmos" :x="142" :y="176" :active="nAOn" :gate-len="30" gate-label="A" :state-text="nAOn ? 'ON' : 'OFF'" />
           <MosfetSymbol kind="nmos" :x="234" :y="176" :active="nBOn" :gate-len="28" gate-label="B" :state-text="nBOn ? 'ON' : 'OFF'" />
@@ -295,7 +321,7 @@ const nandCols = computed(() => {
         <line x1="412" y1="118" x2="412" y2="152" stroke="var(--hw-sig-active)" stroke-width="2" />
         <line x1="398" y1="152" x2="426" y2="152" :stroke="state.outVal ? 'var(--hw-sig-ctrl)' : 'var(--vp-c-text-2)'" stroke-width="3" />
         <line x1="398" y1="164" x2="426" y2="164" stroke="var(--vp-c-text-2)" stroke-width="3" />
-        <line x1="412" y1="164" x2="412" y2="224" stroke="var(--vp-c-text-2)" stroke-width="2" />
+        <line x1="412" y1="164" x2="412" :y2="gndY" stroke="var(--vp-c-text-2)" stroke-width="2" />
         <text x="434" y="156" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="state.outVal ? 'var(--hw-sig-ctrl)' : 'var(--vp-c-text-2)'">
           C_load
         </text>
