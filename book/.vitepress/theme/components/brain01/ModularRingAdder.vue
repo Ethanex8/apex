@@ -1,8 +1,7 @@
 <!--
-  Purpose: Enlarged 4-bit two's-complement shared addition clock with swept +B clockwise arc
-           and >=11px inner/outer slot labels.
+  Purpose: Dual-ring 4-bit two's-complement modular adder (outer unsigned U4 0..15, inner signed S4 -8..+7).
   Usage:   Embedded as <ModularRingAdder /> in Chapter 1 Section 2.5.
-  Outputs: Mobile result strip, BitToggleRow operands, swept +B arc, and concentric mod-16 dial.
+  Outputs: Mobile result strip, BitToggleRow operands, and concentric mod-16 addition clock SVG dial.
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
@@ -25,7 +24,7 @@ const OUTER_RING_RADIUS = 148
 const aBits = ref<number>(0b1011)
 const bBits = ref<number>(0b0011)
 
-const presets = [
+const signedPresets = [
   { label: '−5 + (+3) = −2', a: 0b1011, b: 0b0011 },
   { label: '+7 + (+2) wraps to −7', a: 0b0111, b: 0b0010 },
   { label: '−1 + (+1) = 0', a: 0b1111, b: 0b0001 },
@@ -94,20 +93,18 @@ const sweptArcPath = computed(() => {
 <template>
   <div class="hw-widget">
     <div class="hw-widget-header">
-      <div class="hw-widget-title">4-Bit Two's-Complement Shared Addition Clock</div>
+      <div class="hw-widget-title">Two's Complement Dual-Ring Clock (U₄ Outer &amp; S₄ Inner, mod 16)</div>
     </div>
     <p class="hw-widget-subtitle">
-      Outer labels show unsigned <code class="hw-mono">U₄</code> (0..15) and inner slots show signed <code class="hw-mono">S₄</code> (−8..+7); adding B steps clockwise along the swept +B arc for both.
+      Toggle 4-bit operands <code class="hw-mono">A</code> and <code class="hw-mono">B</code> or pick a preset to trace unsigned <code class="hw-mono">U₄</code> and signed <code class="hw-mono">S₄</code> landing on the exact same slot.
     </p>
 
-    <div class="hw-result-strip">
-      <span class="hw-mono" style="font-weight: 700; color: var(--hw-sig-active)">
-        {{ bin4(aU4) }} + {{ bin4(bU4) }} = {{ bin4(sumBits4) }}
-      </span>
-      <span class="hw-mono" style="font-weight: 700; color: var(--hw-sig-a)">
+    <div class="hw-result-strip hw-mono">
+      <span style="font-weight: 700; color: var(--hw-sig-active)">{{ bin4(aU4) }} + {{ bin4(bU4) }} = {{ bin4(sumBits4) }}</span>
+      <span style="font-weight: 700; color: var(--hw-sig-a)">
         U₄: {{ aU4 }} + {{ bU4 }} → {{ sumBits4 }} {{ unsignedOverflow ? `(wrapped ${rawSumU})` : '' }}
       </span>
-      <span class="hw-mono" style="font-weight: 700" :style="{ color: signedOverflow ? 'var(--hw-sig-critical)' : 'var(--hw-sig-a)' }">
+      <span style="font-weight: 700" :style="{ color: signedOverflow ? 'var(--hw-sig-critical)' : 'var(--hw-sig-a)' }">
         S₄: ({{ fmtS4(aS4) }}) + ({{ fmtS4(bS4) }}) → {{ fmtS4(sumS4) }} {{ signedOverflow ? '(signed overflow)' : '(exact)' }}
       </span>
     </div>
@@ -115,7 +112,7 @@ const sweptArcPath = computed(() => {
     <div style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px">
       <div class="hw-preset-pills">
         <button
-          v-for="p in presets"
+          v-for="p in signedPresets"
           :key="p.label"
           type="button"
           class="hw-btn hw-mono"
@@ -154,12 +151,15 @@ const sweptArcPath = computed(() => {
       </div>
 
       <div style="display: flex; flex-direction: column; align-items: center; gap: 6px">
-        <svg :viewBox="`0 0 ${SVG_SIZE} ${SVG_SIZE}`" style="width: 310px; height: 310px; max-width: 100%" role="img" aria-label="4-bit dual-ring modular clock with outer unsigned labels, inner signed slots, and clockwise +B arc">
+        <svg
+          :viewBox="`0 0 ${SVG_SIZE} ${SVG_SIZE}`"
+          style="width: 310px; height: 310px; max-width: 100%"
+          role="img"
+          aria-label="4-bit dual-ring modular clock with outer unsigned labels and inner signed slots"
+        >
           <HwSvgDefs prefix="ch1-ring" />
-
           <circle :cx="SVG_CENTER" :cy="SVG_CENTER" :r="INNER_RING_RADIUS" fill="none" stroke="currentColor" stroke-opacity="0.16" stroke-width="1.5" />
 
-          <!-- Swept +B clockwise arc from A to A + B -->
           <path
             v-if="sweptArcPath"
             :d="sweptArcPath"
@@ -189,15 +189,6 @@ const sweptArcPath = computed(() => {
               r="18"
               fill="none"
               stroke="var(--hw-sig-a)"
-              stroke-width="2.5"
-            />
-            <circle
-              v-if="slot.u === bU4"
-              :cx="slot.innerX"
-              :cy="slot.innerY"
-              r="15"
-              fill="none"
-              stroke="var(--hw-sig-ctrl)"
               stroke-width="2.5"
             />
             <circle
@@ -235,8 +226,9 @@ const sweptArcPath = computed(() => {
         </div>
       </div>
     </div>
-    <p class="hw-widget-caption">
-      Stepping past the +7 → −8 seam (<code class="hw-mono">0111 → 1000</code>) flips sign on <code class="hw-mono">S₄</code>, yet the binary dial lands on the exact congruence slot modulo 16.
-    </p>
+
+    <div class="hw-widget-caption">
+      Stepping past the +7 → −8 seam (0111 → 1000) flips sign on S₄, yet the binary dial lands on the identical congruence slot modulo 16.
+    </div>
   </div>
 </template>

@@ -154,10 +154,10 @@ const sim = computed(() => {
           pc = {{ sim.resumePc }}
         </text>
         <text x="632" y="84" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">
-          MIE = MPIE = 1
+          MIE ← MPIE (1)
         </text>
         <text x="632" y="106" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          MPIE = 1
+          MPIE ← 1
         </text>
         <rect x="574" y="122" width="116" height="46" rx="6" fill="var(--vp-c-bg-soft)" stroke="var(--hw-sig-a)" stroke-width="1.1" />
         <text x="632" y="142" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-sig-a)">Program Resumes</text>
@@ -169,7 +169,7 @@ const sim = computed(() => {
       </svg>
     </div>
     <p class="hw-widget-caption">
-      Vectored dispatch picks <code class="hw-mono">base + 4 × code</code> (<code class="hw-mono">base+4c</code>) only when an interrupt preempts under <code class="hw-mono">mtvec[1..0] = 1</code>; synchronous exceptions such as <code class="hw-mono">ecall</code> always enter <code class="hw-mono">base</code>.
+      Vectored dispatch picks <code class="hw-mono">base + 4 × code</code> (<code class="hw-mono">base+4c</code>) only when an interrupt preempts under <code class="hw-mono">mtvec Bits 1..0 = 1</code>; synchronous exceptions such as <code class="hw-mono">ecall</code> always enter <code class="hw-mono">base</code>.
     </p>
   </div>
 </template>

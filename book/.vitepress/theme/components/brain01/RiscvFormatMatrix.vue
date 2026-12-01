@@ -119,9 +119,9 @@ const formatRows: FormatRow[] = [
 
 const selectedRow = computed(() => formatRows.find((r) => r.id === activeFormat.value) ?? formatRows[3])
 
-// SVG layout geometry (viewBox 740 x 284)
+// SVG layout geometry (viewBox 784 x 292)
 const LABEL_W = 68
-const COL_W = 20.6
+const COL_W = 22.2
 const ROW_H = 38
 const ROW_GAP = 6
 const TOP_Y = 24
@@ -168,29 +168,38 @@ const pinnedBands = [
   <div class="hw-widget">
     <div class="hw-widget-header">
       <div class="hw-widget-title">All Six 32-Bit RISC-V Instruction Formats Aligned by Wire Column</div>
-      <div style="display: flex; flex-wrap: wrap; gap: 6px">
-        <button
-          v-for="[mode, label] in [
-            ['all', 'Show All Wires'],
-            ['regs', 'Pinned Registers (rs1/rs2/rd)'],
-            ['sign', 'Sign Wire (Bit 31)'],
-            ['imms', 'Immediate & Offset Wires'],
-          ] as const"
-          :key="mode"
-          type="button"
-          class="hw-btn"
-          :class="{ active: filterMode === mode }"
-          @click="filterMode = mode"
-        >
-          {{ label }}
-        </button>
-      </div>
+    </div>
+    <p class="hw-widget-subtitle">
+      Filter pinned register columns, Bit 31 sign wires, or immediate fields, and tap any format row to inspect its decoding contract.
+    </p>
+
+    <div class="hw-result-strip">
+      <span class="hw-mono" style="font-weight: 700; color: var(--vp-c-brand-1)">{{ selectedRow.title }}</span>
+      <span style="color: var(--vp-c-text-1)">{{ selectedRow.summary }}</span>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px">
+      <button
+        v-for="[mode, label] in [
+          ['all', 'Show All Wires'],
+          ['regs', 'Pinned Registers (rs1/rs2/rd)'],
+          ['sign', 'Sign Wire (Bit 31)'],
+          ['imms', 'Immediate & Offset Wires'],
+        ] as const"
+        :key="mode"
+        type="button"
+        class="hw-btn"
+        :class="{ active: filterMode === mode }"
+        @click="filterMode = mode"
+      >
+        {{ label }}
+      </button>
     </div>
 
     <div class="hw-mobile-scroll-hint">↔ Swipe horizontally to inspect all 32 wire columns</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
       <svg
-        viewBox="0 0 732 292"
+        viewBox="0 0 784 292"
         class="hw-svg-diagram"
         style="min-width: 550px"
         role="img"
@@ -246,7 +255,7 @@ const pinnedBands = [
           <rect
             x="2"
             :y="TOP_Y + rIdx * (ROW_H + ROW_GAP) - 2"
-            width="726"
+            width="778"
             :height="ROW_H + 4"
             rx="6"
             :fill="activeFormat === row.id ? 'var(--vp-c-brand-soft)' : 'transparent'"
@@ -324,13 +333,8 @@ const pinnedBands = [
       </svg>
     </div>
 
-    <div class="hw-mono" style="font-size: 11px; color: var(--vp-c-text-2); margin: 4px 0 6px 0">
-      Legend: <strong>Imm</strong> = Immediate bits; <strong>Off</strong> = Byte offset bits; <strong>S</strong> = Sign wire (Bit 31); <strong>11</strong> = Offset Bit 11 (Bit 7 or Bit 20); click any row to inspect.
-    </div>
-
-    <div class="hw-card" style="font-size: 13px">
-      <span style="font-weight: 700; color: var(--vp-c-brand-1)">{{ selectedRow.title }}: </span>
-      <span>{{ selectedRow.summary }}</span>
+    <div class="hw-widget-caption">
+      <strong>Legend:</strong> Imm = Immediate bits; Off = Byte offset bits; S = Sign wire (Bit 31); 11 = Offset Bit 11 (Bit 7 or Bit 20); click any row to inspect.
     </div>
   </div>
 </template>

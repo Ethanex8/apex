@@ -201,6 +201,7 @@ book:
       - brain-01
       review_packs:
       - digital_hw
+      audited_rules: '3c190de5'
     - id: ch-02
       number: 2
       slug: 02_combinational_and_sequential_logic
@@ -681,6 +682,11 @@ book:
       - sight-26
       - sight-27
       - sight-28
+  appendices:
+  - id: app-rv32-ref
+    title: Appendix A — RV32IM, Zicsr, Xapex & MMIO Reference
+    system: brain
+    path: systems/brain/reference/rv32_reference.md
 steps:
 - id: brain-01
   system: brain

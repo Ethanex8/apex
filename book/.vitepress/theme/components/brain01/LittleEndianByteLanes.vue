@@ -18,10 +18,10 @@ const ops: { id: LoadOp; label: string; width: 1 | 2 | 4 }[] = [
 ]
 
 const lanes = [
-  { offset: 0, addr: '0x1000_0000', hex: '0xFF', val: 0xff, bits: 'Bits 7..0', bitRangeX: 525 },
-  { offset: 1, addr: '0x1000_0001', hex: '0x80', val: 0x80, bits: 'Bits 15..8', bitRangeX: 395 },
-  { offset: 2, addr: '0x1000_0002', hex: '0x22', val: 0x22, bits: 'Bits 23..16', bitRangeX: 265 },
-  { offset: 3, addr: '0x1000_0003', hex: '0x11', val: 0x11, bits: 'Bits 31..24', bitRangeX: 135 },
+  { offset: 0, addr: '0x1000_0000', hex: '0xFF', val: 0xff, bits: 'Bits 7..0', bitRangeX: 525, exitX: 503, enterX: 113 },
+  { offset: 1, addr: '0x1000_0001', hex: '0x80', val: 0x80, bits: 'Bits 15..8', bitRangeX: 395, exitX: 383, enterX: 253 },
+  { offset: 2, addr: '0x1000_0002', hex: '0x22', val: 0x22, bits: 'Bits 23..16', bitRangeX: 265, exitX: 277, enterX: 407 },
+  { offset: 3, addr: '0x1000_0003', hex: '0x11', val: 0x11, bits: 'Bits 31..24', bitRangeX: 135, exitX: 157, enterX: 547 },
 ]
 
 const selectedOp = ref<LoadOp>('lb')
@@ -161,10 +161,13 @@ const resultState = computed(() => {
           </text>
         </g>
 
-        <!-- Orthogonal routing wires cleanly in unobstructed gap y=68..112 -->
-        <g v-for="lane in lanes" :key="`map-${lane.offset}`">
+        <!-- Orthogonal routing wires with distinct staggered channels (active lanes drawn last) -->
+        <g
+          v-for="lane in [...lanes].sort((a, b) => Number(resultState.activeOffsets.includes(a.offset)) - Number(resultState.activeOffsets.includes(b.offset)))"
+          :key="`map-${lane.offset}`"
+        >
           <path
-            :d="`M ${lane.bitRangeX} 68 L ${lane.bitRangeX} ${80 + lane.offset * 7} L ${135 + lane.offset * 130} ${80 + lane.offset * 7} L ${135 + lane.offset * 130} 114`"
+            :d="`M ${lane.exitX} 68 L ${lane.exitX} ${79 + lane.offset * 7} L ${lane.enterX} ${79 + lane.offset * 7} L ${lane.enterX} 115`"
             fill="none"
             :stroke="resultState.activeOffsets.includes(lane.offset) ? (resultState.aligned ? 'var(--hw-sig-a)' : 'var(--hw-sig-critical)') : 'var(--vp-c-text-3)'"
             :stroke-width="resultState.activeOffsets.includes(lane.offset) ? 2.2 : 1.3"
