@@ -1,0 +1,38 @@
+name: Push Orphan gh-pages Commit
+description: Stage changes in a checked-out gh-pages directory, force-push a single orphan commit when dirty, and strip .git before Pages upload.
+inputs:
+  path:
+    description: Local checkout path of the gh-pages branch
+    required: false
+    default: _gh_pages
+  commit-message:
+    description: Commit message for the orphan gh-pages commit
+    required: true
+outputs:
+  changed:
+    description: Whether gh-pages had staged changes and was pushed ('true' or 'false')
+    value: ${{ steps.push.outputs.changed }}
+runs:
+  using: composite
+  steps:
+    - id: push
+      shell: bash
+      env:
+        PAGES_DIR: ${{ inputs.path }}
+        COMMIT_MSG: ${{ inputs.commit-message }}
+      run: |
+        set -euo pipefail
+        git -C "${PAGES_DIR}" add -A
+        if ! git -C "${PAGES_DIR}" diff --cached --quiet; then
+          git -C "${PAGES_DIR}" config user.name "github-actions[bot]"
+          git -C "${PAGES_DIR}" config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C "${PAGES_DIR}" checkout --orphan gh-pages-tmp
+          git -C "${PAGES_DIR}" add -A
+          git -C "${PAGES_DIR}" commit -m "${COMMIT_MSG}"
+          git -C "${PAGES_DIR}" branch -M gh-pages-tmp gh-pages
+          git -C "${PAGES_DIR}" push --force origin gh-pages
+          echo "changed=true" >> "${GITHUB_OUTPUT}"
+        else
+          echo "changed=false" >> "${GITHUB_OUTPUT}"
+        fi
+        rm -rf "${PAGES_DIR}/.git"

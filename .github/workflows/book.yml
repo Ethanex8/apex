@@ -30,13 +30,6 @@ jobs:
         with:
           fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: book/package-lock.json
-
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
@@ -58,12 +51,10 @@ jobs:
           echo "APEX_PR_META_FILE=/tmp/apex-pr-review-meta.json" >> "${GITHUB_ENV}"
 
       - name: Build VitePress textbook
-        env:
-          BOOK_BASE: ${{ github.event_name == 'pull_request' && format('/{0}/pr-{1}/', github.event.repository.name, github.event.pull_request.number) || format('/{0}/', github.event.repository.name) }}
-          GITHUB_REF_NAME: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'main' }}
-        run: |
-          npm --prefix book ci
-          npm --prefix book run build
+        uses: ./.github/actions/build-book
+        with:
+          book-base: ${{ github.event_name == 'pull_request' && format('/{0}/pr-{1}/', github.event.repository.name, github.event.pull_request.number) || format('/{0}/', github.event.repository.name) }}
+          ref-name: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || 'main' }}
 
       - name: Checkout gh-pages state
         uses: actions/checkout@v4
@@ -72,7 +63,7 @@ jobs:
           path: _gh_pages
           fetch-depth: 1
 
-      - name: Update root or PR preview directory on gh-pages
+      - name: Stage root or PR preview directory on gh-pages
         env:
           IS_PR: ${{ github.event_name == 'pull_request' }}
           PR_NUM: ${{ github.event.pull_request.number }}
@@ -82,24 +73,16 @@ jobs:
             rm -rf "_gh_pages/pr-${PR_NUM}"
             mkdir -p "_gh_pages/pr-${PR_NUM}"
             cp -a book/.vitepress/dist/. "_gh_pages/pr-${PR_NUM}/"
-            COMMIT_MSG="deploy: update PR #${PR_NUM} textbook preview (${GITHUB_SHA::7})"
           else
             find _gh_pages -mindepth 1 -maxdepth 1 ! -name '.git' ! -name 'pr-*' -exec rm -rf {} +
             cp -a book/.vitepress/dist/. _gh_pages/
-            COMMIT_MSG="deploy: update main textbook (${GITHUB_SHA::7})"
           fi
           touch _gh_pages/.nojekyll
-          git -C _gh_pages add -A
-          if ! git -C _gh_pages diff --cached --quiet; then
-            git -C _gh_pages config user.name "github-actions[bot]"
-            git -C _gh_pages config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git -C _gh_pages checkout --orphan gh-pages-tmp
-            git -C _gh_pages add -A
-            git -C _gh_pages commit -m "${COMMIT_MSG}"
-            git -C _gh_pages branch -M gh-pages-tmp gh-pages
-            git -C _gh_pages push --force origin gh-pages
-          fi
-          rm -rf _gh_pages/.git
+
+      - name: Commit and push gh-pages state
+        uses: ./.github/actions/push-gh-pages
+        with:
+          commit-message: "${{ github.event_name == 'pull_request' && format('deploy: update PR #{0} textbook preview ({1})', github.event.pull_request.number, github.sha) || format('deploy: update main textbook ({0})', github.sha) }}"
 
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
@@ -123,26 +106,15 @@ jobs:
           fetch-depth: 1
 
       - name: Remove closed PR preview directory
-        id: prune
         env:
           PR_NUM: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          if [ -d "_gh_pages/pr-${PR_NUM}" ]; then
-            rm -rf "_gh_pages/pr-${PR_NUM}"
-            git -C _gh_pages config user.name "github-actions[bot]"
-            git -C _gh_pages config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git -C _gh_pages checkout --orphan gh-pages-tmp
-            git -C _gh_pages add -A
-            git -C _gh_pages commit -m "deploy: remove closed PR #${PR_NUM} preview"
-            git -C _gh_pages branch -M gh-pages-tmp gh-pages
-            git -C _gh_pages push --force origin gh-pages
-            rm -rf _gh_pages/.git
-            echo "changed=true" >> "${GITHUB_OUTPUT}"
-          else
-            rm -rf _gh_pages/.git
-            echo "changed=false" >> "${GITHUB_OUTPUT}"
-          fi
+        run: rm -rf "_gh_pages/pr-${PR_NUM}"
+
+      - name: Commit and push gh-pages cleanup
+        id: prune
+        uses: ./.github/actions/push-gh-pages
+        with:
+          commit-message: "deploy: remove closed PR #${{ github.event.pull_request.number }} preview"
 
       - name: Upload Pages Artifact
         if: steps.prune.outputs.changed == 'true'

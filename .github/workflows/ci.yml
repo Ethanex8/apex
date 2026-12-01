@@ -31,13 +31,6 @@ jobs:
           echo "${{ github.workspace }}/.tools/.venv/bin" >> "$GITHUB_PATH"
           echo "${{ github.workspace }}/.tools/oss-cad-suite/bin" >> "$GITHUB_PATH"
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: "npm"
-          cache-dependency-path: book/package-lock.json
-
       - name: Run static AST, Ruff, and ShellCheck quality gate
         run: python3 scripts/check_code.py
 
@@ -48,12 +41,10 @@ jobs:
           uv run --with pyyaml python3 scripts/build.py --check
 
       - name: Build VitePress interactive textbook (strict link & math check)
-        env:
-          BOOK_BASE: /${{ github.event.repository.name }}/
-          GITHUB_REF_NAME: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.ref_name }}
-        run: |
-          npm --prefix book ci
-          npm --prefix book run build
+        uses: ./.github/actions/build-book
+        with:
+          book-base: /${{ github.event.repository.name }}/
+          ref-name: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.ref_name }}
 
       - name: Run PR inline review TypeScript unit tests
         run: node --test book/.vitepress/theme/review/review.test.mts
@@ -65,11 +56,8 @@ jobs:
 
       - name: Run repo tooling unit tests with >=95% line coverage
         run: >
-          PYTHONPATH=scripts uv run --with pytest --with pytest-cov --with pyyaml --with playwright
-          pytest -v --cov=code_anchors --cov=sync_book --cov=check_book --cov=check_code
-          --cov=check_visuals --cov=harvest_feedback --cov=build --cov=step
-          --cov=build_review_plan --cov=chapter_index --cov=export_pr_review_meta
-          --cov=watch_pr_feedback --cov=eval_rubrics --cov-report=term-missing --cov-fail-under=95 scripts/tests/
+          uv run --with-requirements requirements-dev.txt
+          pytest -v --cov=scripts --cov-report=term-missing --cov-fail-under=95
 
       - name: Run pure-Python subsystem test suites with >=95% line coverage
         run: |
@@ -95,4 +83,3 @@ jobs:
         run: |
           make -C systems/brain/tb MODULE=test_alu
           yosys -q -p "read_verilog -sv systems/brain/rtl/core/alu.sv; synth_gowin -top alu; check -assert"
-
