@@ -12,7 +12,7 @@ A full-stack robotics platform engineered from first principles—comprising a c
 
 **Current Focus**: **`brain-03`** (🛋️ Couch · ⬜ Pending) — **32x32 CPU Register File & Instruction Constant Sign-Extender**
 
-- **First Principles**: Clock-edge flip-flop storage, non-blocking (`<=`) synchronous assignment, why signal propagation must beat the clock period (`T_clk >= t_pcq + t_pd + t_setup`), and FPGA lookup-table RAM vs. flip-flop synthesis
+- **First Principles**: Clock-edge flip-flop storage, non-blocking (`<=`) synchronous assignment, why signal propagation must beat the clock period (`T_clk >= t_pcq + t_pd + t_setup`), FPGA lookup-table RAM vs. flip-flop synthesis, and referencing Chapter 1 sign-extension math while wiring imm_gen.sv bit slices without re-derivation
 - **Verification Gate**: `make -C systems/brain/tb MODULE=test_regfile_imm`
 
 ```bash

@@ -35,7 +35,7 @@ const presets: CmpPreset[] = [
     label: '−1 vs +5',
     a: 0xffff_ffff,
     b: 0x0000_0005,
-    note: 'Bit pattern 0xFFFF_FFFF means −1 (< 5) under SLT = 1, yet 4,294,967,295 (> 5) under SLTU = 0.',
+    note: 'Bit pattern 0xFFFF_FFFF means −1 (< 5) under SLT = 1, yet 2³² − 1 (> 5) under SLTU = 0.',
   },
   {
     label: 'INT32_MAX vs −1',

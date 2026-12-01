@@ -63,13 +63,13 @@ const fullCout = computed(() => (halfAnd.value | fullAnd2.value ? 1 : 0))
         </text>
 
         <!-- Half Adder wires -->
-        <line x1="56" y1="64" x2="114" y2="64" :stroke="aBit ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.6" />
+        <line x1="56" y1="64" x2="113" y2="64" :stroke="aBit ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.6" />
         <circle cx="72" cy="64" r="2.6" fill="var(--hw-sig-a)" />
         <path d="M 72 64 L 72 134 L 108 134" fill="none" :stroke="aBit ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.6" />
 
         <line x1="56" y1="148" x2="108" y2="148" :stroke="bBit ? 'var(--hw-sig-b)' : 'var(--vp-c-text-3)'" stroke-width="1.6" />
         <circle cx="86" cy="148" r="2.6" fill="var(--hw-sig-b)" />
-        <path d="M 86 148 L 86 80 L 114 80" fill="none" :stroke="bBit ? 'var(--hw-sig-b)' : 'var(--vp-c-text-3)'" stroke-width="1.6" />
+        <path d="M 86 148 L 86 80 L 112 80" fill="none" :stroke="bBit ? 'var(--hw-sig-b)' : 'var(--vp-c-text-3)'" stroke-width="1.6" />
 
         <LogicGateSymbol
           type="XOR"
@@ -115,13 +115,13 @@ const fullCout = computed(() => (halfAnd.value | fullAnd2.value ? 1 : 0))
         </text>
 
         <!-- Primary input fanout wires inside FA -->
-        <line x1="316" y1="58" x2="368" y2="58" :stroke="aBit ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
+        <line x1="316" y1="58" x2="366" y2="58" :stroke="aBit ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
         <circle cx="332" cy="58" r="2.5" fill="var(--hw-sig-a)" />
         <path d="M 332 58 L 332 162 L 362 162" fill="none" :stroke="aBit ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
 
         <line x1="316" y1="92" x2="344" y2="92" :stroke="bBit ? 'var(--hw-sig-b)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
         <circle cx="344" cy="92" r="2.5" fill="var(--hw-sig-b)" />
-        <path d="M 344 92 L 344 74 L 368 74" fill="none" :stroke="bBit ? 'var(--hw-sig-b)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
+        <path d="M 344 92 L 344 74 L 366 74" fill="none" :stroke="bBit ? 'var(--hw-sig-b)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
         <path d="M 344 92 L 344 178 L 362 178" fill="none" :stroke="bBit ? 'var(--hw-sig-b)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
 
         <!-- Stage 1 FA Gates -->
@@ -145,10 +145,10 @@ const fullCout = computed(() => (halfAnd.value | fullAnd2.value ? 1 : 0))
         <!-- c_i routing to XOR2 and AND2 -->
         <line x1="322" y1="134" x2="458" y2="134" :stroke="cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
         <circle cx="436" cy="134" r="2.5" fill="var(--hw-sig-carry)" />
-        <path d="M 436 134 L 436 82 L 464 82" fill="none" :stroke="cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
+        <path d="M 436 134 L 436 82 L 462 82" fill="none" :stroke="cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
 
         <!-- halfXor wire to XOR2 and AND2 -->
-        <line x1="410" y1="66" x2="464" y2="66" :stroke="halfXor ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
+        <line x1="410" y1="66" x2="462" y2="66" :stroke="halfXor ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
         <circle cx="426" cy="66" r="2.5" fill="var(--hw-sig-a)" />
         <path d="M 426 66 L 426 118 L 458 118" fill="none" :stroke="halfXor ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
 

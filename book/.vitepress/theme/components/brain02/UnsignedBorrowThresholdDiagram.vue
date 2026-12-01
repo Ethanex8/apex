@@ -1,8 +1,8 @@
 <!--
   Purpose: Scaled 33-bit integer number-line diagram for unsigned comparison (SLTU = ~carry_out)
-           showing S_33 = 2^32 + (a - b) across [0, 2^33] with exact boundary ticks at 0, 2^32, 2^33.
+           showing Σ₃₃ = 2^32 + (a - b) across [0, 2^33] plus a zoomed 2^32 ± 8 boundary inset.
   Usage:   Embedded as <UnsignedBorrowThresholdDiagram /> in Chapter 2 Section 3.
-  Outputs: Presets, mobile-first readout strip, and scaled number-line SVG with underscore hex.
+  Outputs: Presets, mobile-first readout strip, and scaled number-line SVG with zoomed boundary inset.
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
@@ -48,6 +48,19 @@ const calc = computed(() => {
   // Axis spans [0, 2^33] horizontally across x in [50, 650] with 2^32 at exact center x=350.
   const frac = s33 / (2 * TWO32)
   const markerX = Math.max(56, Math.min(644, 50 + frac * 600))
+  // Zoomed inset covers [2^32 - 8, 2^32 + 8] across x in [230, 470] (15 px per integer step).
+  const inZoomRange = diff >= -8 && diff <= 8
+  const zoomX = inZoomRange ? 350 + diff * 15 : diff < -8 ? 230 : 470
+  const zoomLabel =
+    diff === 0
+      ? 'Σ₃₃ = 2³² (on boundary)'
+      : diff > 0
+        ? diff <= 8
+          ? `Σ₃₃ = 2³² + ${diff}`
+          : 'out right (> 2³² + 8) ▶'
+        : diff >= -8
+          ? `Σ₃₃ = 2³² − ${Math.abs(diff)}`
+          : '◀ out left (< 2³² − 8)'
   return {
     a,
     b,
@@ -58,6 +71,9 @@ const calc = computed(() => {
     carryOut,
     ltUnsigned,
     markerX,
+    inZoomRange,
+    zoomX,
+    zoomLabel,
   }
 })
 </script>
@@ -68,7 +84,7 @@ const calc = computed(() => {
       <div class="hw-widget-title">Unsigned Comparison Threshold (Bit 32 Carry Out)</div>
     </div>
     <div class="hw-widget-subtitle">
-      Compare pairs across [0, 2³³] to see S₃₃ = 2³² + (a − b) land below or at threshold 2³²
+      Compare pairs across [0, 2³³] and the zoomed 2³² ± 8 window to see Σ₃₃ = 2³² + (a − b) cross 2³²
     </div>
 
     <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px">
@@ -85,7 +101,7 @@ const calc = computed(() => {
     </div>
 
     <div class="hw-result-strip hw-mono">
-      <span style="color: var(--vp-c-text-1)">S₃₃ = {{ calc.s33Label }} ({{ calc.s33Hex }})</span>
+      <span style="color: var(--vp-c-text-1)">Σ₃₃ = {{ calc.s33Label }} ({{ calc.s33Hex }})</span>
       <span :style="{ color: calc.carryOut === 0 ? 'var(--hw-sig-carry)' : 'var(--hw-sig-a)', fontWeight: 700 }">
         carry_out={{ calc.carryOut }} → lt_unsigned={{ calc.ltUnsigned }}
       </span>
@@ -94,11 +110,11 @@ const calc = computed(() => {
     <div class="hw-mobile-scroll-hint">Swipe horizontally to view the scaled 33-bit number line</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
       <svg
-        viewBox="0 0 700 170"
+        viewBox="0 0 700 236"
         class="hw-svg-diagram"
         style="min-width: 540px"
         role="img"
-        aria-label="Scaled 33-bit number line from 0 to 2^33 with center threshold tick at 2^32"
+        aria-label="Scaled 33-bit number line from 0 to 2^33 with center threshold tick at 2^32 and zoomed boundary inset"
       >
         <!-- Zone Highlights above Number Line -->
         <rect
@@ -112,7 +128,7 @@ const calc = computed(() => {
           :stroke-width="calc.carryOut === 0 ? 1.8 : 1"
         />
         <text x="200" y="58" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-sig-carry)">
-          Borrow Zone: a &lt; b (S₃₃ &lt; 2³²)
+          Borrow Zone: a &lt; b (Σ₃₃ &lt; 2³²)
         </text>
         <text x="200" y="76" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
           Bit 32 = 0 ⇒ lt_unsigned = 1
@@ -129,7 +145,7 @@ const calc = computed(() => {
           :stroke-width="calc.carryOut === 1 ? 1.8 : 1"
         />
         <text x="500" y="58" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-sig-a)">
-          No-Borrow Zone: a ≥ b (S₃₃ ≥ 2³²)
+          No-Borrow Zone: a ≥ b (Σ₃₃ ≥ 2³²)
         </text>
         <text x="500" y="76" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
           Bit 32 = 1 ⇒ lt_unsigned = 0
@@ -156,14 +172,48 @@ const calc = computed(() => {
         <circle :cx="calc.markerX" cy="112" r="5.5" :fill="calc.carryOut === 0 ? 'var(--hw-sig-carry)' : 'var(--hw-sig-a)'" stroke="var(--vp-c-bg)" stroke-width="1.2" />
         <text
           :x="calc.markerX"
-          y="156"
+          y="155"
           text-anchor="middle"
           font-size="9.5"
           font-weight="700"
           font-family="var(--vp-font-family-mono)"
           :fill="calc.carryOut === 0 ? 'var(--hw-sig-carry)' : 'var(--hw-sig-a)'"
         >
-          S₃₃ = {{ calc.s33Hex }}
+          Σ₃₃ = {{ calc.s33Hex }}
+        </text>
+
+        <!-- Magnifier connectors + Zoomed 2^32 ± 8 Boundary Inset -->
+        <line x1="344" y1="160" x2="150" y2="176" stroke="var(--vp-c-divider)" stroke-width="1" stroke-dasharray="3,2" />
+        <line x1="356" y1="160" x2="550" y2="176" stroke="var(--vp-c-divider)" stroke-width="1" stroke-dasharray="3,2" />
+        <rect x="150" y="176" width="400" height="54" rx="6" fill="var(--vp-c-bg-soft)" stroke="var(--vp-c-divider)" />
+        <text x="160" y="209" font-size="9.5" font-weight="700" fill="var(--vp-c-text-2)">
+          Zoom (±8)
+        </text>
+        <line x1="230" y1="206" x2="470" y2="206" stroke="var(--vp-c-text-2)" stroke-width="1.6" />
+        <line x1="230" y1="201" x2="230" y2="211" stroke="var(--vp-c-text-3)" stroke-width="1.4" />
+        <line x1="350" y1="196" x2="350" y2="214" stroke="var(--hw-sig-active)" stroke-width="1.8" stroke-dasharray="3,2" />
+        <line x1="470" y1="201" x2="470" y2="211" stroke="var(--vp-c-text-3)" stroke-width="1.4" />
+        <text x="230" y="191" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">2³²−8</text>
+        <text x="350" y="191" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">2³²</text>
+        <text x="470" y="191" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">2³²+8</text>
+        <circle
+          :cx="calc.zoomX"
+          cy="206"
+          r="5"
+          :fill="calc.carryOut === 0 ? 'var(--hw-sig-carry)' : 'var(--hw-sig-a)'"
+          stroke="var(--vp-c-bg)"
+          stroke-width="1.2"
+        />
+        <text
+          :x="calc.zoomX"
+          y="223"
+          text-anchor="middle"
+          font-size="9.5"
+          font-weight="700"
+          font-family="var(--vp-font-family-mono)"
+          :fill="calc.carryOut === 0 ? 'var(--hw-sig-carry)' : 'var(--hw-sig-a)'"
+        >
+          {{ calc.zoomLabel }}
         </text>
       </svg>
     </div>

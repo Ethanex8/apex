@@ -221,27 +221,6 @@ const tree = computed(() => {
             :marker-end="blk.gGroup || blk.pGroup ? 'url(#cla-arrow-a)' : 'url(#cla-arrow-muted)'"
           />
 
-          <!-- Carry fanout down from Root Lookahead into each block's own Phase 3 stub -->
-          <line
-            :x1="blk.x + 71"
-            y1="172"
-            :x2="blk.x + 71"
-            y2="200"
-            :stroke="blk.cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'"
-            :stroke-width="selectedBlock === blk.blk || blk.cIn ? 2 : 1.2"
-            :marker-end="blk.cIn ? 'url(#cla-arrow-ctrl)' : 'url(#cla-arrow-muted)'"
-          />
-          <text
-            :x="blk.x + 79"
-            y="191"
-            font-size="9.5"
-            font-weight="700"
-            font-family="var(--vp-font-family-mono)"
-            :fill="blk.cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'"
-          >
-            c{{ blk.blk * 4 }}={{ blk.cIn }}
-          </text>
-
           <!-- Phase 3 Per-Block Stub (each block consumes ONLY its own boundary carry c_{4k}) -->
           <rect
             :x="blk.x"
@@ -312,7 +291,7 @@ const tree = computed(() => {
           />
           <text
             :x="lbl.x"
-            y="159"
+            y="158"
             text-anchor="middle"
             font-size="9.5"
             font-weight="700"
@@ -320,6 +299,27 @@ const tree = computed(() => {
             :fill="lbl.val ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-2)'"
           >
             {{ lbl.name }} = {{ lbl.val }}
+          </text>
+        </g>
+
+        <!-- Orthogonal carry fanout from exact Phase 2 pin bottoms (y=166) to Phase 3 block stubs -->
+        <g v-for="blk in tree.blocks" :key="`fanout-${blk.blk}`">
+          <path
+            :d="`M ${[628, 504, 380, 256][blk.blk]} 166 L ${[628, 504, 380, 256][blk.blk]} 182 L ${blk.x + 71} 182 L ${blk.x + 71} 200`"
+            fill="none"
+            :stroke="blk.cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'"
+            :stroke-width="selectedBlock === blk.blk || blk.cIn ? 2 : 1.2"
+            :marker-end="blk.cIn ? 'url(#cla-arrow-ctrl)' : 'url(#cla-arrow-muted)'"
+          />
+          <text
+            :x="blk.x + 79"
+            y="196"
+            font-size="9.5"
+            font-weight="700"
+            font-family="var(--vp-font-family-mono)"
+            :fill="blk.cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'"
+          >
+            c{{ blk.blk * 4 }}={{ blk.cIn }}
           </text>
         </g>
         <!-- Explicit c16 carry-out arrow exiting left from Phase 2 -->
@@ -339,7 +339,7 @@ const tree = computed(() => {
         <!-- Phase 3 (Bottom): Selected Block Internal Carries & Parallel XOR Sum Ladder -->
         <rect x="44" y="250" width="668" height="142" rx="8" fill="var(--vp-c-bg)" stroke="var(--hw-sig-active)" stroke-width="1.5" />
         <text x="378" y="270" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-sig-active)">
-          Phase 3 Inspect: Block {{ tree.detail.blk }} ({{ tree.detail.range }}) Internal Carries &amp; XOR Sum Ladder (sᵢ = Pᵢ ⊕ cᵢ)
+          Block {{ tree.detail.blk }} ({{ tree.detail.range }}) Detail: Phase 2 Intra-Block Carries &amp; Phase 3 XOR Sum Ladder (sᵢ = Pᵢ ⊕ cᵢ)
         </text>
 
         <g v-for="(bitObj, idx) in tree.detail.bits" :key="`det-bit-${bitObj.bit}`">
