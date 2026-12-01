@@ -1,0 +1,7 @@
+mypy
+playwright
+pytest
+pytest-cov
+pyyaml
+ruff
+types-PyYAML

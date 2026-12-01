@@ -1,0 +1,27 @@
+name: Build VitePress Textbook
+description: Set up Node.js 22 with npm caching, install book dependencies, and build the VitePress textbook.
+inputs:
+  book-base:
+    description: Base URL path for VitePress build (e.g. /apex/ or /apex/pr-12/)
+    required: true
+  ref-name:
+    description: Git commit SHA or branch name injected into GITHUB_REF_NAME
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: "22"
+        cache: "npm"
+        cache-dependency-path: book/package-lock.json
+
+    - name: Install dependencies and build VitePress textbook
+      shell: bash
+      env:
+        BOOK_BASE: ${{ inputs.book-base }}
+        GITHUB_REF_NAME: ${{ inputs.ref-name }}
+      run: |
+        npm --prefix book ci
+        npm --prefix book run build

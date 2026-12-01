@@ -7,8 +7,8 @@ set -euo pipefail
 # Purpose:
 #   Downloads the prebuilt YosysHQ OSS CAD Suite (Verilator digital simulator,
 #   Yosys hardware compiler, nextpnr-himbaechel Gowin FPGA placer/router, and
-#   Icarus Verilog) plus a Python virtual environment (pytest, cocotb, pyyaml)
-#   into `<repo>/.tools/` (gitignored) without modifying system directories.
+#   Icarus Verilog) plus a Python virtual environment (pytest, pytest-cov, cocotb,
+#   pyyaml) into `<repo>/.tools/` (gitignored) without modifying system directories.
 #
 # Usage:
 #   bash systems/brain/scripts/setup_tools.sh
@@ -69,18 +69,27 @@ detect_platform() {
   echo "${os_part}-${arch_part}"
 }
 
-# Download and extract the prebuilt OSS CAD Suite tarball into `.tools/` if the
-# required simulator/FPGA binaries are not already present. Safe to re-run.
-install_oss_cad_suite() {
-  local platform tag stamp asset_name url archive_path
-  platform="$(detect_platform)"
+# Return 0 iff all required OSS CAD Suite binaries are installed and executable.
+has_oss_cad_bins() {
+  local bin
+  for bin in verilator yosys nextpnr-himbaechel iverilog; do
+    [[ -x "${OSS_CAD_DIR}/bin/${bin}" ]] || return 1
+  done
+}
 
-  if [[ -x "${OSS_CAD_DIR}/bin/verilator" && -x "${OSS_CAD_DIR}/bin/yosys" && -x "${OSS_CAD_DIR}/bin/nextpnr-himbaechel" ]]; then
-    echo "[setup_tools] oss-cad-suite already installed at ${OSS_CAD_DIR}"
+# Download and extract the prebuilt OSS CAD Suite tarball into `.tools/` if the
+# required simulator/FPGA binaries are missing or the requested tag changed.
+install_oss_cad_suite() {
+  local platform tag stamp asset_name url archive_path tag_file
+  platform="$(detect_platform)"
+  tag="${OSS_CAD_TAG:-${PINNED_TAG}}"
+  tag_file="${OSS_CAD_DIR}/.oss_cad_tag"
+
+  if has_oss_cad_bins && [[ -f "${tag_file}" && "$(<"${tag_file}")" == "${tag}" ]]; then
+    echo "[setup_tools] oss-cad-suite (${tag}) already installed at ${OSS_CAD_DIR}"
     return 0
   fi
 
-  tag="${OSS_CAD_TAG:-${PINNED_TAG}}"
   stamp="${tag//-/}"
   asset_name="oss-cad-suite-${platform}-${stamp}.tgz"
   url="https://github.com/YosysHQ/oss-cad-suite-build/releases/download/${tag}/${asset_name}"
@@ -96,14 +105,15 @@ install_oss_cad_suite() {
   tar -xzf "${archive_path}" -C "${TOOLS_DIR}"
   rm -f "${archive_path}"
 
-  if [[ ! -x "${OSS_CAD_DIR}/bin/verilator" ]]; then
-    echo "ERROR: verilator not found after extracting oss-cad-suite" >&2
+  if ! has_oss_cad_bins; then
+    echo "ERROR: required binaries (verilator, yosys, nextpnr-himbaechel, iverilog) not found after extract" >&2
     exit 1
   fi
+  printf '%s\n' "${tag}" > "${tag_file}"
 }
 
 # Create `.tools/.venv` using `uv` and install the Python testbench (`tb/`)
-# dependencies: pytest (test runner), cocotb (Python-to-Verilator bridge),
+# dependencies: pytest, pytest-cov, cocotb (Python-to-Verilator bridge),
 # and pyyaml (roadmap/config validation). Requires `uv` on PATH.
 install_testbench_python_env() {
   if ! command -v uv >/dev/null 2>&1; then
@@ -111,15 +121,15 @@ install_testbench_python_env() {
     exit 1
   fi
 
-  if [[ -x "${VENV_DIR}/bin/pytest" ]] && "${VENV_DIR}/bin/python" -c "import cocotb, yaml" >/dev/null 2>&1; then
+  if [[ -x "${VENV_DIR}/bin/pytest" ]] && "${VENV_DIR}/bin/python" -c "import cocotb, pytest_cov, yaml" >/dev/null 2>&1; then
     echo "[setup_tools] Python testbench venv already ready at ${VENV_DIR}"
     return 0
   fi
 
   mkdir -p "${TOOLS_DIR}"
-  echo "[setup_tools] Creating ${VENV_DIR} with uv (pytest + cocotb + pyyaml) ..."
+  echo "[setup_tools] Creating ${VENV_DIR} with uv (pytest + pytest-cov + cocotb + pyyaml) ..."
   uv venv --allow-existing "${VENV_DIR}"
-  uv pip install --python "${VENV_DIR}/bin/python" pytest cocotb pyyaml
+  uv pip install --python "${VENV_DIR}/bin/python" pytest pytest-cov cocotb pyyaml
 }
 
 # Generate `.tools/env.sh` so callers can source a single file to place all
@@ -137,16 +147,24 @@ EOF
 # Source the generated env file and print installed versions to confirm every
 # required binary and Python package resolves cleanly.
 verify_tools() {
+  local v_verilator v_yosys v_nextpnr v_iverilog v_pytest v_cocotb
   # ENV_FILE is generated at runtime above; tell ShellCheck linter (SC1090) not to chase a dynamic path.
   # shellcheck source=/dev/null
   source "${ENV_FILE}"
+  # Assign before expanding `${out%%$'\n'*}` so `set -e` fails fast on any broken tool or SIGPIPE-prone pipe.
+  v_verilator="$(verilator --version)"
+  v_yosys="$(yosys -V)"
+  v_nextpnr="$(nextpnr-himbaechel --version 2>&1)"
+  v_iverilog="$(iverilog -V)"
+  v_pytest="$(pytest --version)"
+  v_cocotb="$("${VENV_DIR}/bin/python" -c 'import cocotb, pytest_cov, yaml; print(cocotb.__version__)')"
   echo "[setup_tools] Tool versions:"
-  echo "  verilator         : $(verilator --version | head -n 1)"
-  echo "  yosys             : $(yosys -V | head -n 1)"
-  echo "  nextpnr-himbaechel: $(nextpnr-himbaechel --version 2>&1 | head -n 1)"
-  echo "  iverilog          : $(iverilog -V | head -n 1)"
-  echo "  pytest            : $(pytest --version | head -n 1)"
-  echo "  cocotb            : $("${VENV_DIR}/bin/python" -c 'import cocotb; print(cocotb.__version__)')"
+  echo "  verilator         : ${v_verilator%%$'\n'*}"
+  echo "  yosys             : ${v_yosys%%$'\n'*}"
+  echo "  nextpnr-himbaechel: ${v_nextpnr%%$'\n'*}"
+  echo "  iverilog          : ${v_iverilog%%$'\n'*}"
+  echo "  pytest            : ${v_pytest%%$'\n'*}"
+  echo "  cocotb            : ${v_cocotb%%$'\n'*}"
 }
 
 install_oss_cad_suite

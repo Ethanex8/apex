@@ -16,10 +16,10 @@ A full-stack robotics platform engineered from first principles—comprising a c
 - **Verification Gate**: `make -C systems/brain/tb MODULE=test_regfile_imm`
 
 ```bash
-python3 scripts/step.py status          # Progress across all 6 subsystems
-python3 scripts/step.py next            # Inspect next pending step & verification gate
-python3 scripts/check_code.py           # Run AST docstring/modularity, Ruff, and ShellCheck gates
-python3 scripts/build.py --check        # Validate roadmap invariants, book sync & doc consistency
+uv run --with pyyaml python3 scripts/step.py status   # Progress across all 6 subsystems
+uv run --with pyyaml python3 scripts/step.py next     # Inspect next pending step & verification gate
+python3 scripts/check_code.py                         # Run AST, Ruff, mypy, ShellCheck, C/H & Verilator gates
+uv run --with pyyaml python3 scripts/build.py --check # Validate roadmap invariants, book sync & doc consistency
 ```
 
 ---
@@ -41,12 +41,14 @@ python3 scripts/build.py --check        # Validate roadmap invariants, book sync
 
 - [**`Apex Interactive Textbook`**](https://ethanex8.github.io/apex/) — 8-part, 34-chapter VitePress textbook ([`book/`](./book/index.md)) compiling `systems/*/chapters/*.md` with synchronized source excerpts and interactive hardware figures.
 - [**`VISION.md`**](./VISION.md) — Dual-processor architecture, electrical and protocol interface contracts, safety limits, and bill of materials.
-- [**`docs/REVIEW_PROCESS.md`**](./docs/REVIEW_PROCESS.md) — 4-step isolated subset-recall PR review protocol, anti-cheating calibration gates, and workflow flowchart.
-- [**`docs/CHAPTER_INDEX.md`**](./docs/CHAPTER_INDEX.md) — Auto-generated chapter structure, line shares, newly defined symbols, and consumer cross-reference map.
+- [**`docs/DEVELOPMENT.md`**](./docs/DEVELOPMENT.md) — Local environment setup, simulator provisioning, CI gate commands, and generated-doc workflow.
+- [**`docs/REVIEW_PROCESS.md`**](./docs/REVIEW_PROCESS.md) — 3-tier PR review protocol, anti-cheating calibration gates, and workflow flowchart.
+- [**`GEMINI.md`**](./GEMINI.md) & [**`docs/STYLE_DECISIONS.md`**](./docs/STYLE_DECISIONS.md) — Platform invariants, [`CHAPTER_TEMPLATE.md`](./docs/CHAPTER_TEMPLATE.md), and [`notation.yaml`](./docs/notation.yaml).
+- [**`docs/CHAPTER_INDEX.md`**](./docs/CHAPTER_INDEX.md) & [**`docs/BOOK_LEDGER.md`**](./docs/BOOK_LEDGER.md) — Auto-generated chapter structure, defined symbols, and cross-reference map.
 - [**`ROADMAP.md`**](./ROADMAP.md) — Phase breakdowns, procurement schedule, and all 186 step checklists.
 - [**`roadmap.yaml`**](./roadmap.yaml) — Declarative manifest of subsystems, milestones, textbook outline, and verification state.
-- [**`systems/`**](./systems/brain/README.md) — Subsystem workspaces (`brain`, `drive`, `power`, `limb`, `walker`, `sight`).
-- [**`scripts/`**](./scripts/step.py) — [`step.py`](./scripts/step.py), [`build.py`](./scripts/build.py), [`sync_book.py`](./scripts/sync_book.py), [`check_book.py`](./scripts/check_book.py), and [`check_code.py`](./scripts/check_code.py) milestone tracking, documentation synchronization, and static checks.
+- [**`systems/`**](./systems/brain/README.md) — Subsystem workspaces (`brain`, `drive`, `power`, `limb`, `walker`, `sight`), including [`systems/brain/pcb/BOM.md`](./systems/brain/pcb/BOM.md).
+- [**`scripts/`**](./scripts/README.md) — Index of all roadmap, doc-sync, static/visual check, and PR review scripts.
 
 ---
 
