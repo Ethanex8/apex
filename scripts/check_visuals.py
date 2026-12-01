@@ -37,7 +37,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+from _common import ROOT_DIR, discover_chapter_files, print_error_list
+
 DEFAULT_DIST = ROOT_DIR / "book" / ".vitepress" / "dist"
 DEFAULT_BASE = "/apex/"
 VIEWPORTS: tuple[tuple[str, int, int], ...] = (("desktop", 1280, 900), ("mobile", 390, 844))
@@ -222,10 +223,9 @@ BUTTON_CONTRAST_JS = """(btn, darkRootBg = [27, 27, 31, 1]) => {
 def discover_routes(root_dir: Path) -> list[str]:
     """Return built VitePress routes for home, vision, and published chapters."""
     routes = ["/", "/vision"]
-    systems_dir = root_dir / "systems"
-    if not systems_dir.is_dir():
+    if not (root_dir / "systems").is_dir():
         return routes
-    for chap in sorted(systems_dir.glob("*/chapters/*.md")):
+    for chap in discover_chapter_files(root_dir):
         routes.append(f"/{chap.parent.parent.name}/{chap.stem}")
     return routes
 
@@ -559,10 +559,7 @@ def main(argv: list[str] | None = None) -> int:
     routes = args.routes or discover_routes(ROOT_DIR)
     errors = audit_pages(args.dist, args.base, routes, args.screenshot_dir)
     if errors:
-        print("Visual verification FAILED:", file=sys.stderr)
-        for err in errors:
-            print(f"  - {err}", file=sys.stderr)
-        return 1
+        return print_error_list("Visual verification FAILED:", errors)
     print(f"OK: Verified {len(routes)} page(s) across desktop/mobile viewports with zero layout, SVG, or contrast defects.")
     return 0
 

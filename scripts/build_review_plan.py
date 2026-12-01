@@ -30,44 +30,48 @@ import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
+import chapter_index
+from _common import (
+    H2_RE,
+    H3_RE,
+    INLINE_MATH_RE,
+    ROOT_DIR,
+    TRANSCLUDE_SLICE_RE,
+    VUE_COMPONENTS_REL,
+    WRITING_RUBRIC_FILES,
+    WRITING_RUBRICS_REL,
+    git_changed_files,
+    git_untracked_files,
+    iter_markdown_lines,
+    parse_hunk_new_span,
+    parse_roadmap_book_chapters,
+    relativize_path,
+    resolve_repo_target,
+    resolve_root,
+    run_git,
+)
+from _common import VUE_TAG_RE as VUE_COMPONENT_RE
 
-import chapter_index  # noqa: E402 — repo scripts run standalone without package install
-
-ROOT_DIR = SCRIPT_DIR.parent
 DEFAULT_TARGET_LINES = 450
 DEFAULT_OVERLAP_LINES = 50
 MAX_LEDGER_ITEMS = 250
 
-H2_RE = re.compile(r"^##\s+(.+)$")
-H3_RE = re.compile(r"^###\s+(.+)$")
-FENCE_TOGGLE_RE = re.compile(r"^(`{3,}|~{3,})")
-VUE_COMPONENT_RE = re.compile(r"^<([A-Z][A-Za-z0-9]*)(?:\s*/>|\s|>).*$")
-TRANSCLUDE_SLICE_RE = re.compile(r"^<<<\s+(@/[^\s{#\[]+|\.\.?/[^\s{#\[]+)(?:#L(\d+)(?:-L?(\d+))?)?")
 INLINE_BOLD_RE = re.compile(r"\*\*([^*\n]{2,60})\*\*")
 INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
-INLINE_MATH_RE = re.compile(r"(?<!\\)\$\$(?:\\.|[^$])*?(?<!\\)\$\$|(?<!\\)\$(?:\\.|[^$\\])*?(?<!\\)\$")
 MATH_TOKEN_RE = re.compile(
     r"\\operatorname\{[A-Za-z0-9_]+\}|\\(?:gcd|lfloor|rfloor|lceil|rceil|pmod|bmod)\b"
     r"|\b[A-Za-z][A-Za-z0-9]*_\{?[A-Za-z0-9\\]+\}?"
 )
-DIFF_HUNK_RE = re.compile(r"^@@\s+-(\d+)(?:,(\d+))?\s+\+(\d+)(?:,(\d+))?\s+@@")
 STRUCTURAL_EDIT_RE = re.compile(r"^(?:#{2,4}\s+|\$\$)|(?:\*\*[^*\n]{2,60}\*\*)")
 SV_BLOCK_RE = re.compile(r"^\s*(?:module|function|task)\s+([A-Za-z_]\w*)\b")
 C_FUNC_START_RE = re.compile(r"^(?:[A-Za-z_][\w\s\*]*?[\s\*])([A-Za-z_]\w*)\s*\([^;]*$")
 
 RUBRIC_PATHS = {
-    "cold_reader": ".agents/skills/technical-writing-author/references/rubric_cold_reader.md",
-    "math_editor": ".agents/skills/technical-writing-author/references/rubric_math_editor.md",
-    "macro_critic": ".agents/skills/technical-writing-author/references/rubric_macro_critic.md",
-    "visual_critic": ".agents/skills/technical-writing-author/references/rubric_visual_critic.md",
-    "diff_guardian": ".agents/skills/technical-writing-author/references/rubric_diff_guardian.md",
+    **{k: (WRITING_RUBRICS_REL / v).as_posix() for k, v in WRITING_RUBRIC_FILES.items()},
     "code_arch": ".agents/skills/code-author/references/rubric_code_arch.md",
     "code_clarity": ".agents/skills/code-author/references/rubric_code_clarity.md",
 }
-PACK_RUBRIC_TEMPLATE = ".agents/skills/technical-writing-author/references/rubric_pack_{pack}.md"
+PACK_RUBRIC_TEMPLATE = f"{WRITING_RUBRICS_REL.as_posix()}/rubric_pack_{{pack}}.md"
 
 ISOLATION_PROHIBITION = (
     "ISOLATION RULE: Do NOT read `/tmp/`, `*triage*`, `*calibration_log*`, "
@@ -175,14 +179,9 @@ class DiffChangeSummary:
 def _collect_section_units(lines: list[str], target_lines: int) -> list[SectionUnit]:
     """Partition `lines` into `##` blocks, splitting oversized blocks at `###` headings."""
     h2_starts: list[tuple[int, str]] = []
-    in_fence = False
-    for idx, raw in enumerate(lines, start=1):
-        stripped = raw.strip()
-        if FENCE_TOGGLE_RE.match(stripped):
-            in_fence = not in_fence
-            continue
-        if not in_fence and H2_RE.match(stripped):
-            h2_starts.append((idx, stripped))
+    for ml in iter_markdown_lines(lines):
+        if not ml.fence_toggled and not ml.in_fence and H2_RE.match(ml.stripped):
+            h2_starts.append((ml.line_no, ml.stripped))
 
     if not h2_starts:
         return [SectionUnit(1, max(1, len(lines)), "(Full Chapter)")]
@@ -201,16 +200,11 @@ def _collect_section_units(lines: list[str], target_lines: int) -> list[SectionU
 def _find_scope_anchor_end(lines: list[str]) -> int:
     """Return the last line of the chapter's opening scope block (H1 + first `##`), or 0."""
     h2_lines: list[int] = []
-    in_fence = False
-    for idx, raw in enumerate(lines, start=1):
-        stripped = raw.strip()
-        if FENCE_TOGGLE_RE.match(stripped):
-            in_fence = not in_fence
-            continue
-        if not in_fence and H2_RE.match(stripped):
-            h2_lines.append(idx)
+    for ml in iter_markdown_lines(lines):
+        if not ml.fence_toggled and not ml.in_fence and H2_RE.match(ml.stripped):
+            h2_lines.append(ml.line_no)
             if len(h2_lines) == 2:
-                return idx - 1
+                return ml.line_no - 1
     return (h2_lines[0] - 1) if len(h2_lines) == 1 and h2_lines[0] > 1 else 0
 
 
@@ -219,14 +213,9 @@ def _split_oversized_h2(
 ) -> list[SectionUnit]:
     """Split an oversized `##` section along `###` boundaries without breaking subsections."""
     h3_starts: list[tuple[int, str]] = []
-    in_fence = False
-    for idx in range(span_start, span_end + 1):
-        stripped = lines[idx - 1].strip()
-        if FENCE_TOGGLE_RE.match(stripped):
-            in_fence = not in_fence
-            continue
-        if not in_fence and H3_RE.match(stripped):
-            h3_starts.append((idx, stripped))
+    for ml in iter_markdown_lines(lines[span_start - 1 : span_end], start_line=span_start):
+        if not ml.fence_toggled and not ml.in_fence and H3_RE.match(ml.stripped):
+            h3_starts.append((ml.line_no, ml.stripped))
 
     if len(h3_starts) <= 1:
         return [SectionUnit(span_start, span_end, h2_title)]
@@ -264,7 +253,7 @@ def _pack_units_into_ranges(
 
 def _index_vue_components(root_dir: Path) -> dict[str, str]:
     """Map Vue component tag names to repository-relative `.vue` file paths."""
-    comp_dir = root_dir / "book" / ".vitepress" / "theme" / "components"
+    comp_dir = root_dir / VUE_COMPONENTS_REL
     if not comp_dir.is_dir():
         return {}
     mapping: dict[str, str] = {}
@@ -275,14 +264,8 @@ def _index_vue_components(root_dir: Path) -> dict[str, str]:
 
 def _resolve_transclusion_target(chapter_path: Path, raw_target: str, root_dir: Path) -> str:
     """Resolve `@/...` or relative `<<<` slice path into a repo-relative POSIX string."""
-    if raw_target.startswith("@/"):
-        candidate = root_dir / raw_target[2:]
-    else:
-        candidate = (chapter_path.parent / raw_target).resolve()
-    try:
-        return candidate.resolve().relative_to(root_dir.resolve()).as_posix()
-    except ValueError:
-        return raw_target
+    resolved = resolve_repo_target(chapter_path.parent, root_dir, raw_target)
+    return resolved.relative_to(root_dir.resolve()).as_posix() if resolved is not None else raw_target
 
 
 def _collect_shard_seams(
@@ -296,14 +279,10 @@ def _collect_shard_seams(
     """Return `(widget_seams, transclusion_seams)` occurring within `[start_line, end_line]`."""
     widgets: list[str] = []
     transclusions: list[str] = []
-    in_fence = False
-    for idx in range(start_line, end_line + 1):
-        stripped = lines[idx - 1].strip()
-        if FENCE_TOGGLE_RE.match(stripped):
-            in_fence = not in_fence
+    for ml in iter_markdown_lines(lines[start_line - 1 : end_line], start_line=start_line):
+        if ml.fence_toggled or ml.in_fence:
             continue
-        if in_fence:
-            continue
+        idx, stripped = ml.line_no, ml.stripped
         if wm := VUE_COMPONENT_RE.match(stripped):
             tag = wm.group(1)
             rel_vue = vue_map.get(tag, f"<unresolved:{tag}.vue>")
@@ -335,19 +314,11 @@ def _build_prior_ledger(lines: list[str], before_line: int) -> PriorLedger:
     bold_terms: list[str] = []
     code_tokens: list[str] = []
     math_symbols: list[str] = []
-    in_fence = False
-    in_display_math = False
-    for raw in lines[: before_line - 1]:
-        stripped = raw.strip()
-        if FENCE_TOGGLE_RE.match(stripped):
-            in_fence = not in_fence
+    for ml in iter_markdown_lines(lines[: before_line - 1], track_math=True):
+        if ml.fence_toggled or ml.in_fence or ml.math_toggled:
             continue
-        if in_fence:
-            continue
-        if stripped == "$$":
-            in_display_math = not in_display_math
-            continue
-        if in_display_math:
+        stripped = ml.stripped
+        if ml.in_math:
             math_symbols.extend(MATH_TOKEN_RE.findall(stripped))
             continue
         if H2_RE.match(stripped) or H3_RE.match(stripped):
@@ -397,43 +368,6 @@ def _format_ledger_summary(ledger: PriorLedger) -> str:
     return "\n".join(parts)
 
 
-def _parse_roadmap_chapters(roadmap_path: Path) -> list[dict[str, str]]:
-    """Parse `(system, slug, title, summary, packs)` rows from `roadmap.yaml` `book.parts` using stdlib."""
-    rows: list[dict[str, str]] = []
-    in_book = False
-    cur_sys = ""
-    cur: dict[str, str] | None = None
-    reading_packs = False
-    for raw in roadmap_path.read_text(encoding="utf-8").splitlines():
-        if re.match(r"^[a-z_]+:", raw):
-            in_book = raw.startswith("book:")
-            reading_packs = False
-            continue
-        if not in_book:
-            continue
-        if m := re.match(r"^\s+system:\s*([a-z0-9_-]+)\s*$", raw):
-            cur_sys = m.group(1)
-            reading_packs = False
-        elif m := re.match(r"^\s+-\s+id:\s*(ch-\d+)\s*$", raw):
-            cur = {"id": m.group(1), "system": cur_sys, "slug": "", "title": "", "summary": "", "packs": ""}
-            rows.append(cur)
-            reading_packs = False
-        elif cur is not None:
-            if m := re.match(r"^\s+slug:\s*([a-z0-9_]+)\s*$", raw):
-                cur["slug"] = m.group(1)
-            elif m := re.match(r"^\s+title:\s*(.+?)\s*$", raw):
-                cur["title"] = m.group(1)
-            elif m := re.match(r"^\s+summary:\s*(.+?)\s*$", raw):
-                cur["summary"] = m.group(1)
-            elif re.match(r"^\s+review_packs:\s*$", raw):
-                reading_packs = True
-            elif reading_packs and (pm := re.match(r"^\s+-\s*([a-z0-9_]+)\s*$", raw)):
-                cur["packs"] = f"{cur['packs']},{pm.group(1)}".strip(",")
-            elif not raw.startswith("      "):
-                reading_packs = False
-    return rows
-
-
 def _extract_prior_ledger_excerpt(ledger_path: Path, prior_rels: set[str]) -> str:
     """Return `BOOK_LEDGER.md` blocks strictly for chapters preceding the current target."""
     if not ledger_path.is_file() or not prior_rels:
@@ -458,18 +392,18 @@ def _load_chapter_book_context(resolved_root: Path, chapter_rel: str) -> Chapter
     roadmap_path = resolved_root / "roadmap.yaml"
     if not roadmap_path.is_file():
         return ChapterBookContext(extra_docs=extra_docs)
-    rows = _parse_roadmap_chapters(roadmap_path)
-    idx = next((i for i, r in enumerate(rows) if f"systems/{r['system']}/chapters/{r['slug']}.md" == chapter_rel), None)
+    rows = parse_roadmap_book_chapters(roadmap_path)
+    idx = next((i for i, r in enumerate(rows) if f"systems/{r.system}/chapters/{r.slug}.md" == chapter_rel), None)
     if idx is None:
         return ChapterBookContext(extra_docs=extra_docs)
     cur = rows[idx]
     packs = [
         PACK_RUBRIC_TEMPLATE.format(pack=pk)
-        for pk in cur["packs"].split(",")
+        for pk in cur.review_packs
         if pk and (resolved_root / PACK_RUBRIC_TEMPLATE.format(pack=pk)).is_file()
     ]
     neighbors = [
-        f"- {tag}: {r['id']} *{r['title']}* (`{r['system']}`) — {r['summary']}"
+        f"- {tag}: {r.chapter_id} *{r.title}* (`{r.system}`) — {r.summary}"
         for tag, r in (
             ("Prev", rows[idx - 1] if idx > 0 else None),
             ("Current", cur),
@@ -477,7 +411,7 @@ def _load_chapter_book_context(resolved_root: Path, chapter_rel: str) -> Chapter
         )
         if r is not None
     ]
-    prior_rels = {f"systems/{r['system']}/chapters/{r['slug']}.md" for r in rows[:idx]}
+    prior_rels = {f"systems/{r.system}/chapters/{r.slug}.md" for r in rows[:idx]}
     prior_note = _extract_prior_ledger_excerpt(resolved_root / "docs" / "BOOK_LEDGER.md", prior_rels)
     return ChapterBookContext(
         pack_rubrics=packs,
@@ -685,26 +619,19 @@ def _write_diff_patch(
     for crel in code_rels or []:
         if crel not in pathspecs:
             pathspecs.append(crel)
-    proc = subprocess.run(
-        ["git", "-C", str(resolved_root), "diff", "-U25", base_ref, "--", *pathspecs],
-        capture_output=True,
-        text=True,
-        check=False,
+    diff_stdout = run_git(
+        resolved_root,
+        "diff",
+        "-U25",
+        base_ref,
+        "--",
+        *pathspecs,
+        error_context=f"git diff failed for base_ref '{base_ref}'",
+        run_fn=subprocess.run,
     )
-    if proc.returncode != 0:
-        raise RuntimeError(f"git diff failed for base_ref '{base_ref}': {proc.stderr.strip()}")
-    untracked_proc = subprocess.run(
-        ["git", "-C", str(resolved_root), "ls-files", "--others", "--exclude-standard", "--", *pathspecs],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    extra_patches = [
-        _format_untracked_patch(resolved_root, rel)
-        for rel in untracked_proc.stdout.splitlines()
-        if rel.strip()
-    ]
-    combined = proc.stdout + "".join(extra_patches)
+    untracked = git_untracked_files(resolved_root, pathspecs, run_fn=subprocess.run)
+    extra_patches = [_format_untracked_patch(resolved_root, rel) for rel in sorted(untracked)]
+    combined = diff_stdout + "".join(extra_patches)
     body = combined if combined.strip() else f"# Empty diff against {base_ref} for {', '.join(pathspecs)}\n"
     diff_path.write_text(body, encoding="utf-8")
     return diff_rel
@@ -856,31 +783,26 @@ def _git_diff_summary(resolved_root: Path, since_ref: str, rel_path: str) -> Dif
     """Compute touched line numbers and structural/visual flags for `rel_path` since `since_ref`."""
     if not (resolved_root / ".git").exists():
         return DiffChangeSummary(set(), False, False)
-    untracked = subprocess.run(
-        ["git", "-C", str(resolved_root), "ls-files", "--others", "--exclude-standard", "--", rel_path],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if untracked.stdout.strip():
+    if git_untracked_files(resolved_root, [rel_path], run_fn=subprocess.run):
         lines = (resolved_root / rel_path).read_text(encoding="utf-8", errors="replace").splitlines()
         return DiffChangeSummary(set(range(1, len(lines) + 1)), True, True)
 
-    proc = subprocess.run(
-        ["git", "-C", str(resolved_root), "diff", "-U0", since_ref, "--", rel_path],
-        capture_output=True,
-        text=True,
-        check=False,
+    diff_stdout = run_git(
+        resolved_root,
+        "diff",
+        "-U0",
+        since_ref,
+        "--",
+        rel_path,
+        error_context=f"git diff failed for changed_since '{since_ref}'",
+        run_fn=subprocess.run,
     )
-    if proc.returncode != 0:
-        raise RuntimeError(f"git diff failed for changed_since '{since_ref}': {proc.stderr.strip()}")
     touched: set[int] = set()
     structural = False
     visual = False
-    for raw in proc.stdout.splitlines():
-        if hm := DIFF_HUNK_RE.match(raw):
-            start = int(hm.group(3))
-            cnt = int(hm.group(4)) if hm.group(4) is not None else 1
+    for raw in diff_stdout.splitlines():
+        if span := parse_hunk_new_span(raw):
+            start, cnt = span
             if cnt == 0:
                 touched.add(max(1, start))
             else:
@@ -892,26 +814,6 @@ def _git_diff_summary(resolved_root: Path, since_ref: str, rel_path: str) -> Dif
             if VUE_COMPONENT_RE.match(body) or body == "$$" or "mermaid" in body.lower():
                 visual = True
     return DiffChangeSummary(touched, structural, visual)
-
-
-def _theme_changed_since(resolved_root: Path, since_ref: str) -> bool:
-    """Return True if any `.vue`/CSS file under `book/.vitepress/theme/` changed or is untracked."""
-    if not (resolved_root / ".git").exists():
-        return False
-    theme_dir = "book/.vitepress/theme/"
-    proc = subprocess.run(
-        ["git", "-C", str(resolved_root), "diff", "--name-only", since_ref, "--", theme_dir],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    untracked = subprocess.run(
-        ["git", "-C", str(resolved_root), "ls-files", "--others", "--exclude-standard", "--", theme_dir],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return bool(proc.stdout.strip() or untracked.stdout.strip())
 
 
 def _select_scoped_chapter_shards(
@@ -932,14 +834,6 @@ def _select_scoped_chapter_shards(
     return direct, False
 
 
-def _relativize(path: Path, resolved_root: Path) -> str:
-    """Return POSIX path relative to `resolved_root`, or absolute POSIX path if outside."""
-    try:
-        return path.resolve().relative_to(resolved_root).as_posix()
-    except ValueError:
-        return path.resolve().as_posix()
-
-
 @dataclass
 class ChapterPlanBundle:
     """Compiled chapter shards, tasks, and metadata returned by `_build_chapter_tasks`."""
@@ -949,25 +843,6 @@ class ChapterPlanBundle:
     total_lines: int
     shards: list[ShardSpec]
     tasks: list[SubagentTask]
-
-
-def _changed_files_since(resolved_root: Path, since_ref: str, rel_paths: list[str]) -> set[str]:
-    """Return subset of `rel_paths` modified or untracked relative to `since_ref`."""
-    if not rel_paths or not (resolved_root / ".git").exists():
-        return set()
-    proc = subprocess.run(
-        ["git", "-C", str(resolved_root), "diff", "--name-only", since_ref, "--", *rel_paths],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    untracked = subprocess.run(
-        ["git", "-C", str(resolved_root), "ls-files", "--others", "--exclude-standard", "--", *rel_paths],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    return {ln.strip() for ln in (proc.stdout + "\n" + untracked.stdout).splitlines() if ln.strip()}
 
 
 def _build_shards(
@@ -1000,7 +875,7 @@ def _build_chapter_tasks(
     if not resolved_chap.is_file():
         raise FileNotFoundError(f"Chapter file not found: '{chapter_path}'")
     _check_chapter_index_freshness(resolved_root, allow_stale_index)
-    chapter_rel = _relativize(resolved_chap, resolved_root)
+    chapter_rel = relativize_path(resolved_chap, resolved_root).as_posix()
     lines = resolved_chap.read_text(encoding="utf-8").splitlines()
     total_lines = len(lines)
     shards = _build_shards(resolved_chap, resolved_root, lines, target_lines, overlap_lines)
@@ -1013,13 +888,16 @@ def _build_chapter_tasks(
         selected, run_macro = _select_scoped_chapter_shards(shards, summary, overlap_lines)
         seam_vues = sorted({w.split("-> ", 1)[1] for s in shards for w in s.widgets if "<unresolved:" not in w})
         seam_slices = sorted({sl.split(": ", 1)[1].split("#", 1)[0] for s in shards for sl in s.transclusions})
-        changed_seams = _changed_files_since(resolved_root, changed_since, [*seam_vues, *seam_slices])
+        changed_seams = git_changed_files(resolved_root, changed_since, [*seam_vues, *seam_slices], run_fn=subprocess.run)
         for s in shards:
             s_files = {w.split("-> ", 1)[1] for w in s.widgets if "-> " in w} | {sl.split(": ", 1)[1].split("#", 1)[0] for sl in s.transclusions}
             if s.index not in selected and (s_files & changed_seams):
                 selected.append(s.index)
         selected.sort()
-        run_visual = summary.visual_change or _theme_changed_since(resolved_root, changed_since) or bool(set(seam_vues) & changed_seams)
+        theme_changed = bool(
+            git_changed_files(resolved_root, changed_since, ["book/.vitepress/theme/"], run_fn=subprocess.run)
+        )
+        run_visual = summary.visual_change or theme_changed or bool(set(seam_vues) & changed_seams)
         scope_reasons.append(f"shards={selected}" + (" +macro(structural)" if run_macro else "") + (" +visual" if run_visual else ""))
 
     tasks: list[SubagentTask] = []
@@ -1057,7 +935,7 @@ def _build_code_tasks(
         resolved_code = (cpath if cpath.is_absolute() else (resolved_root / cpath)).resolve()
         if not resolved_code.is_file():
             raise FileNotFoundError(f"Code file not found: '{cpath}'")
-        crel = _relativize(resolved_code, resolved_root)
+        crel = relativize_path(resolved_code, resolved_root).as_posix()
         if crel in seen_rels:
             continue
         seen_rels.add(crel)
@@ -1095,7 +973,7 @@ def build_review_plan(
         raise ValueError(f"--target-lines must be positive, got {target_lines}")
     if overlap_lines < 0:
         raise ValueError(f"--overlap-lines must be non-negative, got {overlap_lines}")
-    resolved_root = (root_dir or ROOT_DIR).resolve()
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
     tasks: list[SubagentTask] = []
     shards: list[ShardSpec] = []
     chapter_rel: str | None = None

@@ -20,21 +20,25 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parent.parent
+from _common import (
+    H1_RE,
+    H2_RE,
+    H3_RE,
+    INLINE_MATH_RE,
+    ROOT_DIR,
+    VUE_TAG_RE,
+    discover_chapter_files,
+    iter_markdown_lines,
+    parse_roadmap_book_chapters,
+    resolve_root,
+)
+
 CHAPTER_INDEX_MD_PATH = ROOT_DIR / "docs" / "CHAPTER_INDEX.md"
 BOOK_LEDGER_MD_PATH = ROOT_DIR / "docs" / "BOOK_LEDGER.md"
 
-H1_RE = re.compile(r"^#\s+(.+)$")
-H2_RE = re.compile(r"^##\s+(.+)$")
-H3_RE = re.compile(r"^###\s+(.+)$")
-FENCE_TOGGLE_RE = re.compile(r"^(`{3,}|~{3,})")
-VUE_TAG_RE = re.compile(r"^<([A-Z][A-Za-z0-9]*)(?:\s*/>|\s|>).*$")
 MD_SYMBOL_RE = re.compile(r"\[`([A-Za-z_][A-Za-z0-9_.]*)`\]\([^)]+\)")
 INLINE_BOLD_RE = re.compile(r"\*\*([A-Za-z0-9][^*\n|]{1,48})\*\*")
 INLINE_CODE_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]{2,})`")
-INLINE_MATH_RE = re.compile(
-    r"(?<!\\)\$\$(?:\\.|[^$])*?(?<!\\)\$\$|(?<!\\)\$(?:\\.|[^$\\])*?(?<!\\)\$"
-)
 MATH_SYMBOL_RE = re.compile(
     r"\\operatorname\{[A-Za-z0-9_]+\}|\\(?:land|lor|lnot|oplus|lfloor|rfloor|lceil|rceil)\b"
     r"|[A-Za-z][A-Za-z0-9]*_\{?[A-Za-z0-9\\]+\}?"
@@ -86,27 +90,17 @@ class ChapterMeta:
 
 def discover_chapters_in_book_order(root_dir: Path | None = None) -> list[Path]:
     """Return existing `systems/*/chapters/*.md` files sorted by `roadmap.yaml` `book.parts` order."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
-    disk_files = sorted(resolved_root.glob("systems/*/chapters/*.md"))
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
+    disk_files = discover_chapter_files(resolved_root)
     roadmap_path = resolved_root / "roadmap.yaml"
     if not roadmap_path.is_file():
         return disk_files
 
     ordered: list[Path] = []
     seen: set[Path] = set()
-    in_book = False
-    cur_sys: str | None = None
-    for raw in roadmap_path.read_text(encoding="utf-8").splitlines():
-        if re.match(r"^[a-z_]+:", raw):
-            in_book = raw.startswith("book:")
-            cur_sys = None
-            continue
-        if not in_book:
-            continue
-        if sys_m := re.match(r"^\s+system:\s*([a-z0-9_-]+)\s*$", raw):
-            cur_sys = sys_m.group(1)
-        elif (slug_m := re.match(r"^\s+slug:\s*([a-z0-9_]+)\s*$", raw)) and cur_sys:
-            cand = (resolved_root / "systems" / cur_sys / "chapters" / f"{slug_m.group(1)}.md").resolve()
+    for chap in parse_roadmap_book_chapters(roadmap_path):
+        if chap.system and chap.slug:
+            cand = (resolved_root / "systems" / chap.system / "chapters" / f"{chap.slug}.md").resolve()
             if cand.is_file() and cand not in seen:
                 ordered.append(cand)
                 seen.add(cand)
@@ -131,18 +125,13 @@ def _short_section_ref(heading: str, current_h2_num: str, sub_idx: int) -> str:
 def _extract_spans(lines: list[str]) -> list[SubsectionMeta]:
     """Parse all `##` and `###` headings and contiguous line ranges from `lines`."""
     headers: list[tuple[int, int, str]] = []
-    in_fence = False
-    for idx, raw in enumerate(lines, start=1):
-        stripped = raw.strip()
-        if FENCE_TOGGLE_RE.match(stripped):
-            in_fence = not in_fence
+    for ml in iter_markdown_lines(lines):
+        if ml.fence_toggled or ml.in_fence:
             continue
-        if in_fence:
-            continue
-        if H2_RE.match(stripped):
-            headers.append((2, idx, stripped))
-        elif H3_RE.match(stripped):
-            headers.append((3, idx, stripped))
+        if H2_RE.match(ml.stripped):
+            headers.append((2, ml.line_no, ml.stripped))
+        elif H3_RE.match(ml.stripped):
+            headers.append((3, ml.line_no, ml.stripped))
 
     total = max(1, len(lines))
     metas: list[SubsectionMeta] = []
@@ -193,18 +182,14 @@ def _populate_meta_tokens(
     seen_syms: set[str],
 ) -> None:
     """Populate newly introduced terms, symbols, and widgets for `meta`."""
-    in_fence = False
     terms: list[str] = []
     symbols: list[str] = []
     widgets: list[str] = []
 
-    for raw in slice_lines:
-        stripped = raw.strip()
-        if FENCE_TOGGLE_RE.match(stripped):
-            in_fence = not in_fence
+    for ml in iter_markdown_lines(slice_lines):
+        if ml.fence_toggled or ml.in_fence:
             continue
-        if in_fence:
-            continue
+        stripped = ml.stripped
         if wm := VUE_TAG_RE.match(stripped):
             widgets.append(f"<{wm.group(1)} />")
         for sm in MD_SYMBOL_RE.finditer(stripped):
@@ -264,24 +249,16 @@ class ChapterInventory:
 
 def _extract_chapter_inventory(lines: list[str]) -> ChapterInventory:
     """Count prose words and collect deduplicated terms, code symbols, and math symbols."""
-    in_fence = False
-    in_math = False
     prose_words = 0
     terms: list[str] = []
     code_syms: list[str] = []
     math_syms: list[str] = []
 
-    for raw in lines:
-        stripped = raw.strip()
-        if FENCE_TOGGLE_RE.match(stripped):
-            in_fence = not in_fence
+    for ml in iter_markdown_lines(lines, track_math=True):
+        if ml.fence_toggled or ml.in_fence or ml.math_toggled:
             continue
-        if in_fence:
-            continue
-        if stripped == "$$":
-            in_math = not in_math
-            continue
-        if in_math:
+        stripped = ml.stripped
+        if ml.in_math:
             math_syms.extend(MATH_SYMBOL_RE.findall(stripped))
             continue
         if not stripped or stripped.startswith(("<!--", "<<<", "<", ":::")):

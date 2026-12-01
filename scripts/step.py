@@ -23,18 +23,12 @@ from __future__ import annotations
 import argparse
 import sys
 from datetime import date, datetime
-from pathlib import Path
 from typing import NamedTuple
 
+import build
 import yaml
+from _common import ROOT_DIR, print_error_list
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-
-import build  # noqa: E402 — repo scripts run standalone without package install
-
-ROOT_DIR = SCRIPT_DIR.parent
 ROADMAP_YAML_PATH = ROOT_DIR / "roadmap.yaml"
 
 
@@ -55,10 +49,7 @@ def save_and_rebuild(data: dict) -> int:
     """Validate, atomically persist `data` to `roadmap.yaml`, and run `scripts/build.py`."""
     errors = build.validate_roadmap(data)
     if errors:
-        print("Roadmap invariant validation FAILED (roadmap.yaml left unchanged):", file=sys.stderr)
-        for err in errors:
-            print(f"  - {err}", file=sys.stderr)
-        return 1
+        return print_error_list("Roadmap invariant validation FAILED (roadmap.yaml left unchanged):", errors)
 
     backup = ROADMAP_YAML_PATH.read_text(encoding="utf-8") if ROADMAP_YAML_PATH.exists() else None
     with open(ROADMAP_YAML_PATH, "w", encoding="utf-8") as f:

@@ -18,15 +18,20 @@ Outputs:
 from __future__ import annotations
 
 import argparse
-import json
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-REPO_SLUG_RE = re.compile(r"^[^/\s]+/[^/\s]+$")
+from _common import (
+    ROOT_DIR,
+    parse_hunk_new_span,
+    run_git,
+    validate_repo_slug,
+    write_json_output,
+)
+
 SHA_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
-HUNK_HEADER_RE = re.compile(r"^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@")
 
 
 def _merge_intervals(line_numbers: list[int]) -> list[list[int]]:
@@ -93,8 +98,8 @@ def parse_unified_diff_ranges(diff_text: str) -> dict[str, dict[str, list[list[i
             continue
         if line.startswith("--- ") and not in_hunk:
             continue
-        if m := HUNK_HEADER_RE.match(line):
-            new_line = int(m.group(1))
+        if span := parse_hunk_new_span(line):
+            new_line = span[0]
             in_hunk = True
             continue
         if not in_hunk or current_path is None:
@@ -115,27 +120,18 @@ def parse_unified_diff_ranges(diff_text: str) -> dict[str, dict[str, list[list[i
 
 def _run_git_diff(repo_root: Path, base_sha: str, head_sha: str) -> str:
     """Execute `git diff --unified=3` across `base_sha...head_sha` and return stdout."""
-    proc = subprocess.run(
-        [
-            "git",
-            "-C",
-            str(repo_root),
-            "-c",
-            "core.quotePath=false",
-            "diff",
-            "--unified=3",
-            "--no-color",
-            "--no-ext-diff",
-            f"{base_sha}...{head_sha}",
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
+    return run_git(
+        repo_root,
+        "-c",
+        "core.quotePath=false",
+        "diff",
+        "--unified=3",
+        "--no-color",
+        "--no-ext-diff",
+        f"{base_sha}...{head_sha}",
+        error_context=f"git diff failed for {base_sha}...{head_sha}",
+        run_fn=subprocess.run,
     )
-    if proc.returncode != 0:
-        detail = proc.stderr.strip() or proc.stdout.strip() or "unknown git diff error"
-        raise RuntimeError(f"git diff failed for {base_sha}...{head_sha}: {detail}")
-    return proc.stdout
 
 
 def export_pr_review_meta(
@@ -148,9 +144,7 @@ def export_pr_review_meta(
     """Validate inputs, inspect git diff hunks, and return PR preview review metadata JSON."""
     if pr_number <= 0:
         raise ValueError(f"Invalid --pr '{pr_number}' (must be positive)")
-    cleaned_repo = repo.strip()
-    if not REPO_SLUG_RE.match(cleaned_repo):
-        raise ValueError(f"Invalid --repo '{repo}' (expected owner/repo)")
+    cleaned_repo = validate_repo_slug(repo)
     if not SHA_RE.match(base_sha.strip()):
         raise ValueError(f"Invalid --base-sha '{base_sha}'")
     if not SHA_RE.match(head_sha.strip()):
@@ -175,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--repo", required=True, help="GitHub repository slug (owner/repo).")
     parser.add_argument("--base-sha", required=True, help="PR base commit SHA.")
     parser.add_argument("--head-sha", required=True, help="PR head commit SHA.")
-    parser.add_argument("--repo-root", type=Path, default=Path(__file__).resolve().parent.parent)
+    parser.add_argument("--repo-root", type=Path, default=ROOT_DIR)
     parser.add_argument("--out", type=Path, default=None, help="Optional JSON output file path.")
     args = parser.parse_args(argv)
 
@@ -185,12 +179,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
 
-    encoded = json.dumps(payload, indent=2) + "\n"
-    if args.out is not None:
-        args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(encoded, encoding="utf-8")
-    else:
-        print(encoded, end="")
+    write_json_output(payload, args.out)
     return 0
 
 

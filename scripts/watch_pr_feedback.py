@@ -29,6 +29,7 @@ import time
 from dataclasses import dataclass
 
 import harvest_feedback
+from _common import run_gh_command
 
 DEFAULT_POLL_INTERVAL_S = 25.0
 DEFAULT_MAX_DURATION_S = 3600.0
@@ -92,23 +93,15 @@ def _extract_human_review_ids(repo: str, pr_number: int) -> frozenset[int]:
 
 def fetch_gh_object(endpoint: str) -> dict[str, object]:
     """Invoke `gh api <endpoint>` for a single-resource JSON object, failing fast on errors."""
-    gh_bin = shutil.which("gh")
-    if not gh_bin:
-        raise RuntimeError("Missing required 'gh' CLI binary on PATH.")
+    stdout = run_gh_command(
+        ["api", endpoint],
+        timeout_s=DEFAULT_GH_TIMEOUT_S,
+        error_context=f"gh api '{endpoint}' failed",
+        which_fn=shutil.which,
+        run_fn=subprocess.run,
+    )
     try:
-        proc = subprocess.run(
-            [gh_bin, "api", endpoint],
-            capture_output=True,
-            text=True,
-            check=False,
-            timeout=DEFAULT_GH_TIMEOUT_S,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise RuntimeError(f"gh api '{endpoint}' timed out after {DEFAULT_GH_TIMEOUT_S:g}s.") from exc
-    if proc.returncode != 0:
-        raise RuntimeError(f"gh api '{endpoint}' failed: {proc.stderr.strip() or proc.stdout.strip()}")
-    try:
-        payload = json.loads(proc.stdout)
+        payload = json.loads(stdout)
     except json.JSONDecodeError as exc:
         raise RuntimeError(f"Invalid JSON payload from '{endpoint}': {exc}") from exc
     if not isinstance(payload, dict):
