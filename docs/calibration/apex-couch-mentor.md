@@ -1,6 +1,6 @@
 # Apex Couch-Mentor Calibration Log
 
-Persistent ledger of workflow, PR hygiene, and review-loop lessons graduated into [SKILL.md](../../.agents/skills/apex-couch-mentor/SKILL.md) and `pr-review-workflow`.
+Persistent ledger of workflow, PR hygiene, and review-loop lessons graduated into [SKILL.md](../../.agents/skills/apex-couch-mentor/SKILL.md) and `pr-review-workflow` (entries below are point-in-time historical records; current rules live in those canonical docs).
 
 ## Entry 001 — Closed-Loop Review & Single-Branch Cleanup (`brain-01`, 2026-11-16)
 

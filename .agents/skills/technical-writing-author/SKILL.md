@@ -38,7 +38,7 @@ Write **publication-grade, reader-respecting prose** (*Feynman Lectures*, *The A
 4. **Closure & Recall (`SD-03`)**: End each `##` section with a 1–2 sentence takeaway, close the chapter with `## Key Ideas` (`5–10` bullets) and `## Check Your Understanding` (`3–6` section-linked conceptual questions), and keep mid-chapter drills and `<details>` out.
 
 ### Pass 3: Clean-Room Audit & Diff-Regression Convergence
-If `scripts/build_review_plan.py` exists, run it and execute **every** emitted task verbatim (note: planner emits `Cold-Reader` and `Math & Logic Editor` on every shard, `Macro Critic` and `Visual Critic` on full/affected sweeps, active domain packs from `roadmap.yaml`, and `Diff Guardian` whenever `--base-ref` is passed).
+If `scripts/build_review_plan.py` exists, run it and execute **every** emitted task verbatim against `references/rubric_*.md` (`rubric_diff_guardian.md` when `--base-ref` is passed).
 Otherwise, isolate `research` subagents with the bundled `references/rubric_*.md` files (`rubric_diff_guardian.md` against the pre-edit diff).
 - **Convergence Loop**: Fix all P0/P1/P2 findings, rebuild docs/visuals, and re-audit touched scopes (`--changed-since` on Round `r+1`) with fresh clean-room reviewers until zero defects remain.
 

@@ -1,5 +1,5 @@
 title: Book Notation and Terminology
-intro: Canonical mathematical symbols, operator conventions, and plain-English prose terms shared across all 34 chapters of Apex Systems Engineering.
+intro: Canonical mathematical symbols, operator conventions, and plain-English prose terms shared across every chapter of Apex Systems Engineering.
 symbols:
   - symbol: "\\land,\\; \\lor,\\; \\lnot,\\; \\oplus"
     code_form: "&, |, ~, ^"

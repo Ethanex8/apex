@@ -11,7 +11,7 @@ Partial M:1 chapters must still follow the full template for the authored sectio
 
 <Robot motivation: 1 concise paragraph connecting this chapter's engineering problem to the physical quadruped.>
 
-<Learning objectives lead-in sentence:>
+<Learning objectives lead-in sentence (4–6 items):>
 - <Verb-led objective 1>
 - <Verb-led objective 2>
 - <Verb-led objective 3>
@@ -34,13 +34,13 @@ Partial M:1 chapters must still follow the full template for the authored sectio
 
 ## Key Ideas
 
-Core mental models and invariants from this chapter:
+Core mental models and invariants from this chapter (5–10 bullets):
 
-- <5–10 concise bullets capturing the core mental models, invariants, and design tradeoffs — not a file/chapter map.>
+- <Concise bullet capturing a core mental model, invariant, or tradeoff — not a file/chapter map.>
 
 ## Check Your Understanding
 
-Verify your grasp of the core ideas by answering each question and checking the linked section:
+Verify your grasp of the core ideas by answering each question (3–6 items) and checking the linked section:
 
 1. <Conceptual recall question 1> ([Section 1.1](#section-slug))
 2. <Conceptual recall question 2> ([Section 2.1](#section-slug))
@@ -53,7 +53,7 @@ Verify your grasp of the core ideas by answering each question and checking the 
 
 ## Constraints Summary
 
-- **Length (`SD-01`)**: `5,000–7,000` prose words soft target (`<= 7,000` warning threshold, `<= 9,000` hard cap without `allow-long-chapter`). Move reference tables (CSR maps, full opcode catalogs, register bitfields) into a linked `systems/<sys>/reference/<topic>.md` appendix.
-- **Proofs (`SD-02`)**: At most `3` multi-step formal proofs per chapter; extra derivations go into an optional plain `## Derivations` section at the end or a companion appendix (no `<details>` toggles).
-- **Widget placement (`SD-05`)**: Place an advance-organizer architecture figure early when introducing a multi-part subsystem, and precede every `<Widget />` with a prose sentence ending in `:`.
-- **Cross-references**: Link back to prior chapters' headings (`[Chapter 1](../chapters/01_isa_and_binary_arithmetic.md#...)`) instead of re-deriving established material or using italic-only titles.
+- **Length & Reference Split (`SD-01`)**: Target `5,000–7,000` prose words (`<= 9,000` hard cap); place long register/opcode catalogs into a linked `systems/<sys>/reference/<topic>.md` appendix.
+- **Proof Budget (`SD-02`)**: Cap inline multi-step formal proofs at `3` per chapter (move extras to a closing `## Derivations` section or appendix; no `<details>` toggles).
+- **Visual & Widget Framing (`SD-05`)**: Include an early architecture advance organizer for multi-part subsystems and end every `<Widget />` lead-in sentence with `:`.
+- **Cross-references**: Link prior chapters by heading (`./01_...md#...` within a system, `../../brain/chapters/01_...md#...` across systems) instead of re-deriving settled material or using italic-only titles.
