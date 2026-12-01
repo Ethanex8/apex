@@ -27,6 +27,8 @@ class AnchorError(ValueError):
     """Raised when an anchor spec is malformed, missing, or matches zero/multiple spans."""
 
 
+C_SIG_LOOKAHEAD = 8
+
 _SPAN_SPEC_RE = re.compile(
     r'^(?P<scope>[^\[\]]*?)\[\s*(?:(?P<q1>["\'])(?P<p1>(?:\\.|(?!(?P=q1)).)*)(?P=q1))\s*'
     r'(?:\.\.\s*(?:(?P<q2>["\'])(?P<p2>(?:\\.|(?!(?P=q2)).)*)(?P=q2))\s*)?\]$'
@@ -36,6 +38,24 @@ _SPAN_SPEC_RE = re.compile(
 def _unescape_quoted(raw: str) -> str:
     """Decode backslash escapes inside bracketed statement-slice patterns."""
     return re.sub(r"\\(.)", r"\1", raw)
+
+
+def _record_class_methods(
+    node: ast.ClassDef,
+    symbols: dict[str, tuple[int, int]],
+    method_counts: Counter[str],
+    unqualified_methods: dict[str, tuple[int, int]],
+) -> None:
+    """Record qualified and candidate unqualified method spans for `node`."""
+    for item in node.body:
+        if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        m_decs = [d.lineno for d in item.decorator_list]
+        m_start = min(m_decs + [item.lineno])
+        m_end = item.end_lineno or item.lineno
+        symbols[f"{node.name}.{item.name}"] = (m_start, m_end)
+        method_counts[item.name] += 1
+        unqualified_methods[item.name] = (m_start, m_end)
 
 
 def _extract_python_symbols(text: str) -> dict[str, tuple[int, int]]:
@@ -48,30 +68,18 @@ def _extract_python_symbols(text: str) -> dict[str, tuple[int, int]]:
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             decs = [d.lineno for d in node.decorator_list]
-            start = min(decs + [node.lineno])
-            end = node.end_lineno or node.lineno
-            symbols[node.name] = (start, end)
+            symbols[node.name] = (min(decs + [node.lineno]), node.end_lineno or node.lineno)
         elif isinstance(node, ast.ClassDef):
             decs = [d.lineno for d in node.decorator_list]
-            start = min(decs + [node.lineno])
-            end = node.end_lineno or node.lineno
-            symbols[node.name] = (start, end)
-            for item in node.body:
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    m_decs = [d.lineno for d in item.decorator_list]
-                    m_start = min(m_decs + [item.lineno])
-                    m_end = item.end_lineno or item.lineno
-                    symbols[f"{node.name}.{item.name}"] = (m_start, m_end)
-                    method_counts[item.name] += 1
-                    unqualified_methods[item.name] = (m_start, m_end)
+            symbols[node.name] = (min(decs + [node.lineno]), node.end_lineno or node.lineno)
+            _record_class_methods(node, symbols, method_counts, unqualified_methods)
         elif isinstance(node, ast.Assign):
             end = node.end_lineno or node.lineno
             for tgt in node.targets:
                 if isinstance(tgt, ast.Name):
                     symbols.setdefault(tgt.id, (node.lineno, end))
         elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-            end = node.end_lineno or node.lineno
-            symbols.setdefault(node.target.id, (node.lineno, end))
+            symbols.setdefault(node.target.id, (node.lineno, node.end_lineno or node.lineno))
 
     for m_name, count in method_counts.items():
         if count == 1 and m_name not in symbols:
@@ -100,6 +108,27 @@ def find_matching_brace_end(lines: list[str], open_idx: int, label: str = "<sour
     raise AnchorError(f"Unclosed '{{' brace block starting at {label}:{open_idx + 1}")
 
 
+def _find_sv_keyword_end(lines: list[str], start_idx: int, end_pattern: str) -> int | None:
+    """Scan forward from `start_idx` for a line matching `end_pattern`, returning 1-indexed end."""
+    compiled = re.compile(end_pattern)
+    for j in range(start_idx, len(lines)):
+        if compiled.search(lines[j]):
+            return j + 1
+    return None
+
+
+def _find_sv_begin_end(lines: list[str], start_idx: int) -> int | None:
+    """Track nested SystemVerilog `begin`/`end` depth from `start_idx`, returning 1-indexed end."""
+    depth = 0
+    for j in range(start_idx, len(lines)):
+        code_part = re.sub(r"/\*.*?\*/|//.*$", "", lines[j])
+        depth += len(re.findall(r"\bbegin\b", code_part))
+        depth -= len(re.findall(r"\bend\b", code_part))
+        if depth <= 0:
+            return j + 1
+    return None
+
+
 def _extract_sv_symbols(text: str) -> dict[str, tuple[int, int]]:
     """Extract module, function, task, param, and labeled block spans from SystemVerilog."""
     lines = text.splitlines()
@@ -111,30 +140,18 @@ def _extract_sv_symbols(text: str) -> dict[str, tuple[int, int]]:
 
     for i, line in enumerate(lines):
         if m := mod_re.match(line):
-            name = m.group(1)
-            for j in range(i, len(lines)):
-                if re.match(r"^\s*endmodule\b", lines[j]):
-                    symbols[name] = (i + 1, j + 1)
-                    break
+            if end := _find_sv_keyword_end(lines, i, r"^\s*endmodule\b"):
+                symbols[m.group(1)] = (i + 1, end)
         elif m := fn_re.match(line):
             kw, name = m.groups()
-            end_kw = f"end{kw}"
-            for j in range(i, len(lines)):
-                if re.search(rf"\b{end_kw}\b", lines[j]):
-                    symbols[name] = (i + 1, j + 1)
-                    break
+            if end := _find_sv_keyword_end(lines, i, rf"\bend{kw}\b"):
+                symbols[name] = (i + 1, end)
         elif m := param_re.match(line):
             symbols.setdefault(m.group(1), (i + 1, i + 1))
-        elif m := begin_re.search(re.sub(r"/\*.*?\*/|//.*$", "", line)):
-            label = m.group(1)
-            depth = 0
-            for j in range(i, len(lines)):
-                code_part = re.sub(r"/\*.*?\*/|//.*$", "", lines[j])
-                depth += len(re.findall(r"\bbegin\b", code_part))
-                depth -= len(re.findall(r"\bend\b", code_part))
-                if depth <= 0:
-                    symbols[label] = (i + 1, j + 1)
-                    break
+        elif (m := begin_re.search(re.sub(r"/\*.*?\*/|//.*$", "", line))) and (
+            end := _find_sv_begin_end(lines, i)
+        ):
+            symbols[m.group(1)] = (i + 1, end)
     return symbols
 
 
@@ -149,7 +166,7 @@ def match_c_function_header(lines: list[str], start_idx: int) -> tuple[str, int]
     if "(" not in first and "(" not in next_ln:
         return None
     buf = ""
-    for j in range(start_idx, min(len(lines), start_idx + 8)):
+    for j in range(start_idx, min(len(lines), start_idx + C_SIG_LOOKAHEAD)):
         part = re.sub(r"//.*$|/\*.*?\*/", "", lines[j]).strip()
         if ";" in part and "{" not in part:
             return None
@@ -161,6 +178,16 @@ def match_c_function_header(lines: list[str], start_idx: int) -> tuple[str, int]
                 return m.group(1), j
             return None
     return None
+
+
+def _scan_asm_label_end(lines: list[str], start_idx: int, asm_re: re.Pattern[str]) -> int:
+    """Scan forward from an assembly label to the line before the next label or EOF."""
+    end = start_idx + 1
+    for j in range(start_idx + 1, len(lines)):
+        if asm_re.match(lines[j]):
+            return j
+        end = j + 1
+    return end
 
 
 def _extract_c_or_asm_symbols(text: str, label: str = "<source>") -> dict[str, tuple[int, int]]:
@@ -180,14 +207,7 @@ def _extract_c_or_asm_symbols(text: str, label: str = "<source>") -> dict[str, t
             name, brace_idx = fn_hit
             symbols[name] = (i + 1, find_matching_brace_end(lines, brace_idx, label))
         elif m := asm_re.match(line):
-            name = m.group(1)
-            end = i + 1
-            for j in range(i + 1, len(lines)):
-                if asm_re.match(lines[j]):
-                    end = j
-                    break
-                end = j + 1
-            symbols.setdefault(name, (i + 1, end))
+            symbols.setdefault(m.group(1), (i + 1, _scan_asm_label_end(lines, i, asm_re)))
     return symbols
 
 

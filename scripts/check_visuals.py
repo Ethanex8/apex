@@ -341,22 +341,16 @@ def _hidden_chrome(page: Any) -> Iterator[None]:
 
 
 def _check_visible_buttons(
-    page: Any,
     handles: list[Any],
     label: str,
     route: str,
     errors: list[str],
     vp_name: str = "desktop",
-    *,
-    hover: bool = False,
 ) -> None:
-    """Check WCAG contrast across visible enabled button handles, optionally triggering `:hover` first."""
+    """Check WCAG contrast across visible enabled button handles."""
     for idx, btn in enumerate(handles):
         if btn.is_visible() and btn.is_enabled():
             btn.scroll_into_view_if_needed()
-            if hover:
-                btn.hover()
-                page.wait_for_timeout(HOVER_SETTLE_MS)
             _check_button_contrast(btn, idx, label, route, errors, vp_name)
 
 
@@ -388,10 +382,10 @@ def _audit_widget_buttons(page: Any, route: str, errors: list[str], vp_name: str
     # Capture concrete ElementHandles up front so dynamic enable/disable state changes never shift indices.
     handles = page.locator(".hw-widget .hw-btn").element_handles()
     with _hidden_chrome(page):
-        _check_visible_buttons(page, handles, "idle", route, errors, vp_name)
+        _check_visible_buttons(handles, "idle", route, errors, vp_name)
 
         with _dark_theme(page):
-            _check_visible_buttons(page, handles, "dark-idle", route, errors, vp_name)
+            _check_visible_buttons(handles, "dark-idle", route, errors, vp_name)
 
         _click_and_audit_buttons(page, handles, "active/hover", route, errors, vp_name)
 
@@ -451,6 +445,84 @@ def _drain_page_errors(page_errs: list[str], route: str, vp_name: str, errors: l
     page_errs.clear()
 
 
+def _audit_route(
+    page: Any,
+    page_errs: list[str],
+    port: int,
+    base_prefix: str,
+    route: str,
+    vp_name: str,
+    layout_args: list[float],
+    math_args: dict[str, float],
+    screenshot_dir: Path | None,
+    errors: list[str],
+) -> None:
+    """Audit one route inside an active viewport page for errors, layout, math, and widget states."""
+    page_errs.clear()
+    norm_route = "/" + route.lstrip("/")
+    page.goto(f"http://127.0.0.1:{port}{base_prefix}{norm_route}", wait_until="networkidle")
+    page.wait_for_timeout(NAV_SETTLE_MS)
+    _drain_page_errors(page_errs, route, vp_name, errors)
+    if screenshot_dir is not None:
+        _capture_route_screenshots(page, route, screenshot_dir, vp_name)
+        _drain_page_errors(page_errs, route, vp_name, errors)
+    for issue in page.evaluate(LAYOUT_AUDIT_JS, layout_args):
+        errors.append(f"[{route}:{vp_name}] {issue}")
+    for issue in page.evaluate(MATH_AUDIT_JS, math_args):
+        errors.append(f"[{route}:{vp_name}] {issue}")
+    if vp_name == "desktop":
+        _audit_widget_buttons(page, route, errors, vp_name)
+        _drain_page_errors(page_errs, route, vp_name, errors)
+        for issue in page.evaluate(LAYOUT_AUDIT_JS, layout_args):
+            errors.append(f"[{route}:{vp_name}:post-click] {issue}")
+        for issue in page.evaluate(MATH_AUDIT_JS, math_args):
+            errors.append(f"[{route}:{vp_name}:post-click] {issue}")
+
+
+def _audit_viewport(
+    browser: Any,
+    vp_name: str,
+    width: int,
+    height: int,
+    port: int,
+    base_prefix: str,
+    routes: list[str],
+    screenshot_dir: Path | None,
+    errors: list[str],
+) -> None:
+    """Open one viewport page and audit every route sequentially."""
+    page = browser.new_page(viewport={"width": width, "height": height})
+    try:
+        page_errs: list[str] = []
+        page.on("pageerror", lambda exc, pe=page_errs: pe.append(f"JS exception: {exc}"))
+        page.on(
+            "console",
+            lambda msg, pe=page_errs: pe.append(f"console.error: {msg.text}") if msg.type == "error" else None,
+        )
+        page.on(
+            "response",
+            lambda resp, pe=page_errs: pe.append(f"HTTP {resp.status}: {resp.url}") if resp.status >= 400 else None,
+        )
+        layout_args = [
+            MIN_MERMAID_SCALE,
+            MIN_MERMAID_SCALE_MOBILE,
+            DESKTOP_MIN_WIDTH,
+            OVERFLOW_TOLERANCE_PX,
+            SNIPPET_PREVIEW_CHARS,
+        ]
+        math_args: dict[str, float] = {
+            "desktopMinWidth": DESKTOP_MIN_WIDTH,
+            "overflowTolPx": OVERFLOW_TOLERANCE_PX,
+            "clipTolPx": CLIP_TOLERANCE_PX,
+        }
+        for route in routes:
+            _audit_route(
+                page, page_errs, port, base_prefix, route, vp_name, layout_args, math_args, screenshot_dir, errors
+            )
+    finally:
+        page.close()
+
+
 def _run_browser_audit(
     pw: Any,
     port: int,
@@ -467,53 +539,7 @@ def _run_browser_audit(
     browser = pw.chromium.launch(**launch_opts)
     try:
         for vp_name, width, height in VIEWPORTS:
-            page = browser.new_page(viewport={"width": width, "height": height})
-            try:
-                page_errs: list[str] = []
-                page.on("pageerror", lambda exc, pe=page_errs: pe.append(f"JS exception: {exc}"))
-                page.on(
-                    "console",
-                    lambda msg, pe=page_errs: pe.append(f"console.error: {msg.text}") if msg.type == "error" else None,
-                )
-                page.on(
-                    "response",
-                    lambda resp, pe=page_errs: pe.append(f"HTTP {resp.status}: {resp.url}") if resp.status >= 400 else None,
-                )
-                layout_args = [
-                    MIN_MERMAID_SCALE,
-                    MIN_MERMAID_SCALE_MOBILE,
-                    DESKTOP_MIN_WIDTH,
-                    OVERFLOW_TOLERANCE_PX,
-                    SNIPPET_PREVIEW_CHARS,
-                ]
-                math_args = {
-                    "desktopMinWidth": DESKTOP_MIN_WIDTH,
-                    "overflowTolPx": OVERFLOW_TOLERANCE_PX,
-                    "clipTolPx": CLIP_TOLERANCE_PX,
-                }
-                for route in routes:
-                    page_errs.clear()
-                    norm_route = "/" + route.lstrip("/")
-                    full_url = f"http://127.0.0.1:{port}{base_prefix}{norm_route}"
-                    page.goto(full_url, wait_until="networkidle")
-                    page.wait_for_timeout(NAV_SETTLE_MS)
-                    _drain_page_errors(page_errs, route, vp_name, errors)
-                    if screenshot_dir is not None:
-                        _capture_route_screenshots(page, route, screenshot_dir, vp_name)
-                        _drain_page_errors(page_errs, route, vp_name, errors)
-                    for issue in page.evaluate(LAYOUT_AUDIT_JS, layout_args):
-                        errors.append(f"[{route}:{vp_name}] {issue}")
-                    for issue in page.evaluate(MATH_AUDIT_JS, math_args):
-                        errors.append(f"[{route}:{vp_name}] {issue}")
-                    if vp_name == "desktop":
-                        _audit_widget_buttons(page, route, errors, vp_name)
-                        _drain_page_errors(page_errs, route, vp_name, errors)
-                        for issue in page.evaluate(LAYOUT_AUDIT_JS, layout_args):
-                            errors.append(f"[{route}:{vp_name}:post-click] {issue}")
-                        for issue in page.evaluate(MATH_AUDIT_JS, math_args):
-                            errors.append(f"[{route}:{vp_name}:post-click] {issue}")
-            finally:
-                page.close()
+            _audit_viewport(browser, vp_name, width, height, port, base_prefix, routes, screenshot_dir, errors)
     finally:
         browser.close()
 
@@ -549,10 +575,15 @@ def audit_pages(
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for headless Chromium VitePress visual verification."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dist", type=Path, default=DEFAULT_DIST, help="Path to built VitePress dist directory.")
     parser.add_argument("--base", default=DEFAULT_BASE, help="VitePress base path prefix (default: /apex/).")
-    parser.add_argument("--screenshot-dir", type=Path, default=None, help="Optional directory to save desktop PNGs.")
+    parser.add_argument(
+        "--screenshot-dir",
+        type=Path,
+        default=None,
+        help="Optional directory to save light/dark viewport PNG screenshots.",
+    )
     parser.add_argument("routes", nargs="*", help="Optional explicit routes (defaults to auto-discovered site routes).")
     args = parser.parse_args(argv)
 

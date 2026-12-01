@@ -45,6 +45,7 @@ PREVIEW_REPLY_RE = re.compile(r"<!--\s*apex-preview-reply-to:\s*(\d+)\s*-->")
 PREVIEW_STATE_RE = re.compile(r"<!--\s*apex-preview-state:\s*root=(\d+)\s+resolved=(0|1)\s*-->")
 AGENT_ATTR_PREFIX_RE = re.compile(r"^\s*(?:🤖\s*)?(?:\*\*\s*)?\[Antigravity\]\s*(?:\*\*)?(?:[:\-—]\s*)?", re.IGNORECASE)
 UNKNOWN_AUTHOR = "unknown"
+DEFAULT_GH_TIMEOUT_S = 30.0
 REVIEW_THREADS_QUERY = """
 query($owner: String!, $name: String!, $pr: Int!, $after: String) {
   repository(owner: $owner, name: $name) {
@@ -114,7 +115,7 @@ def resolve_repo_slug(explicit_repo: str | None = None) -> str:
         return validate_repo_slug(explicit_repo)
     out = run_gh_command(
         ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
-        timeout_s=30.0,
+        timeout_s=DEFAULT_GH_TIMEOUT_S,
         error_context="Failed to detect GitHub repository",
         which_fn=shutil.which,
         run_fn=subprocess.run,
@@ -128,7 +129,7 @@ def fetch_gh_json(endpoint: str) -> list[dict[str, object]]:
     """Invoke `gh api --paginate` for `endpoint` and decode single or multi-page JSON arrays."""
     raw = run_gh_command(
         ["api", "--paginate", endpoint],
-        timeout_s=30.0,
+        timeout_s=DEFAULT_GH_TIMEOUT_S,
         error_context=f"gh api '{endpoint}' failed",
         which_fn=shutil.which,
         run_fn=subprocess.run,
@@ -177,7 +178,7 @@ def fetch_review_thread_states(repo: str, pr_number: int) -> dict[int, ReviewThr
             args.extend(["-f", f"after={cursor}"])
         stdout = run_gh_command(
             args,
-            timeout_s=30.0,
+            timeout_s=DEFAULT_GH_TIMEOUT_S,
             error_context="gh api graphql failed",
             which_fn=shutil.which,
             run_fn=subprocess.run,
@@ -542,7 +543,7 @@ def ack_feedback_eyes(repo: str, items: list[dict[str, object]]) -> int:
             continue
         run_gh_command(
             ["api", "-X", "POST", endpoint, "-f", "content=eyes"],
-            timeout_s=30.0,
+            timeout_s=DEFAULT_GH_TIMEOUT_S,
             error_context=f"gh api '{endpoint}' reaction failed",
             which_fn=shutil.which,
             run_fn=subprocess.run,
@@ -568,9 +569,10 @@ def format_feedback_markdown(pr_number: int, items: list[dict[str, object]]) -> 
             flags.append("resolved")
         if item.get("is_outdated"):
             flags.append("outdated")
-        raw_rc = item.get("reply_count")
-        if isinstance(raw_rc, int) and raw_rc > 0:
-            flags.append(f"{raw_rc} repl{'y' if raw_rc == 1 else 'ies'}, last: @{item.get('last_author')}")
+        raw_reply_count = item.get("reply_count")
+        if isinstance(raw_reply_count, int) and raw_reply_count > 0:
+            plural = "y" if raw_reply_count == 1 else "ies"
+            flags.append(f"{raw_reply_count} repl{plural}, last: @{item.get('last_author')}")
         status = f" ({'; '.join(flags)})" if flags else ""
         ids = f" [thread={item['thread_id']} root={item['id']}]" if item.get("thread_id") else f" [id={item.get('id')}]"
         snippet = str(item["body"]).replace("\r\n", "\n").strip()
@@ -580,7 +582,7 @@ def format_feedback_markdown(pr_number: int, items: list[dict[str, object]]) -> 
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for harvesting PR feedback into calibration formats."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pr", type=int, required=True, help="Pull request number.")
     parser.add_argument("--repo", default=None, help="Optional owner/repo (defaults to active gh repo).")
     parser.add_argument("--out", type=Path, default=None, help="Optional JSON output file path.")

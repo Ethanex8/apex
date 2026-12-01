@@ -16,7 +16,9 @@ Outputs:
 
 from __future__ import annotations
 
+import argparse
 import re
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,6 +27,7 @@ from _common import (
     H2_RE,
     H3_RE,
     INLINE_MATH_RE,
+    MATH_SYMBOL_RE,
     ROOT_DIR,
     VUE_TAG_RE,
     discover_chapter_files,
@@ -34,15 +37,25 @@ from _common import (
 )
 
 CHAPTER_INDEX_MD_PATH = ROOT_DIR / "docs" / "CHAPTER_INDEX.md"
-BOOK_LEDGER_MD_PATH = ROOT_DIR / "docs" / "BOOK_LEDGER.md"
+
+SHORT_REF_MAX_CHARS = 22
+MAX_SECTION_TERMS = 4
+MAX_SECTION_CODE_SYMBOLS = 5
+MAX_SECTION_WIDGETS = 3
+MAX_SECTION_CONSUMERS = 4
+MAX_SUMMARY_TERMS = 3
+MAX_SUMMARY_CODE_SYMBOLS = 4
+MAX_CHAPTER_TERMS = 40
+MAX_CHAPTER_CODE_SYMBOLS = 30
+MAX_CHAPTER_MATH_SYMBOLS = 25
+MIN_SYMBOL_LEN = 3
+MIN_TERM_NEEDLE_LEN = 6
+MIN_HEADING_WORD_LEN = 8
+TITLE_SCAN_LINE_LIMIT = 20
 
 MD_SYMBOL_RE = re.compile(r"\[`([A-Za-z_][A-Za-z0-9_.]*)`\]\([^)]+\)")
 INLINE_BOLD_RE = re.compile(r"\*\*([A-Za-z0-9][^*\n|]{1,48})\*\*")
 INLINE_CODE_RE = re.compile(r"`([A-Za-z_][A-Za-z0-9_]{2,})`")
-MATH_SYMBOL_RE = re.compile(
-    r"\\operatorname\{[A-Za-z0-9_]+\}|\\(?:land|lor|lnot|oplus|lfloor|rfloor|lceil|rceil)\b"
-    r"|[A-Za-z][A-Za-z0-9]*_\{?[A-Za-z0-9\\]+\}?"
-)
 
 GENERIC_STOPWORDS = frozenset({
     "and", "the", "for", "with", "from", "into", "via", "using", "based",
@@ -112,14 +125,26 @@ def discover_chapters_in_book_order(root_dir: Path | None = None) -> list[Path]:
     return ordered
 
 
+def _truncate_label(text: str, limit: int = SHORT_REF_MAX_CHARS) -> str:
+    """Truncate `text` to at most `limit` characters on a word boundary when possible."""
+    cleaned = text.strip()
+    if limit <= 1:
+        return cleaned[: max(0, limit)]
+    if len(cleaned) <= limit:
+        return cleaned
+    head = cleaned[: limit - 1].rstrip()
+    word_cut = head.rsplit(" ", 1)[0] if " " in head else head
+    return f"{word_cut}…"
+
+
 def _short_section_ref(heading: str, current_h2_num: str, sub_idx: int) -> str:
     """Format a compact section identifier like `Sec 2` or `2.4`."""
     if heading.startswith("## "):
         m = re.match(r"^##\s+(\d+)\.", heading)
-        return f"Sec {m.group(1)}" if m else heading[3:22]
+        return f"Sec {m.group(1)}" if m else _truncate_label(heading[3:])
     if current_h2_num:
         return f"{current_h2_num}.{sub_idx}"
-    return heading[4:22]
+    return _truncate_label(heading[4:])
 
 
 def _extract_spans(lines: list[str]) -> list[SubsectionMeta]:
@@ -206,9 +231,9 @@ def _populate_meta_tokens(
             if tok.lower() not in GENERIC_STOPWORDS and not tok.startswith("0x"):
                 symbols.append(tok)
 
-    meta.defined_terms = _dedupe_novel(terms, seen_terms, 4)
-    meta.code_symbols = _dedupe_novel(symbols, seen_syms, 5)
-    meta.widgets = _dedupe_novel(widgets, set(), 3)
+    meta.defined_terms = _dedupe_novel(terms, seen_terms, MAX_SECTION_TERMS)
+    meta.code_symbols = _dedupe_novel(symbols, seen_syms, MAX_SECTION_CODE_SYMBOLS)
+    meta.widgets = _dedupe_novel(widgets, set(), MAX_SECTION_WIDGETS)
     meta.raw_text_lower = "\n".join(slice_lines).lower()
 
 
@@ -216,14 +241,14 @@ def _link_downstream_consumers(metas: list[SubsectionMeta]) -> None:
     """Find later subsections referencing newly introduced symbols or terms in each leaf span."""
     leaves = [m for m in metas if m.raw_text_lower]
     for pos, src in enumerate(leaves):
-        needles: list[str] = [sym.lower() for sym in src.code_symbols if len(sym) >= 3]
-        for term in src.defined_terms[:3]:
+        needles: list[str] = [sym.lower() for sym in src.code_symbols if len(sym) >= MIN_SYMBOL_LEN]
+        for term in src.defined_terms[:MAX_SUMMARY_TERMS]:
             norm = re.sub(r"[^a-z0-9\s-]", "", term.lower()).strip()
-            if len(norm) >= 6:
+            if len(norm) >= MIN_TERM_NEEDLE_LEN:
                 needles.append(norm)
                 if " " in norm:
                     needles.append(norm.replace(" ", "-"))
-        for hword in re.findall(r"[a-z]{8,}", src.label.lower()):
+        for hword in re.findall(rf"[a-z]{{{MIN_HEADING_WORD_LEN},}}", src.label.lower()):
             if hword not in _GENERIC_H_WORDS:
                 needles.append(hword)
         if not needles:
@@ -232,7 +257,7 @@ def _link_downstream_consumers(metas: list[SubsectionMeta]) -> None:
         for dst in leaves[pos + 1 :]:
             if any(re.search(rf"(?<![a-z0-9_]){re.escape(n)}(?![a-z0-9_])", dst.raw_text_lower) for n in needles):
                 refs.append(dst.short_ref)
-                if len(refs) >= 4:
+                if len(refs) >= MAX_SECTION_CONSUMERS:
                     break
         src.consumers = refs
 
@@ -278,9 +303,9 @@ def _extract_chapter_inventory(lines: list[str]) -> ChapterInventory:
 
     return ChapterInventory(
         prose_words=prose_words,
-        terms=_dedupe_novel(terms, set(), 40),
-        code_symbols=_dedupe_novel(code_syms, set(), 30),
-        math_symbols=_dedupe_novel(math_syms, set(), 25),
+        terms=_dedupe_novel(terms, set(), MAX_CHAPTER_TERMS),
+        code_symbols=_dedupe_novel(code_syms, set(), MAX_CHAPTER_CODE_SYMBOLS),
+        math_symbols=_dedupe_novel(math_syms, set(), MAX_CHAPTER_MATH_SYMBOLS),
     )
 
 
@@ -288,7 +313,7 @@ def _build_chapter_metas(chap_path: Path) -> ChapterMeta:
     """Parse headings, novel tokens, prose words, and downstream consumers for one chapter file."""
     lines = chap_path.read_text(encoding="utf-8").splitlines()
     title = chap_path.stem
-    for raw in lines[:20]:
+    for raw in lines[:TITLE_SCAN_LINE_LIMIT]:
         if m := H1_RE.match(raw.strip()):
             title = m.group(1).strip()
             break
@@ -321,7 +346,7 @@ def _format_cell(items: list[str]) -> str:
 
 def render_chapter_index_md(root_dir: Path | None = None) -> str:
     """Compile `docs/CHAPTER_INDEX.md` in canonical book order across authored chapters."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
     chapters = discover_chapters_in_book_order(resolved_root)
     out = [
         "# Apex Textbook Chapter Index",
@@ -342,13 +367,13 @@ def render_chapter_index_md(root_dir: Path | None = None) -> str:
             "| Section | Lines (% Ch.) | Newly Defined Terms & Symbols | First Later Consumers | Visuals |",
             "| :--- | :--- | :--- | :--- | :--- |",
         ])
-        for m in cmeta.sections:
-            sec_label = f"**{m.short_ref}: {m.label}**" if m.level == 2 else f"↳ `{m.short_ref}` {m.label}"
-            span = f"`L{m.start_line}..L{m.end_line}` ({m.line_count}, {m.pct_chapter:.1f}%)"
-            toks = [*m.defined_terms[:3], *(f"`{s}`" for s in m.code_symbols[:4])]
+        for meta in cmeta.sections:
+            sec_label = f"**{meta.short_ref}: {meta.label}**" if meta.level == 2 else f"↳ `{meta.short_ref}` {meta.label}"
+            span = f"`L{meta.start_line}..L{meta.end_line}` ({meta.line_count}, {meta.pct_chapter:.1f}%)"
+            toks = [*meta.defined_terms[:MAX_SUMMARY_TERMS], *(f"`{s}`" for s in meta.code_symbols[:MAX_SUMMARY_CODE_SYMBOLS])]
             out.append(
                 f"| {sec_label} | {span} | {_format_cell(toks)} | "
-                f"{_format_cell(m.consumers)} | {_format_cell(m.widgets)} |"
+                f"{_format_cell(meta.consumers)} | {_format_cell(meta.widgets)} |"
             )
         out.append("")
     return "\n".join(out).rstrip() + "\n"
@@ -356,7 +381,7 @@ def render_chapter_index_md(root_dir: Path | None = None) -> str:
 
 def render_book_ledger_md(root_dir: Path | None = None) -> str:
     """Compile `docs/BOOK_LEDGER.md` listing established terms, math symbols, and code identifiers per chapter."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
     chapters = discover_chapters_in_book_order(resolved_root)
     out = [
         "# Apex Book Continuity Ledger",
@@ -371,7 +396,7 @@ def render_book_ledger_md(root_dir: Path | None = None) -> str:
     for chap_path in chapters:
         rel = chap_path.relative_to(resolved_root).as_posix()
         cmeta = _build_chapter_metas(chap_path)
-        h2_list = [m.label for m in cmeta.sections if m.level == 2]
+        h2_list = [meta.label for meta in cmeta.sections if meta.level == 2]
         out.extend([
             f"## {cmeta.title} (`{rel}`, {cmeta.total_lines} lines, ~{cmeta.prose_words} prose words)",
             "",
@@ -384,8 +409,11 @@ def render_book_ledger_md(root_dir: Path | None = None) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """Regenerate `docs/CHAPTER_INDEX.md` and `docs/BOOK_LEDGER.md` and print summaries."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.parse_args([] if argv is None else argv)
+
     rendered_idx = render_chapter_index_md(ROOT_DIR)
     rendered_ledger = render_book_ledger_md(ROOT_DIR)
     ledger_path = ROOT_DIR / "docs" / "BOOK_LEDGER.md"
@@ -401,4 +429,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main(sys.argv[1:]))

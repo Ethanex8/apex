@@ -295,6 +295,7 @@ def test_metrics_badges_and_dynamic_markdown_rendering() -> None:
     assert "2-part, 2-chapter" in readme
     assert "186" not in readme
     assert "[PR](https://pr/1)" in roadmap_md
+    assert "[`alpha`](#1-alpha--alpha-core)" in roadmap_md
 
 
 def test_build_main_modes_and_invariant_order(
@@ -408,7 +409,7 @@ def test_validate_book_outline_parts_and_chapters() -> None:
         assert msg in errs
 
 
-def test_validate_book_disk_consistency_and_lookup(tmp_path: Path) -> None:
+def test_validate_book_disk_consistency_and_lookup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify disk chapter registration checks and `step.find_book_chapter` behavior."""
     d = _sample_roadmap()
     chap_dir = tmp_path / "systems" / "alpha" / "chapters"
@@ -421,6 +422,8 @@ def test_validate_book_disk_consistency_and_lookup(tmp_path: Path) -> None:
     orphan.write_text("# Orphan\n", encoding="utf-8")
     disk_errs = "\n".join(build.validate_roadmap(d, tmp_path))
     assert "is not registered in book.parts" in disk_errs
+    monkeypatch.chdir(tmp_path)
+    assert "99_orphan.md" in "\n".join(build.validate_roadmap(d, Path(".")))
 
     found = step.find_book_chapter(d, "ALPHA-01")
     assert found is not None

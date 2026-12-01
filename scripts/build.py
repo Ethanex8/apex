@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Validate roadmap/book invariants, sync chapter anchors, and build Markdown indexes.
+"""Validate roadmap/book invariants, sync chapter anchors, and build Markdown outputs.
 
 Purpose:
-  Compile canonical `roadmap.yaml` into `ROADMAP.md` and `README.md`, synchronize
-  code-to-textbook references via `sync_book`, and enforce DAG/schema/chapter/code
-  invariants without allowing documentation drift.
+  Compile canonical `roadmap.yaml` and `docs/notation.yaml` into `ROADMAP.md`,
+  `README.md`, `docs/CHAPTER_INDEX.md`, `docs/BOOK_LEDGER.md`, and `book/notation.md`,
+  synchronize code-to-textbook references via `sync_book`, and enforce DAG, schema,
+  chapter, and code invariants without allowing documentation drift.
 
 Usage:
-  python3 scripts/build.py           # Sync book anchors and regenerate ROADMAP.md / README.md
+  python3 scripts/build.py           # Sync book anchors and regenerate all compiled docs
   python3 scripts/build.py --check   # Verify zero drift and exit 1 if anything is stale
 
 Outputs:
-  Updates `systems/*/chapters/*.md`, `ROADMAP.md`, and `README.md` in default mode.
+  Updates `systems/*/chapters/*.md`, `ROADMAP.md`, `README.md`,
+  `docs/CHAPTER_INDEX.md`, `docs/BOOK_LEDGER.md`, and `book/notation.md` in default mode.
 """
 
 from __future__ import annotations
@@ -40,13 +42,11 @@ ROADMAP_YAML_PATH = ROOT_DIR / "roadmap.yaml"
 ROADMAP_MD_PATH = ROOT_DIR / "ROADMAP.md"
 README_MD_PATH = ROOT_DIR / "README.md"
 CHAPTER_INDEX_MD_PATH = ROOT_DIR / "docs" / "CHAPTER_INDEX.md"
-BOOK_LEDGER_MD_PATH = ROOT_DIR / "docs" / "BOOK_LEDGER.md"
-NOTATION_YAML_PATH = ROOT_DIR / "docs" / "notation.yaml"
-BOOK_NOTATION_MD_PATH = ROOT_DIR / "book" / "notation.md"
 PAGES_BOOK_URL = "https://ethanex8.github.io/apex/"
 
 VALID_MODES = {"couch", "bench"}
 VALID_STATUSES = {"pending", "in_review", "approved"}
+MAX_CHAPTER_TITLE_WORDS = 6
 # Reject human prose notes like "pytest ... (note)" inside automated couch verification commands.
 PROSE_PAREN_RE = re.compile(r"\s+\(")
 UPCOMING_CALLOUT_OPEN_RE = re.compile(r"^:::\s*info\s+Upcoming\b")
@@ -91,7 +91,7 @@ def render_notation_md(notation_path: Path) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def _load_roadmap(path: Path) -> dict:
+def load_roadmap(path: Path) -> dict:
     """Load and type-check `roadmap.yaml`, raising `ValueError` on missing or invalid YAML."""
     if not path.is_file():
         raise ValueError(f"{path.name} not found.")
@@ -105,8 +105,11 @@ def _load_roadmap(path: Path) -> dict:
     return data
 
 
+_load_roadmap = load_roadmap
+
+
 def render_progress_bar(pct: float, width: int = 12) -> str:
-    """Render an ASCII Unicode progress bar for percentage `pct` at `width` cells."""
+    """Render a Unicode block progress bar for percentage `pct` at `width` cells."""
     filled = round(max(0.0, min(100.0, pct)) / 100.0 * width)
     return "█" * filled + "░" * (width - filled)
 
@@ -184,24 +187,15 @@ def _validate_dependency_dag(sys_by_id: dict[str, dict], errors: list[str]) -> N
         errors.append("Cycle detected in systems depends_on graph")
 
 
-def _validate_single_step(
+def _validate_step_metadata(
     step: dict,
+    step_id: str,
     sys_by_id: dict[str, dict],
     phase_to_sys: dict[str, str],
-    seen_steps: set[str],
     sys_step_nums: dict[str, list[int]],
     errors: list[str],
 ) -> None:
-    """Validate schema, status, naming, deliverables, and verification command for one step."""
-    step_id = step.get("id")
-    if not step_id:
-        errors.append("Step missing 'id'")
-        return
-    if step_id in seen_steps:
-        errors.append(f"Duplicate step id '{step_id}'")
-        return
-    seen_steps.add(step_id)
-
+    """Validate system/phase ownership, `<system>-NN` ID formatting, mode, and status fields."""
     sid, pid = step.get("system"), step.get("phase")
     if sid not in sys_by_id:
         errors.append(f"[{step_id}] Unknown system '{sid}'")
@@ -226,15 +220,16 @@ def _validate_single_step(
     if status == "approved":
         adate = step.get("approved_date")
         if not adate:
-            errors.append(
-                f"[{step_id}] Approved step missing required 'approved_date' (expected YYYY-MM-DD)"
-            )
+            errors.append(f"[{step_id}] Approved step missing required 'approved_date' (expected YYYY-MM-DD)")
         else:
             try:
                 datetime.strptime(str(adate), "%Y-%m-%d")
             except ValueError:
                 errors.append(f"[{step_id}] Invalid approved_date '{adate}' (expected YYYY-MM-DD)")
 
+
+def _validate_step_content(step: dict, step_id: str, errors: list[str]) -> None:
+    """Validate required prose metadata, deliverables list, and couch verification prefix."""
     for req in ("title", "first_principles", "reference_reading"):
         if not step.get(req):
             errors.append(f"[{step_id}] Missing '{req}'")
@@ -244,12 +239,33 @@ def _validate_single_step(
     ver = step.get("verification")
     if not ver:
         errors.append(f"[{step_id}] Missing 'verification'")
-    elif mode == "couch":
+    elif step.get("mode") == "couch":
         valid_prefixes = ("uv run ", "python3 ", "make ", "bash ", "kicad-cli ")
         if not str(ver).startswith(valid_prefixes) or PROSE_PAREN_RE.search(str(ver)):
             errors.append(
                 f"[{step_id}] Couch step 'verification' must start with {valid_prefixes}, got: {ver}"
             )
+
+
+def _validate_single_step(
+    step: dict,
+    sys_by_id: dict[str, dict],
+    phase_to_sys: dict[str, str],
+    seen_steps: set[str],
+    sys_step_nums: dict[str, list[int]],
+    errors: list[str],
+) -> None:
+    """Validate unique step ID, metadata, deliverables, and verification command for one step."""
+    step_id = step.get("id")
+    if not step_id:
+        errors.append("Step missing 'id'")
+        return
+    if step_id in seen_steps:
+        errors.append(f"Duplicate step id '{step_id}'")
+        return
+    seen_steps.add(step_id)
+    _validate_step_metadata(step, step_id, sys_by_id, phase_to_sys, sys_step_nums, errors)
+    _validate_step_content(step, step_id, errors)
 
 
 def _int_to_roman(num: int) -> str:
@@ -295,9 +311,9 @@ def _validate_book_chapter(
         if not chap.get(req):
             errors.append(f"[{cid or part_id}] Chapter missing '{req}'")
     c_title = str(chap.get("title") or "").strip()
-    if c_title and (len(c_title.split()) > 6 or any(ch in c_title for ch in ("&", ":", ","))):
+    if c_title and (len(c_title.split()) > MAX_CHAPTER_TITLE_WORDS or any(ch in c_title for ch in ("&", ":", ","))):
         errors.append(
-            f"[{cid or part_id}] Chapter title '{c_title}' must be concise (<= 6 words, "
+            f"[{cid or part_id}] Chapter title '{c_title}' must be concise (<= {MAX_CHAPTER_TITLE_WORDS} words, "
             "focused on the primary topic without '&', ':', or comma lists)"
         )
     if "review_packs" in chap:
@@ -348,6 +364,49 @@ def _validate_book_appendices(book: dict, sys_by_id: dict[str, dict], errors: li
                 errors.append(f"[{aid or 'appendix'}] Appendix missing '{req}'")
 
 
+def _validate_book_part(
+    idx: int,
+    part: object,
+    chap_num: int,
+    sys_by_id: dict[str, dict],
+    step_sys_by_id: dict[str, str],
+    seen_parts: set[str],
+    seen_chaps: set[str],
+    assigned_steps: set[str],
+    declared_slugs: set[tuple[str, str]],
+    errors: list[str],
+) -> int:
+    """Validate one `book.parts` entry and its chapters, returning the next 1-based chapter number."""
+    if not isinstance(part, dict):
+        errors.append(f"[book] Part entry #{idx} must be a mapping")
+        return chap_num
+    pid = part.get("id")
+    if not pid or pid in seen_parts:
+        errors.append(f"[book] Missing or duplicate part id '{pid}'")
+    else:
+        seen_parts.add(str(pid))
+    if part.get("number") != _int_to_roman(idx):
+        errors.append(f"[{pid or 'book'}] Expected part number={_int_to_roman(idx)}, got {part.get('number')}")
+    part_sys = part.get("system")
+    if part_sys not in sys_by_id:
+        errors.append(f"[{pid or 'book'}] Unknown part system '{part_sys}'")
+        part_sys = None
+    for req in ("title", "summary"):
+        if not part.get(req):
+            errors.append(f"[{pid or 'book'}] Part missing '{req}'")
+    chaps = part.get("chapters")
+    if not isinstance(chaps, list) or not chaps:
+        errors.append(f"[{pid or 'book'}] Part 'chapters' must be a non-empty list")
+        return chap_num
+    for chap in chaps:
+        _validate_book_chapter(
+            chap, str(pid or f"part-{idx}"), part_sys, chap_num,
+            step_sys_by_id, seen_chaps, assigned_steps, declared_slugs, errors,
+        )
+        chap_num += 1
+    return chap_num
+
+
 def _validate_book_outline(
     data: dict,
     sys_by_id: dict[str, dict],
@@ -373,52 +432,29 @@ def _validate_book_outline(
     assigned_steps: set[str] = set()
     declared_slugs: set[tuple[str, str]] = set()
     chap_num = 1
-
     for idx, part in enumerate(parts, 1):
-        if not isinstance(part, dict):
-            errors.append(f"[book] Part entry #{idx} must be a mapping")
-            continue
-        pid = part.get("id")
-        if not pid or pid in seen_parts:
-            errors.append(f"[book] Missing or duplicate part id '{pid}'")
-        else:
-            seen_parts.add(str(pid))
-        if part.get("number") != _int_to_roman(idx):
-            errors.append(f"[{pid or 'book'}] Expected part number={_int_to_roman(idx)}, got {part.get('number')}")
-        part_sys = part.get("system")
-        if part_sys not in sys_by_id:
-            errors.append(f"[{pid or 'book'}] Unknown part system '{part_sys}'")
-            part_sys = None
-        for req in ("title", "summary"):
-            if not part.get(req):
-                errors.append(f"[{pid or 'book'}] Part missing '{req}'")
-        chaps = part.get("chapters")
-        if not isinstance(chaps, list) or not chaps:
-            errors.append(f"[{pid or 'book'}] Part 'chapters' must be a non-empty list")
-            continue
-        for chap in chaps:
-            _validate_book_chapter(
-                chap, str(pid or f"part-{idx}"), part_sys, chap_num,
-                step_sys_by_id, seen_chaps, assigned_steps, declared_slugs, errors,
-            )
-            chap_num += 1
+        chap_num = _validate_book_part(
+            idx, part, chap_num, sys_by_id, step_sys_by_id,
+            seen_parts, seen_chaps, assigned_steps, declared_slugs, errors,
+        )
 
     _validate_book_appendices(book, sys_by_id, errors)
     missing_steps = [sid for sid in step_sys_by_id if sid not in assigned_steps]
     if missing_steps:
         errors.append(f"[book] Unmapped steps missing from book chapters: {missing_steps}")
     if root_dir is not None:
-        for md_path in discover_chapter_files(root_dir):
+        resolved_root = resolve_root(root_dir, ROOT_DIR)
+        for md_path in discover_chapter_files(resolved_root):
             sys_id = md_path.parent.parent.name
             if (sys_id, md_path.stem) not in declared_slugs:
                 errors.append(
-                    f"[book] Chapter file '{md_path.relative_to(root_dir)}' is not registered in book.parts"
+                    f"[book] Chapter file '{md_path.relative_to(resolved_root)}' is not registered in book.parts"
                 )
 
 
 def collect_stale_chapter_warnings(data: dict, root_dir: Path | None = None) -> list[str]:
     """Warn when authored chapters carry missing or outdated `audited_rules` hashes."""
-    resolved = (root_dir or ROOT_DIR).resolve()
+    resolved = resolve_root(root_dir, ROOT_DIR)
     current_fp = compute_rules_fingerprint(resolved)
     warnings: list[str] = []
     for part in (data.get("book") or {}).get("parts") or []:
@@ -463,19 +499,26 @@ def _validate_chapter_continuation_footers(
     errors: list[str],
 ) -> None:
     """Enforce closing `::: info Upcoming ...` footers strictly on in-progress M:1 chapters."""
-    for part in (data.get("book") or {}).get("parts") or []:
+    book = data.get("book")
+    if not isinstance(book, dict):
+        return
+    parts = book.get("parts")
+    if not isinstance(parts, list):
+        return
+    for part in parts:
         if not isinstance(part, dict) or not part.get("system"):
             continue
         sys_id = str(part["system"])
         for chap in part.get("chapters") or []:
-            if not isinstance(chap, dict) or not chap.get("slug") or not chap.get("steps"):
+            steps = chap.get("steps") if isinstance(chap, dict) else None
+            if not isinstance(chap, dict) or not chap.get("slug") or not isinstance(steps, list) or not steps:
                 continue
             md_path = root_dir / "systems" / sys_id / "chapters" / f"{chap['slug']}.md"
             if not md_path.is_file():
                 continue
             text = md_path.read_text(encoding="utf-8")
             cid = str(chap.get("id") or chap["slug"])
-            c_steps = [str(s) for s in chap["steps"]]
+            c_steps = [str(s) for s in steps]
             all_approved = all(step_status_by_id.get(s) == "approved" for s in c_steps)
             rel_path = md_path.relative_to(root_dir)
             if len(c_steps) > 1 and not all_approved and not _has_trailing_upcoming_callout(text):
@@ -483,7 +526,7 @@ def _validate_chapter_continuation_footers(
                     f"[{cid}] In-progress M:1 chapter '{rel_path}' must end with a closing "
                     "'::: info Upcoming ...' callout noting remaining step(s)"
                 )
-            elif all_approved and re.search(r"^:::\s*info\s+Upcoming\b", text, re.MULTILINE):
+            elif all_approved and re.search(UPCOMING_CALLOUT_OPEN_RE.pattern, text, re.MULTILINE):
                 errors.append(
                     f"[{cid}] Completed chapter '{rel_path}' still contains a stale '::: info Upcoming ...' callout"
                 )
@@ -525,9 +568,10 @@ def validate_roadmap(data: dict, root_dir: Path | None = None) -> list[str]:
         if not sys_step_nums.get(sid):
             errors.append(f"[{sid}] System has 0 steps")
 
-    _validate_book_outline(data, sys_by_id, step_sys_by_id, root_dir, errors)
-    if root_dir is not None:
-        _validate_chapter_continuation_footers(data, step_status_by_id, root_dir, errors)
+    resolved_root = resolve_root(root_dir, ROOT_DIR) if root_dir is not None else None
+    _validate_book_outline(data, sys_by_id, step_sys_by_id, resolved_root, errors)
+    if resolved_root is not None:
+        _validate_chapter_continuation_footers(data, step_status_by_id, resolved_root, errors)
     return errors
 
 
@@ -681,7 +725,7 @@ def _render_roadmap_overview(data: dict, metrics: dict) -> list[str]:
         slug = re.sub(r"[^a-z0-9-]+", "", sys_obj["name"].lower().replace(" ", "-"))
         bar = render_progress_bar(sm["pct"], 10)
         lines.append(
-            f"| **{sys_obj['order']}** | [`{sys_obj['id']}`](#{sys_obj['id']}-{slug}) "
+            f"| **{sys_obj['order']}** | [`{sys_obj['id']}`](#{sys_obj['order']}-{sys_obj['id']}--{slug}) "
             f"— {sys_obj['name']} | {sys_obj['role']} | "
             f"`{bar}` {sm['approved']}/{sm['total']} (`{sm['pct']:.0f}%`) | "
             f"{sm['couch']} / {sm['bench']} | {sys_obj['est_weeks']} | [{sys_obj['workspace']}]({sys_obj['workspace']}) |"
@@ -871,18 +915,50 @@ def _build_outputs(data: dict, metrics: dict) -> list[tuple[Path, str]]:
     return outputs
 
 
+def _write_or_verify_outputs(
+    outputs: list[tuple[Path, str]],
+    metrics: dict,
+    *,
+    check_only: bool,
+) -> int:
+    """Verify up-to-date outputs in `--check` mode or write regenerated docs to disk."""
+    summary_prefix = (
+        f"OK: Validated {len(metrics['sys_metrics'])} systems, {metrics['total_steps']} steps "
+        f"({metrics['total_couch']} couch / {metrics['total_bench']} bench), and "
+        f"{metrics['total_approved']} approved"
+    )
+    if check_only:
+        drift = [
+            f"{path.relative_to(ROOT_DIR)} is out of sync"
+            for path, content in outputs
+            if not path.exists() or path.read_text(encoding="utf-8") != content
+        ]
+        if drift:
+            for item in drift:
+                print(f"ERROR: {item}. Run 'python3 scripts/build.py' to regenerate.", file=sys.stderr)
+            return 1
+        print(f"{summary_prefix}; chapters, indexes, and docs are 100% in sync.")
+        return 0
+
+    for path, content in outputs:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    print(f"{summary_prefix}; generated ROADMAP.md, README.md, indexes, and notation.")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for validating invariants and syncing/generating Markdown docs."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument(
         "--check",
         action="store_true",
-        help="Validate invariants and check if chapters, ROADMAP.md, and README.md are up to date without writing.",
+        help="Validate invariants and verify compiled docs/chapters are up to date without writing.",
     )
     args = parser.parse_args(argv)
 
     try:
-        data = _load_roadmap(ROADMAP_YAML_PATH)
+        data = load_roadmap(ROADMAP_YAML_PATH)
     except ValueError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
@@ -904,33 +980,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"WARNING: {warn}", file=sys.stderr)
 
     metrics = compute_metrics(data)
-    outputs = _build_outputs(data, metrics)
-    if args.check:
-        drift = [
-            f"{path.relative_to(ROOT_DIR)} is out of sync"
-            for path, content in outputs
-            if not path.exists() or path.read_text(encoding="utf-8") != content
-        ]
-        if drift:
-            for d in drift:
-                print(f"ERROR: {d}. Run 'python3 scripts/build.py' to regenerate.", file=sys.stderr)
-            return 1
-        print(
-            f"OK: Validated {len(metrics['sys_metrics'])} systems, {metrics['total_steps']} steps "
-            f"({metrics['total_couch']} couch / {metrics['total_bench']} bench), and "
-            f"{metrics['total_approved']} approved; chapters, indexes, and docs are 100% in sync."
-        )
-        return 0
-
-    for path, content in outputs:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-    print(
-        f"OK: Validated {len(metrics['sys_metrics'])} systems, {metrics['total_steps']} steps "
-        f"({metrics['total_couch']} couch / {metrics['total_bench']} bench), and "
-        f"{metrics['total_approved']} approved; generated ROADMAP.md, README.md, indexes, and notation."
-    )
-    return 0
+    return _write_or_verify_outputs(_build_outputs(data, metrics), metrics, check_only=args.check)
 
 
 if __name__ == "__main__":

@@ -36,14 +36,18 @@ import sys
 import tokenize
 from pathlib import Path
 
-from _common import ROOT_DIR, print_error_list, relativize_path
+from _common import ROOT_DIR, print_error_list, relativize_path, resolve_root
 from code_anchors import AnchorError, find_matching_brace_end, match_c_function_header
 
 IGNORED_PARTS = {".git", ".tools", ".venv", "__pycache__", "node_modules", "dist", "sim_build"}
 SUPPORTED_EXTS = {".py", ".sh", ".sv", ".v", ".svh", ".c", ".h", ".s"}
-MAX_PY_FUNC_LINES = 80
+MAX_FUNC_LINES = 80
 MAX_HDL_BLOCK_LINES = 80
 MAX_RETURN_TUPLE_ITEMS = 2
+SH_HEADER_SCAN_LINES = 40
+C_GUARD_SCAN_LINES = 50
+C_EXEMPT_SCAN_LINES = 45
+CONTRACT_HEADER_SCAN_LINES = 45
 
 CODE_GATE_RE = re.compile(
     r"(?:#|//)\s*code-gate:\s*"
@@ -182,10 +186,10 @@ def _check_python_function(
     first_ln = min([d.lineno for d in node.decorator_list] + [node.lineno])
     end_ln = node.end_lineno or node.lineno
     length = end_ln - node.lineno + 1
-    if length > MAX_PY_FUNC_LINES and not _has_code_gate_exemption(lines, first_ln, "allow-long-dispatch"):
+    if length > MAX_FUNC_LINES and not _has_code_gate_exemption(lines, first_ln, "allow-long-dispatch"):
         errors.append(
             f"[{rel}:{node.lineno}] Function '{node.name}' is {length} lines "
-            f"(limit {MAX_PY_FUNC_LINES}; split or add '# code-gate: allow-long-dispatch (<reason>)')"
+            f"(limit {MAX_FUNC_LINES}; split or add '# code-gate: allow-long-dispatch (<reason>)')"
         )
     if (arity := _large_return_tuple_arity(node.returns)) is not None and not _has_code_gate_exemption(
         lines, first_ln, "allow-tuple-return"
@@ -193,6 +197,46 @@ def _check_python_function(
         errors.append(
             f"[{rel}:{node.lineno}] Function '{node.name}' returns a {arity}-item positional tuple "
             f"(limit {MAX_RETURN_TUPLE_ITEMS}); return a @dataclass or NamedTuple"
+        )
+
+
+def _check_function_local_imports(
+    fn_node: ast.FunctionDef | ast.AsyncFunctionDef,
+    lines: list[str],
+    rel: Path,
+    seen_imports: set[tuple[int, int]],
+    errors: list[str],
+) -> None:
+    """Flag nested `import` statements inside `fn_node` unless exempted via `allow-local-import`."""
+    for sub in ast.walk(fn_node):
+        if not isinstance(sub, (ast.Import, ast.ImportFrom)):
+            continue
+        key = (sub.lineno, sub.col_offset)
+        if key in seen_imports or _has_code_gate_exemption(lines, sub.lineno, "allow-local-import", allow_inline=True):
+            continue
+        seen_imports.add(key)
+        errors.append(
+            f"[{rel}:{sub.lineno}] Local import inside function; move to module top "
+            "or add '# code-gate: allow-local-import (<reason>)'"
+        )
+
+
+def _check_test_assert(node: ast.Assert, lines: list[str], rel: Path, errors: list[str]) -> None:
+    """Enforce single-invariant and non-tautological assertions inside `test_*.py` files."""
+    if (
+        isinstance(node.test, ast.BoolOp)
+        and isinstance(node.test.op, ast.And)
+        and not _has_code_gate_exemption(lines, node.lineno, "allow-compound-assert", allow_inline=True)
+    ):
+        errors.append(
+            f"[{rel}:{node.lineno}] Compound 'assert ... and ...' in test file; "
+            "split into one invariant per assert"
+        )
+    elif _is_tautological_assert(node.test) and not _has_code_gate_exemption(
+        lines, node.lineno, "allow-tautology", allow_inline=True
+    ):
+        errors.append(
+            f"[{rel}:{node.lineno}] Tautological constant assert in test file; assert a real computed invariant"
         )
 
 
@@ -218,33 +262,9 @@ def check_python_file(path: Path, root_dir: Path) -> list[str]:
             errors.append(f"[{rel}:{node.lineno}] Missing docstring on class '{node.name}'")
         elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             _check_python_function(node, lines, rel, errors)
-            for sub in ast.walk(node):
-                if isinstance(sub, (ast.Import, ast.ImportFrom)):
-                    key = (sub.lineno, sub.col_offset)
-                    if key not in seen_imports and not _has_code_gate_exemption(
-                        lines, sub.lineno, "allow-local-import", allow_inline=True
-                    ):
-                        seen_imports.add(key)
-                        errors.append(
-                            f"[{rel}:{sub.lineno}] Local import inside function; move to module top "
-                            "or add '# code-gate: allow-local-import (<reason>)'"
-                        )
+            _check_function_local_imports(node, lines, rel, seen_imports, errors)
         elif is_test_file and isinstance(node, ast.Assert):
-            if (
-                isinstance(node.test, ast.BoolOp)
-                and isinstance(node.test.op, ast.And)
-                and not _has_code_gate_exemption(lines, node.lineno, "allow-compound-assert", allow_inline=True)
-            ):
-                errors.append(
-                    f"[{rel}:{node.lineno}] Compound 'assert ... and ...' in test file; "
-                    "split into one invariant per assert"
-                )
-            elif _is_tautological_assert(node.test) and not _has_code_gate_exemption(
-                lines, node.lineno, "allow-tautology", allow_inline=True
-            ):
-                errors.append(
-                    f"[{rel}:{node.lineno}] Tautological constant assert in test file; assert a real computed invariant"
-                )
+            _check_test_assert(node, lines, rel, errors)
 
     errors.extend(_check_python_pragmas(text, lines, rel))
     return errors
@@ -257,7 +277,7 @@ def check_shell_file(path: Path, root_dir: Path) -> list[str]:
     lines = text.splitlines()
     errors: list[str] = []
 
-    head = "\n".join(lines[:40])
+    head = "\n".join(lines[:SH_HEADER_SCAN_LINES])
     if "set -euo pipefail" not in head:
         errors.append(f"[{rel}:1] Missing 'set -euo pipefail' strict safety header")
     if "Purpose:" not in head or "Usage:" not in head:
@@ -342,7 +362,7 @@ def _check_sv_always_blocks(lines: list[str], rel: Path, errors: list[str]) -> N
 
 def _check_c_functions_and_headers(path: Path, lines: list[str], rel: Path, errors: list[str]) -> None:
     """Check `.h` include guards, `<= 80`-line C functions, and `gcc`/`clang` syntax on `.c`."""
-    head = "\n".join(lines[:50])
+    head = "\n".join(lines[:C_GUARD_SCAN_LINES])
     if path.suffix.lower() == ".h":
         has_guard = "#pragma once" in head or bool(re.search(r"#ifndef\s+\w+.*?#define\s+\w+", head, re.DOTALL))
         if not has_guard:
@@ -360,10 +380,10 @@ def _check_c_functions_and_headers(path: Path, lines: list[str], rel: Path, erro
             end = find_matching_brace_end(lines, brace_idx, str(rel))
         except AnchorError:
             end = len(lines)
-        if end - idx > MAX_PY_FUNC_LINES and not _has_code_gate_exemption(lines, idx + 1, "allow-long-dispatch"):
+        if end - idx > MAX_FUNC_LINES and not _has_code_gate_exemption(lines, idx + 1, "allow-long-dispatch"):
             errors.append(
                 f"[{rel}:{idx + 1}] C function '{fn_name}' is {end - idx} lines "
-                f"(limit {MAX_PY_FUNC_LINES}; split or add '// code-gate: allow-long-dispatch (<reason>)')"
+                f"(limit {MAX_FUNC_LINES}; split or add '// code-gate: allow-long-dispatch (<reason>)')"
             )
         idx = end
 
@@ -371,7 +391,7 @@ def _check_c_functions_and_headers(path: Path, lines: list[str], rel: Path, erro
         (m := CODE_GATE_RE.search(ln)) is not None
         and m.group(1) == "allow-target-compiler"
         and bool(m.group(2).strip())
-        for ln in lines[:45]
+        for ln in lines[:C_EXEMPT_SCAN_LINES]
     )
     if has_target_exempt:
         return
@@ -394,7 +414,7 @@ def check_rtl_or_c_file(path: Path, root_dir: Path) -> list[str]:
     rel = relativize_path(path, root_dir)
     lines = path.read_text(encoding="utf-8").splitlines()
     errors: list[str] = []
-    head = "\n".join(lines[:45])
+    head = "\n".join(lines[:CONTRACT_HEADER_SCAN_LINES])
     if "Purpose:" not in head:
         errors.append(f"[{rel}:1] Missing top contract header containing 'Purpose:'")
 
@@ -494,7 +514,7 @@ def run_checks(
     root_dir: Path | None = None, explicit: list[str] | None = None, *, run_mypy: bool = True
 ) -> tuple[list[str], int]:
     """Run all language quality checks and return `(errors, file_count)`."""
-    resolved_root = (root_dir or ROOT_DIR).resolve()
+    resolved_root = resolve_root(root_dir, ROOT_DIR)
     files, errors = collect_target_files(resolved_root, explicit)
     py_files: list[Path] = []
 
@@ -516,10 +536,10 @@ def run_checks(
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for repo-wide static code quality verification."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("files", nargs="*", help="Optional explicit source files to check.")
     parser.add_argument("--no-mypy", action="store_true", help="Skip mypy type-checking pass.")
-    args = parser.parse_args(argv if argv is not None else [])
+    args = parser.parse_args([] if argv is None else argv)
     errors, count = run_checks(ROOT_DIR, args.files or None, run_mypy=not args.no_mypy)
     if errors:
         return print_error_list("Code quality gate FAILED:", errors)

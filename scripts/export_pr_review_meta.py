@@ -164,7 +164,7 @@ def export_pr_review_meta(
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for writing PR diff hunk metadata JSON."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--pr", type=int, required=True, help="Pull request number.")
     parser.add_argument("--repo", required=True, help="GitHub repository slug (owner/repo).")
     parser.add_argument("--base-sha", required=True, help="PR base commit SHA.")

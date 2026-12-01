@@ -30,7 +30,6 @@ from _common import (
 )
 
 CORPUS_DIR = ROOT_DIR / "docs" / "calibration" / "corpus"
-RUBRICS_DIR = ROOT_DIR / WRITING_RUBRICS_REL
 RUBRIC_FILES = WRITING_RUBRIC_FILES
 
 
@@ -155,9 +154,34 @@ def score_results(cases: list[CorpusCase], results: dict[str, list[dict[str, str
     return EvalScore(len(bad_cases), caught_bad, len(good_cases), noisy_good, missed, fps)
 
 
+def _score_results_file(score_path: Path, cases: list[CorpusCase]) -> int:
+    """Load `score_path` JSON findings, warn on malformed rule IDs, and print recall/precision."""
+    payload = json.loads(score_path.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("Score payload must be a JSON object mapping passage_id -> findings list")
+    # Validate rule ID format quietly before scoring.
+    for findings in payload.values():
+        if isinstance(findings, list):
+            for finding in findings:
+                if (
+                    isinstance(finding, dict)
+                    and finding.get("rule_id")
+                    and not re.match(r"^[A-Z]{2}-\d{2}$", str(finding["rule_id"]))
+                ):
+                    print(f"WARNING: Non-standard rule_id '{finding['rule_id']}'", file=sys.stderr)
+    summary = score_results(cases, payload)
+    print(
+        f"Recall: {summary.caught_bad}/{summary.total_bad} | "
+        f"Clean good: {summary.total_good - summary.noisy_good}/{summary.total_good}"
+    )
+    for msg in (*summary.missed_cases, *summary.false_positives):
+        print(f"  - {msg}", file=sys.stderr)
+    return 0 if (not summary.missed_cases and not summary.false_positives) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for emitting regression prompts or scoring JSON results."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--emit", action="store_true", help="Print frozen prompts per rubric.")
     parser.add_argument("--rubric", default=None, help="Optional single rubric key to emit.")
     parser.add_argument("--score", default=None, help="Path to reviewer JSON findings to score.")
@@ -166,28 +190,17 @@ def main(argv: list[str] | None = None) -> int:
     if not args.emit and not args.score:
         parser.error("Specify --emit or --score <results.json>")
 
-    cases = load_corpus(CORPUS_DIR)
-    if args.emit:
-        prompts = emit_prompts(cases, args.rubric)
-        for rub, prompt in prompts.items():
-            print(f"## Rubric: {rub}\n```text\n{prompt}\n```\n")
-        return 0
-
-    payload = json.loads(Path(args.score).read_text(encoding="utf-8"))
-    if not isinstance(payload, dict):
-        raise ValueError("Score payload must be a JSON object mapping passage_id -> findings list")
-    # Validate rule ID format quietly before scoring.
-    for findings in payload.values():
-        if isinstance(findings, list):
-            for f in findings:
-                if isinstance(f, dict) and f.get("rule_id") and not re.match(r"^[A-Z]{2}-\d{2}$", str(f["rule_id"])):
-                    print(f"WARNING: Non-standard rule_id '{f['rule_id']}'", file=sys.stderr)
-    summary = score_results(cases, payload)
-    print(f"Recall: {summary.caught_bad}/{summary.total_bad} | Clean good: {summary.total_good - summary.noisy_good}/{summary.total_good}")
-    for msg in (*summary.missed_cases, *summary.false_positives):
-        print(f"  - {msg}", file=sys.stderr)
-    return 0 if (not summary.missed_cases and not summary.false_positives) else 1
+    try:
+        cases = load_corpus(CORPUS_DIR)
+        if args.emit:
+            for rub, prompt in emit_prompts(cases, args.rubric).items():
+                print(f"## Rubric: {rub}\n```text\n{prompt}\n```\n")
+            return 0
+        return _score_results_file(Path(args.score), cases)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    sys.exit(main())
