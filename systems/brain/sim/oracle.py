@@ -563,7 +563,7 @@ class Clint(AddressWindow):
     def _offset(self, addr: int, width: int) -> int:
         """Validate 32-bit aligned access inside CLINT and return its register byte offset."""
         # Hardware CLINT timer registers expose only full 32-bit aligned reads and writes
-        if not self.contains(addr, width) or width != 4 or (addr & WORD_ALIGN_LOW_BITS) != 0:
+        if not self.contains(addr, width) or width != INSN_SIZE_BYTES or (addr & WORD_ALIGN_LOW_BITS) != 0:
             raise MemoryAccessFault(f"CLINT requires 32-bit aligned access at 0x{addr:08x}")
         return addr - self.base
 
@@ -624,7 +624,7 @@ class Uart0(AddressWindow):
         if (
             not self.contains(addr, width)
             or (addr & WORD_ALIGN_LOW_BITS) != 0
-            or width not in (1, 4)
+            or width not in (1, INSN_SIZE_BYTES)
         ):
             raise MemoryAccessFault(f"UART misaligned/unsupported access at 0x{addr:08x}")
         off = addr - self.base
@@ -986,11 +986,11 @@ class Oracle:
 
     def read_u32(self, addr: int) -> int:
         """Convenience helper to read an aligned 32-bit word from the system bus."""
-        return self.bus_read(addr, 4)
+        return self.bus_read(addr, INSN_SIZE_BYTES)
 
     def write_u32(self, addr: int, val: int) -> None:
         """Convenience helper to write an aligned 32-bit word to the system bus."""
-        self.bus_write(addr, 4, val)
+        self.bus_write(addr, INSN_SIZE_BYTES, val)
 
     # -----------------------------------------------------------------------
     # CSRs & Traps
@@ -1138,7 +1138,7 @@ class Oracle:
         except MemoryAccessFault:
             return self._trap_trace(d.pc, d.insn, CAUSE_LOAD_ACCESS_FAULT, addr)
 
-        u_val = u32(sign_extend(raw, 8 * width) if is_signed else raw)
+        u_val = u32(sign_extend(raw, BITS_PER_BYTE * width) if is_signed else raw)
         return ExecOutcome(rd=d.rd, rd_val=u_val, mem_addr=addr, mem_val=u_val)
 
     def _exec_store(self, d: DecodedInsn) -> ExecOutcome | StepTrace:
@@ -1151,7 +1151,7 @@ class Oracle:
             return self._trap_trace(d.pc, d.insn, CAUSE_STORE_MISALIGNED, addr)
 
         # Truncate rs2 down to 8, 16, or 32 low bits before writing little-endian bytes to bus
-        store_val = d.rs2_u & ((1 << (8 * width)) - 1)
+        store_val = d.rs2_u & ((1 << (BITS_PER_BYTE * width)) - 1)
         try:
             self.bus_write(addr, width, store_val)
         except MemoryAccessFault:

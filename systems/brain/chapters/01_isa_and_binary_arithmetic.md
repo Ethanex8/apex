@@ -363,7 +363,7 @@ For dividend $a$ and nonzero divisor $d$, truncating quotient $q$ toward zero ke
 RV32M writes `0xFFFF_FFFF` on divide-by-zero (`-1` for `div`, `UINT32_MAX` for `divu`), returns the dividend in `rem`/`remu`, and wraps `INT32_MIN / -1` ($+2^{31}$) to `INT32_MIN` (`0x8000_0000`) with remainder `0` (corner table in [Appendix A](../reference/rv32_reference.md#rv32m-multiply-and-divide-corner-semantics)).
 Returning all ones (`0xFFFF_FFFF`) and keeping dividend $a$ as the remainder preserves $q \cdot 0 + a = a$ across real-time control loops without stalling or raising divide-by-zero traps.
 
-In [`oracle.py`](../sim/oracle.py), [`trunc_div_s32`](../sim/oracle.py#L330-L338) divides magnitudes and flips sign via `(dividend < 0) ^ (divisor < 0)`, while [`Oracle._exec_muldiv`](../sim/oracle.py#L1171-L1196) dispatches `div`/`divu`/`rem`/`remu` and enforces the divide-by-zero and overflow rules, tested in [`test_rv32m_division_truncation_overflow_and_div_by_zero`](../tb/test_oracle.py#L440-L493):
+In [`oracle.py`](../sim/oracle.py), [`trunc_div_s32`](../sim/oracle.py#L330-L338) divides magnitudes and flips sign via `(dividend < 0) ^ (divisor < 0)`, while [`Oracle._exec_muldiv`](../sim/oracle.py#L1171-L1196) dispatches `div`/`divu`/`rem`/`remu` and enforces the divide-by-zero and overflow rules, tested in [`test_rv32m_division_truncation_overflow_and_div_by_zero`](../tb/test_oracle.py#L473-L526):
 
 <!-- book-sync: trunc_div_s32 -->
 <<< @/systems/brain/sim/oracle.py#L330-L338

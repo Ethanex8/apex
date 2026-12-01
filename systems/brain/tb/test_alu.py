@@ -45,15 +45,13 @@ from oracle import (  # noqa: E402 — sys.path adjusted for repo-local sim pack
     F3_XOR,
     F7_ALT,
     F7_BASE,
-    FUNCT3_MASK,
-    FUNCT7_MASK,
     INT32_MAX,
     INT32_MIN,
     MASK32,
-    OPCODE_MASK,
     OPCODE_OP,
-    REG_MASK,
+    SHAMT_MASK,
     Oracle,
+    enc_r,
     s32,
     u32,
 )
@@ -112,15 +110,11 @@ OP_NAMES: dict[int, str] = {
     ALU_AND: "AND",
 }
 
-# RV32I R-type bitfield positions and Oracle register slots for lockstep checks
-FUNCT7_SHIFT = 25
-RS2_SHIFT = 20
-RS1_SHIFT = 15
-FUNCT3_SHIFT = 12
-RD_SHIFT = 7
+# Oracle register slots for lockstep verification
 TEST_RS1 = 1
 TEST_RS2 = 2
 TEST_RD = 3
+_ALU_ORACLE = Oracle(reset_pc=BOOT_ROM_BASE)
 
 PROP_SETTLE_NS = 1
 PRNG_SEED = 0xA9E0_0002
@@ -156,7 +150,7 @@ def expected_alu(op: int, a: int, b: int) -> AluExpected:
     """Compute the independent mathematical 32-bit ALU result and `zero` flag."""
     au = u32(a)
     bu = u32(b)
-    shamt = bu & REG_MASK
+    shamt = bu & SHAMT_MASK
     if op == ALU_ADD:
         res = u32(au + bu)
     elif op == ALU_SUB:
@@ -183,25 +177,13 @@ def expected_alu(op: int, a: int, b: int) -> AluExpected:
     return AluExpected(result=res, zero=1 if res == 0 else 0)
 
 
-def encode_r_type(funct7: int, rs2: int, rs1: int, funct3: int, rd: int, opcode: int) -> int:
-    """Pack one 32-bit RISC-V R-type machine instruction word."""
-    return (
-        ((funct7 & FUNCT7_MASK) << FUNCT7_SHIFT)
-        | ((rs2 & REG_MASK) << RS2_SHIFT)
-        | ((rs1 & REG_MASK) << RS1_SHIFT)
-        | ((funct3 & FUNCT3_MASK) << FUNCT3_SHIFT)
-        | ((rd & REG_MASK) << RD_SHIFT)
-        | (opcode & OPCODE_MASK)
-    )
-
-
 def oracle_alu_eval(op: int, a: int, b: int) -> int:
     """Execute one RV32I R-type ALU instruction on `Oracle` and return `rd_val`."""
     funct3, funct7 = OP_TO_RV32I[op]
-    cpu = Oracle(reset_pc=BOOT_ROM_BASE)
-    cpu.regs[TEST_RS1] = u32(a)
-    cpu.regs[TEST_RS2] = u32(b)
-    insn = encode_r_type(
+    _ALU_ORACLE.reset(reset_pc=BOOT_ROM_BASE)
+    _ALU_ORACLE.regs[TEST_RS1] = u32(a)
+    _ALU_ORACLE.regs[TEST_RS2] = u32(b)
+    insn = enc_r(
         funct7=funct7,
         rs2=TEST_RS2,
         rs1=TEST_RS1,
@@ -209,9 +191,8 @@ def oracle_alu_eval(op: int, a: int, b: int) -> int:
         rd=TEST_RD,
         opcode=OPCODE_OP,
     )
-    cpu.load_words(BOOT_ROM_BASE, [insn])
-    trace = cpu.step()
-    return trace.rd_val
+    _ALU_ORACLE.load_words(BOOT_ROM_BASE, [insn])
+    return _ALU_ORACLE.step().rd_val
 
 
 async def drive_and_check(dut: Any, op: int, a: int, b: int, *, check_oracle: bool = False) -> None:

@@ -10,7 +10,7 @@ Purpose:
     - `scripts/check_code.py`
 
 Usage:
-  PYTHONPATH=scripts uv run --with pytest --with pytest-cov --with pyyaml pytest -v \\
+  uv run --with-requirements requirements-dev.txt pytest -v \\
     --cov=code_anchors --cov=sync_book --cov=check_book --cov=check_code \\
     --cov-fail-under=95 scripts/tests/test_repo_tooling.py
 
@@ -22,32 +22,20 @@ Invariants:
 from __future__ import annotations
 
 import shutil
-import subprocess
-import sys
 from pathlib import Path
 
+import check_book
+import check_code
+import code_anchors
 import pytest
+import sync_book
 
-SCRIPTS_DIR = Path(__file__).resolve().parents[1]
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_DIR))
-
-import check_book  # noqa: E402 — repo test runner imports standalone scripts without package install
-import check_code  # noqa: E402 — repo test runner imports standalone scripts without package install
-import code_anchors  # noqa: E402 — repo test runner imports standalone scripts without package install
-import sync_book  # noqa: E402 — repo test runner imports standalone scripts without package install
-
-
-def _write_text(path: Path, text: str) -> Path:
-    """Create parent directories and write UTF-8 text to `path`, returning `path`."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-    return path
+from tests.conftest import FakeProc, init_git_repo, write_text
 
 
 def _make_git_book_repo(tmp_path: Path) -> tuple[Path, Path]:
     """Create an initialized git repo with one Python module and one synced chapter."""
-    src = _write_text(
+    src = write_text(
         tmp_path / "systems" / "demo" / "sim" / "alu.py",
         '"""ALU module."""\n'
         "\n"
@@ -57,7 +45,7 @@ def _make_git_book_repo(tmp_path: Path) -> tuple[Path, Path]:
         '    """Add two ints."""\n'
         "    return (a + b) & MASK\n",
     )
-    chap = _write_text(
+    chap = write_text(
         tmp_path / "systems" / "demo" / "chapters" / "01_alu.md",
         "# Chapter 1\n\n"
         "## Section One Adder\n\n"
@@ -65,20 +53,13 @@ def _make_git_book_repo(tmp_path: Path) -> tuple[Path, Path]:
         "<!-- book-sync: add -->\n"
         "<<< @/systems/demo/sim/alu.py#L1\n",
     )
-    for cmd in (
-        ["git", "init"],
-        ["git", "config", "user.name", "Apex Test"],
-        ["git", "config", "user.email", "test@example.com"],
-        ["git", "add", "."],
-        ["git", "commit", "-m", "initial"],
-    ):
-        subprocess.run(cmd, cwd=tmp_path, check=True, capture_output=True)
+    init_git_repo(tmp_path, commit_message="initial")
     return src, chap
 
 
 def test_code_anchors_python_symbols_and_slices(tmp_path: Path) -> None:
     """Verify Python AST extraction, unique vs. ambiguous methods, constants, and bracket slices."""
-    py_file = _write_text(
+    py_file = write_text(
         tmp_path / "mod.py",
         "CONST_A = 1\n"
         "CONST_B: int = 2\n"
@@ -112,7 +93,7 @@ def test_code_anchors_python_symbols_and_slices(tmp_path: Path) -> None:
 
 def test_code_anchors_sv_c_asm_shell_and_errors(tmp_path: Path) -> None:
     """Verify SystemVerilog, C/Assembly, and Shell parsers plus AnchorError diagnostics."""
-    sv = _write_text(
+    sv = write_text(
         tmp_path / "core.sv",
         "module core;\n"
         "  localparam WIDTH = 32;\n"
@@ -124,22 +105,22 @@ def test_code_anchors_sv_c_asm_shell_and_errors(tmp_path: Path) -> None:
         "  end\n"
         "endmodule\n",
     )
-    c_src = _write_text(
+    c_src = write_text(
         tmp_path / "boot.c",
         "#define SUM(a, b) \\\n  ((a) + (b))\n"
         "int main(void) {\n"
         "  if (1) { return 0; }\n"
         "}\n",
     )
-    asm_src = _write_text(tmp_path / "start.S", "reset_vec:\n  nop\nhalt:\n  j halt\n")
-    sh_src = _write_text(
+    asm_src = write_text(tmp_path / "start.S", "reset_vec:\n  nop\nhalt:\n  j halt\n")
+    sh_src = write_text(
         tmp_path / "run.sh",
         "FOO=bar\n"
         "helper() {\n"
         '  if [ -n "$FOO" ]; then echo "{ok}"; fi\n'
         "}\n",
     )
-    txt = _write_text(tmp_path / "notes.txt", "plain text\n")
+    txt = write_text(tmp_path / "notes.txt", "plain text\n")
 
     assert code_anchors.resolve_anchor(sv, "core") == (1, 9)
     assert code_anchors.resolve_anchor(sv, "WIDTH") == (2, 2)
@@ -161,7 +142,7 @@ def test_code_anchors_sv_c_asm_shell_and_errors(tmp_path: Path) -> None:
 
 def test_sync_book_rewrites_and_fences(tmp_path: Path) -> None:
     """Verify sync_book rewrites transclusions, links, labels, and badges while ignoring fences."""
-    src = _write_text(
+    src = write_text(
         tmp_path / "systems" / "demo" / "sim" / "alu.py",
         "PAD = 0\n"
         "PAD2 = 1\n"
@@ -169,7 +150,7 @@ def test_sync_book_rewrites_and_fences(tmp_path: Path) -> None:
         "    val = x * 2\n"
         "    return val + 1\n",
     )
-    chap = _write_text(
+    chap = write_text(
         tmp_path / "systems" / "demo" / "chapters" / "01.md",
         "# Ch 1\n\n"
         "Call [`compute(x)`](../sim/alu.py#L1), [`compute`](../sim/alu.py), or [body lines 1–1](../sim/alu.py#L1 \"anchor: compute['val = x * 2'..'return val + 1']\").\n"
@@ -247,8 +228,8 @@ def test_sync_book_prose_impact_and_cli(tmp_path: Path, monkeypatch: pytest.Monk
 
 def test_check_book_detects_all_violations(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify check_book catches legacy directives, unanchored links, bare lines, tildes, and open math."""
-    _write_text(tmp_path / "systems" / "demo" / "sim" / "a.py", "def f() -> int:\n    return 1\n")
-    chap = _write_text(
+    write_text(tmp_path / "systems" / "demo" / "sim" / "a.py", "def f() -> int:\n    return 1\n")
+    chap = write_text(
         tmp_path / "systems" / "demo" / "chapters" / "01.md",
         "<!-- expect-symbol: f -->\n"
         "<!-- book-sync: f -->\n"
@@ -292,17 +273,17 @@ def test_check_book_detects_all_violations(tmp_path: Path, monkeypatch: pytest.M
     assert check_book.main() == 0
 
 
-def test_check_code_python_shell_rtl_and_ruff(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify check_code flags missing docstrings, >80L funcs, unexplained pragmas, and shell/RTL defects."""
+def test_check_code_python_and_shell_gates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify check_code flags missing docstrings, >80L Python funcs, unexplained pragmas, and shell defects."""
     long_body = "\n".join("    x += 1" for _ in range(82))
-    bad_py = _write_text(
+    bad_py = write_text(
         tmp_path / "scripts" / "bad.py",
         "import os  # noqa: F401\n"
         "def nodoc(x: int) -> int:\n"
         f"{long_body}\n"
         "    return x\n",
     )
-    exempt_py = _write_text(
+    exempt_py = write_text(
         tmp_path / "scripts" / "exempt.py",
         '"""Exempt module."""\n\n'
         "# code-gate: allow-long-dispatch (test exemption)\n"
@@ -312,7 +293,7 @@ def test_check_code_python_shell_rtl_and_ruff(tmp_path: Path, monkeypatch: pytes
         f"{long_body}\n"
         "    return x\n",
     )
-    bad_sh = _write_text(
+    bad_sh = write_text(
         tmp_path / "scripts" / "bad.sh",
         "#!/usr/bin/env bash\n"
         "# shellcheck disable=SC2034\n"
@@ -320,10 +301,6 @@ def test_check_code_python_shell_rtl_and_ruff(tmp_path: Path, monkeypatch: pytes
         "  source .tools/env.sh\n"
         "  if [ $foo ; then echo hi\n"
         "}\n",
-    )
-    bad_sv = _write_text(
-        tmp_path / "systems" / "demo" / "rtl" / "bad.sv",
-        "// verilator lint_off WIDTH\nmodule m; endmodule\n",
     )
     monkeypatch.setattr(check_code, "_run_ruff", lambda _py, _root: [])
 
@@ -343,19 +320,24 @@ def test_check_code_python_shell_rtl_and_ruff(tmp_path: Path, monkeypatch: pytes
     assert "CWD-fragile" in sh_errs
     assert "bash -n failed" in sh_errs
 
+
+def test_check_code_rtl_and_clean_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify check_code flags SystemVerilog defects and passes clean shell + __pycache__ workspaces."""
+    bad_sv = write_text(
+        tmp_path / "systems" / "demo" / "rtl" / "bad.sv",
+        "// verilator lint_off WIDTH\nmodule m; endmodule\n",
+    )
     sv_errs = "\n".join(check_code.check_rtl_or_c_file(bad_sv, tmp_path))
     assert "Missing top contract header" in sv_errs
     assert "Unexplained 'verilator lint_off'" in sv_errs
 
+    monkeypatch.setattr(check_code, "_run_ruff", lambda _py, _root: [])
     monkeypatch.setattr(check_code, "ROOT_DIR", tmp_path)
     assert check_code.main([]) == 1
 
-    # Clean workspace + blank-line comment separation + __pycache__ ignored
     shutil.rmtree(tmp_path / "systems")
-    bad_py.unlink()
-    bad_sh.unlink()
-    _write_text(tmp_path / "scripts" / "__pycache__" / "ignored.py", "def bad(): pass\n")
-    _write_text(
+    write_text(tmp_path / "scripts" / "__pycache__" / "ignored.py", "def bad(): pass\n")
+    write_text(
         tmp_path / "scripts" / "good.sh",
         "#!/usr/bin/env bash\n"
         "# Purpose: Clean helper.\n"
@@ -369,28 +351,27 @@ def test_check_code_python_shell_rtl_and_ruff(tmp_path: Path, monkeypatch: pytes
     assert check_code.main([]) == 0
 
 
-def test_tooling_edge_cases_and_wrappers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cover SyntaxError, Ruff/Verilator wrappers, check_book fences/links, and sync_book single-line labels."""
-    # 1. check_code: SyntaxError, explicit path filter, _run_ruff, and mocked Verilator lint
-    syn_err = _write_text(tmp_path / "scripts" / "broken.py", "def oops(:\n")
+def test_check_code_syntax_errors_and_tool_wrappers(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify check_code syntax diagnostics, explicit file collection, and failing Ruff/Verilator wrappers."""
+    syn_err = write_text(tmp_path / "scripts" / "broken.py", "def oops(:\n")
     assert "Python syntax error" in "\n".join(check_code.check_python_file(syn_err, tmp_path))
     assert check_code.collect_target_files(tmp_path, [str(syn_err)]) == ([syn_err.resolve()], [])
 
-    fake_proc = subprocess.CompletedProcess(args=[], returncode=1, stdout="err", stderr="")
+    fail_proc = FakeProc([], 1, "err", "")
     with monkeypatch.context() as mp:
-        mp.setattr(check_code.subprocess, "run", lambda *a, **kw: fake_proc)
-        mp.setattr(
-            check_code.shutil, "which", lambda name: f"/bin/{name}" if name in {"ruff", "verilator"} else None
-        )
+        mp.setattr(check_code.subprocess, "run", lambda *a, **kw: fail_proc)
+        mp.setattr(check_code.shutil, "which", lambda name: f"/bin/{name}" if name in {"ruff", "verilator"} else None)
         assert "ruff check failed" in "\n".join(check_code._run_ruff([syn_err], tmp_path))
-        sv = _write_text(tmp_path / "systems" / "demo" / "rtl" / "c.sv", "// Purpose: demo\nmodule c; endmodule\n")
+        sv = write_text(tmp_path / "systems" / "demo" / "rtl" / "c.sv", "// Purpose: demo\nmodule c; endmodule\n")
         assert "verilator --lint-only failed" in "\n".join(check_code.check_rtl_or_c_file(sv, tmp_path))
         mp.setattr(check_code.shutil, "which", lambda name: "/bin/uv" if name == "uv" else None)
         assert "ruff check failed" in "\n".join(check_code._run_ruff([syn_err], tmp_path))
 
-    # 2. check_book: fences, inline backticks, #frag/https links, transclusion drift & bad link anchor
-    _write_text(tmp_path / "systems" / "demo" / "sim" / "a.py", "CONST = 1\ndef f() -> int:\n    return 1\n")
-    chap = _write_text(
+
+def test_check_book_fences_links_and_drift(tmp_path: Path) -> None:
+    """Verify check_book ignores fences/inline code/fragments while flagging drift and bad anchors."""
+    write_text(tmp_path / "systems" / "demo" / "sim" / "a.py", "CONST = 1\ndef f() -> int:\n    return 1\n")
+    write_text(
         tmp_path / "systems" / "demo" / "chapters" / "01.md",
         "# T\n\n"
         "```python\n<<< @/systems/demo/sim/a.py#L1\n```\n"
@@ -399,51 +380,57 @@ def test_tooling_edge_cases_and_wrappers(tmp_path: Path, monkeypatch: pytest.Mon
         "<!-- book-sync: f -->\n<<< @/systems/demo/sim/a.py#L1\n"
         "<!-- book-sync: missing_sym -->\n<<< @/systems/demo/sim/a.py#L1\n",
     )
-    errs, _, _ = check_book.validate_chapters(tmp_path)
-    joined = "\n".join(errs)
+    joined = "\n".join(check_book.validate_chapters(tmp_path).errors)
     assert "Transclusion drift for 'f'" in joined
     assert "Symbol 'missing_sym' not found" in joined
     assert "Symbol 'nope' not found" in joined
 
-    # 3. sync_book: single-line label rewrite + clean prose-impact CLI path
-    chap.write_text(
+
+def test_sync_book_labels_and_clean_prose_impact(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify sync_book single-line label rewrites and clean git prose-impact exit behavior."""
+    write_text(tmp_path / "systems" / "demo" / "sim" / "a.py", "CONST = 1\ndef f() -> int:\n    return 1\n")
+    chap = write_text(
+        tmp_path / "systems" / "demo" / "chapters" / "01.md",
         '## Sec\n\nSee [line 99](../sim/a.py#L99 "anchor: CONST") and [`a + b`](../sim/a.py#L1) [#sec](#sec).\n\n'
         "<!-- book-sync: missing_sym -->\n<<< @/systems/demo/sim/a.py#L1\n",
-        encoding="utf-8",
     )
     assert "[line 1](../sim/a.py#L1" in sync_book.sync_chapter_text(chap, tmp_path)[0]
     _make_git_book_repo(tmp_path / "repo2")
     monkeypatch.setattr(sync_book, "ROOT_DIR", tmp_path / "repo2")
     assert sync_book.main(["--prose-impact", "HEAD"]) == 0
-    _write_text(tmp_path / "repo2" / "systems" / "demo" / "sim" / "alu.py", "MASK = 1\n")
+    write_text(tmp_path / "repo2" / "systems" / "demo" / "sim" / "alu.py", "MASK = 1\n")
     c2 = tmp_path / "repo2" / "systems" / "demo" / "chapters" / "01_alu.md"
     c2.write_text(c2.read_text(encoding="utf-8").replace("book-sync: add", "book-sync: nope"), encoding="utf-8")
     assert sync_book.detect_prose_impact("HEAD", tmp_path / "repo2") == []
 
 
-def test_hardened_sync_and_anchor_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cover binary links, path escapes, 4-tick fences, shell/SV comments, EOF macros, and bad git refs."""
-    # code_anchors: unclosed brace, ${#var}, SV comments around begin/end, and EOF backslash macro
-    unclosed_c = _write_text(tmp_path / "unclosed.c", "int f(void) {\n  return 1;\n")
+def test_code_anchors_parser_edge_cases(tmp_path: Path) -> None:
+    """Cover unclosed C braces, shell ${#var}, SV block comments, EOF macros, and multiline C headers."""
+    unclosed_c = write_text(tmp_path / "unclosed.c", "int f(void) {\n  return 1;\n")
     with pytest.raises(code_anchors.AnchorError):
         code_anchors.extract_symbols(unclosed_c)
-    sh_len = _write_text(tmp_path / "len.sh", "fn() {\n  echo ${#HOME}\n}\n")
+    sh_len = write_text(tmp_path / "len.sh", "fn() {\n  echo ${#HOME}\n}\n")
     assert code_anchors.resolve_anchor(sh_len, "fn") == (1, 3)
-    sv_cmt = _write_text(
+    sv_cmt = write_text(
         tmp_path / "sv_cmt.sv",
         "module m;\n  always_comb begin : blk\n    // end fake\n    /* begin fake */\n  end\nendmodule\n",
     )
     assert code_anchors.resolve_anchor(sv_cmt, "blk") == (2, 5)
-    eof_macro = _write_text(tmp_path / "eof.h", "#define M(x) \\")
+    eof_macro = write_text(tmp_path / "eof.h", "#define M(x) \\")
     assert code_anchors.resolve_anchor(eof_macro, "M") == (1, 1)
+    multiline_c = write_text(tmp_path / "isr.c", "static inline int\nhandle_irq(int a,\n           int b) {\n  return a + b;\n}\n")
+    assert code_anchors.resolve_anchor(multiline_c, "handle_irq") == (1, 5)
 
-    # sync_book: binary relative links, path traversal, 4-backtick fences, missing transclusions, CLI bad ref
-    (tmp_path / "systems" / "demo" / "sim").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "systems" / "demo" / "sim" / "blob.bin").write_bytes(b"\x80\xff\x00\xfe")
-    _write_text(tmp_path / "systems" / "demo" / "sim" / "alu.py", "def f() -> int:\n    return 1\n")
-    _write_text(tmp_path.parent / "outside.py", "X = 1\n")
-    chap = _write_text(
-        tmp_path / "systems" / "demo" / "chapters" / "01.md",
+
+def test_sync_book_binary_escapes_and_4tick_fences(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cover binary links, path escapes, 4-backtick fences, missing transclusions, and bad git refs."""
+    repo = tmp_path / "repo"
+    (repo / "systems" / "demo" / "sim").mkdir(parents=True, exist_ok=True)
+    (repo / "systems" / "demo" / "sim" / "blob.bin").write_bytes(b"\x80\xff\x00\xfe")
+    write_text(repo / "systems" / "demo" / "sim" / "alu.py", "def f() -> int:\n    return 1\n")
+    write_text(tmp_path / "outside.py", "X = 1\n")
+    chap = write_text(
+        repo / "systems" / "demo" / "chapters" / "01.md",
         "# H\n\n"
         "[bin](../sim/blob.bin) [esc](../../../../outside.py#L1) "
         "`\\`[f](../sim/alu.py#L1)` ``[f](../sim/alu.py#L1)``\n"
@@ -451,7 +438,7 @@ def test_hardened_sync_and_anchor_edge_cases(tmp_path: Path, monkeypatch: pytest
         "<!-- book-sync: f -->\n<<< @/systems/demo/sim/missing.py#L1\n"
         "<!-- book-sync: f -->\n<<< @/../../outside.py#L1\n",
     )
-    synced, errs = sync_book.sync_chapter_text(chap, tmp_path)
+    synced, errs = sync_book.sync_chapter_text(chap, repo)
     joined = "\n".join(errs)
     assert "Path escapes repository root" in joined
     assert "Transcluded file does not exist" in joined
@@ -463,41 +450,143 @@ def test_hardened_sync_and_anchor_edge_cases(tmp_path: Path, monkeypatch: pytest
     assert sync_book.main(["--prose-impact", "nonexistent_ref_999"]) == 1
 
 
-def test_hardened_check_gates_and_linters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Cover unclosed fences, currency ~, missing linters, dot-sourcing, ruff: noqa, and CLI errors."""
-    _write_text(tmp_path / "systems" / "demo" / "sim" / "a.py", "def f() -> int:\n    return 1\n")
-    _write_text(
+def test_check_book_unclosed_fences_and_escapes(tmp_path: Path) -> None:
+    """Cover check_book unclosed fences, currency ~, strikethrough, and repo-root escape errors."""
+    write_text(tmp_path / "systems" / "demo" / "sim" / "a.py", "def f() -> int:\n    return 1\n")
+    write_text(
         tmp_path / "systems" / "demo" / "chapters" / "01.md",
         "# H\n\nCost \\$10 and ~5 ms~ (`~tilde~`). [esc](../../../../outside.py#L1)\n"
         "<<< @/../../outside.py#L1\n"
         "````md\n<!-- still open fence\n",
     )
-    errs, _, _ = check_book.validate_chapters(tmp_path)
-    joined = "\n".join(errs)
+    joined = "\n".join(check_book.validate_chapters(tmp_path).errors)
     assert "Unclosed fenced code block" in joined
     assert "GFM strikethrough" in joined
     assert "escapes repository root" in joined
 
-    # check_code: missing files, unsupported extensions, missing linters, dot-sourcing, empty pragma, ruff: noqa
+
+def test_check_code_paths_pragmas_and_missing_linters(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Cover unsupported extensions, dot-sourcing, ruff: noqa, and missing ruff/shellcheck/verilator."""
     paths, path_errs = check_code.collect_target_files(
         tmp_path, [str(tmp_path / "nope.py"), str(tmp_path / "systems" / "demo" / "chapters" / "01.md")]
     )
     assert paths == []
     assert len(path_errs) == 2
 
-    bad_sh = _write_text(
+    bad_sh = write_text(
         tmp_path / "scripts" / "dot.sh",
         "#!/usr/bin/env bash\n# Purpose: p\n# Usage: u\nset -euo pipefail\n"
         "# shellcheck disable=SC2034 #\n"
         "  . .tools/env.sh\n",
     )
-    bad_py = _write_text(tmp_path / "scripts" / "rnoqa.py", '"""Doc."""\n# ruff: noqa: F401\nX = 1\n')
+    bad_py = write_text(tmp_path / "scripts" / "rnoqa.py", '"""Doc."""\n# ruff: noqa: F401\nX = 1\n')
     assert "Unexplained '# noqa'" in "\n".join(check_code.check_python_file(bad_py, tmp_path))
     assert "CWD-fragile" in "\n".join(check_code.check_shell_file(bad_sh, tmp_path))
 
-    sv = _write_text(tmp_path / "systems" / "demo" / "rtl" / "m.sv", "// Purpose: p\nmodule m; endmodule\n")
+    sv = write_text(tmp_path / "systems" / "demo" / "rtl" / "m.sv", "// Purpose: p\nmodule m; endmodule\n")
     with monkeypatch.context() as mp:
         mp.setattr(check_code.shutil, "which", lambda _name: None)
         assert "Missing required linter 'ruff'" in "\n".join(check_code._run_ruff([bad_py], tmp_path))
         assert "Missing required linter 'shellcheck'" in "\n".join(check_code.check_shell_file(bad_sh, tmp_path))
         assert "Missing required RTL linter 'verilator'" in "\n".join(check_code.check_rtl_or_c_file(sv, tmp_path))
+
+
+def test_check_code_tuple_import_and_assert_gates(tmp_path: Path) -> None:
+    """Verify check_code flags >2-item tuple returns, local imports, and compound pytest asserts."""
+    bad_mod = write_text(
+        tmp_path / "scripts" / "readability_bad.py",
+        '"""Bad readability demo."""\n\n'
+        "def bad_ret() -> tuple[int, int, bool]:\n"
+        '    """Return opaque 3-tuple."""\n'
+        "    import json\n"
+        "    return 1, len(json.dumps({})), True\n\n"
+        "# code-gate: allow-tuple-return (explicit test exemption)\n"
+        "def ok_ret() -> tuple[int, int, int]:\n"
+        '    """Exempted 3-tuple."""\n'
+        "    # code-gate: allow-local-import (optional runtime dep)\n"
+        "    import math\n"
+        "    return 1, 2, int(math.pi)\n",
+    )
+    bad_test = write_text(
+        tmp_path / "scripts" / "test_readability_bad.py",
+        '"""Bad test assert demo."""\n\n'
+        "def test_demo() -> None:\n"
+        '    """Check compound vs exempt asserts."""\n'
+        "    a, b = 1, 2\n"
+        "    assert a == 1 and b == 2\n"
+        "    # code-gate: allow-compound-assert (explicit test exemption)\n"
+        "    assert a < b and b > 0\n",
+    )
+    mod_errs = "\n".join(check_code.check_python_file(bad_mod, tmp_path))
+    assert "returns a 3-item positional tuple" in mod_errs
+    assert "Local import inside function" in mod_errs
+    assert "ok_ret" not in mod_errs
+
+    test_errs = check_code.check_python_file(bad_test, tmp_path)
+    assert len(test_errs) == 1
+    assert "Compound 'assert ... and ...'" in test_errs[0]
+
+
+def test_check_code_mypy_and_tautology(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify check_code flags tautological asserts and exercises mypy missing/failing wrappers."""
+    taut_test = write_text(
+        tmp_path / "scripts" / "test_taut.py",
+        '"""Taut."""\n\ndef test_bad() -> None:\n    """Check."""\n    assert True\n    assert 1 == 1\n'
+        "    # code-gate: allow-tautology (fixture)\n    assert True\n",
+    )
+    py_errs = "\n".join(check_code.check_python_file(taut_test, tmp_path))
+    assert py_errs.count("Tautological constant assert") == 2
+
+    with monkeypatch.context() as mp:
+        mp.setattr(check_code.shutil, "which", lambda _n: None)
+        assert "Missing required type-checker 'mypy'" in "\n".join(check_code._run_mypy([taut_test], tmp_path))
+        mp.setattr(check_code.shutil, "which", lambda n: "/bin/mypy" if n == "mypy" else None)
+        mp.setattr(check_code.subprocess, "run", lambda *a, **kw: FakeProc([], 1, "bad type", ""))
+        assert "mypy type check failed" in "\n".join(check_code._run_mypy([taut_test], tmp_path))
+
+
+def test_check_code_rtl_c_header_and_asm_gates(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify multi-module Verilator flags, C/H/ASM contract gates, and multiline C anchors."""
+    long_sv = "\n".join("      q <= q + 1;" for _ in range(82))
+    bad_sv = write_text(
+        tmp_path / "systems" / "demo" / "rtl" / "sub" / "top.sv",
+        f"// Purpose: top\nmodule top(input logic clk);\n  always_ff @(posedge clk) begin\n{long_sv}\n  end\nendmodule\n",
+    )
+    write_text(tmp_path / "systems" / "demo" / "rtl" / "defs.svh", "// Purpose: defs\n`define W 32\n")
+    seen_cmds: list[list[str]] = []
+
+    def _fake_tool_run(cmd: list[str], **_kw: object) -> FakeProc:
+        """Record invoked tool CLI arguments and succeed."""
+        seen_cmds.append(cmd)
+        return FakeProc(cmd, 0, "", "")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(check_code.shutil, "which", lambda n: f"/bin/{n}" if n in {"verilator", "gcc"} else None)
+        mp.setattr(check_code.subprocess, "run", _fake_tool_run)
+        sv_errs = "\n".join(check_code.check_rtl_or_c_file(bad_sv, tmp_path))
+        assert "missing 'Ports:' or 'Clock Domain'" in sv_errs
+        assert "SystemVerilog 'always_ff' block is" in sv_errs
+        assert any("-y" in c and any("rtl" in arg for arg in c) for c in seen_cmds)
+        assert check_code.check_rtl_or_c_file(tmp_path / "systems" / "demo" / "rtl" / "defs.svh", tmp_path) == []
+
+    bad_h = write_text(tmp_path / "systems" / "demo" / "fw" / "bad.h", "// Purpose: hdr\ntypedef int word_t;\n")
+    assert "missing include guard" in "\n".join(check_code.check_rtl_or_c_file(bad_h, tmp_path))
+    long_c = "\n".join("  x += 1;" for _ in range(82))
+    c_file = write_text(
+        tmp_path / "systems" / "demo" / "fw" / "isr.c",
+        "// Purpose: ISR\n// code-gate: allow-target-compiler (RISC-V CSR intrinsics)\n"
+        f"static inline int\nhandle_irq(int a,\n           int b) {{\n  int c = '{{';\n  int x = a + b + c;\n{long_c}\n  return x;\n}}\n",
+    )
+    c_errs = check_code.check_rtl_or_c_file(c_file, tmp_path)
+    assert len(c_errs) == 1
+    assert "C function 'handle_irq' is" in c_errs[0]
+    bad_exempt_c = write_text(
+        tmp_path / "systems" / "demo" / "fw" / "bad_ex.c",
+        "// Purpose: bad\n// code-gate: allow-target-compiler ()\nint ok(void) { return '{'; }\n",
+    )
+    with monkeypatch.context() as mp:
+        mp.setattr(check_code.shutil, "which", lambda _n: None)
+        assert "Missing required C compiler" in "\n".join(check_code.check_rtl_or_c_file(bad_exempt_c, tmp_path))
+    asm_file = write_text(tmp_path / "systems" / "demo" / "fw" / "boot.S", "reset:\n  nop\n")
+    assert "Missing top contract header" in "\n".join(check_code.check_rtl_or_c_file(asm_file, tmp_path))
+

@@ -274,47 +274,56 @@ def _csr_imm(funct3: int, rd: int, csr_addr: int, uimm: int) -> int:
     return enc_i(csr_addr, uimm, funct3, rd, OPCODE_SYSTEM)
 
 
-def _mac_op(funct3: int, rd: int, rs1: int = 0, rs2: int = 0) -> int:
-    """Encode an Xapex custom-0 dual-16-bit Multiply-Accumulate (`mac`) instruction."""
-    return enc_mac(rd, rs1, rs2, funct3=funct3)
+def _assert_insn_trap(
+    cpu: Oracle,
+    insn: int,
+    expected_cause: int,
+    *,
+    regs: dict[int, int] | None = None,
+    expected_mtval: int | None = None,
+) -> None:
+    """Reset `cpu` at `BOOT_ROM_BASE`, run `insn`, and verify trap CSRs and unchanged registers."""
+    cpu.reset(reset_pc=BOOT_ROM_BASE)
+    if regs:
+        for idx, val in regs.items():
+            cpu.regs[idx] = val
+    cpu.load_words(BOOT_ROM_BASE, [insn])
+    tr = cpu.step()
+    assert tr.trap_cause == expected_cause
+    assert cpu.mcause == expected_cause
+    assert cpu.mepc == BOOT_ROM_BASE
+    assert cpu.mtval == (insn if expected_mtval is None else expected_mtval)
+    if regs:
+        for idx, val in regs.items():
+            assert cpu.regs[idx] == val
+    assert cpu.minstret == 0
 
 
-def test_rv32i_arithmetic_shifts_and_x0() -> None:
-    """Verify RV32I ALU/immediate ops, shift sign rules, `lui`/`auipc`, and hardwired `x0`."""
+def test_rv32i_alu_and_x0() -> None:
+    """Verify RV32I register/immediate arithmetic, comparisons, bitwise logic, and hardwired `x0`."""
     cpu = Oracle()
     r_neg5, r_three, r_mask = 1, 2, 3
     r_add, r_sub, r_slt, r_sltu = 4, 5, 6, 7
-    r_srai, r_srli, r_slli = 8, 9, 10
     r_slti, r_sltiu, r_xori, r_ori, r_andi = 11, 12, 13, 14, 15
-    r_sll, r_xor, r_srl, r_or, r_and, r_sra = 16, 17, 18, 19, 20, 21
-    r_lui, r_auipc = 22, 23
+    r_xor, r_or, r_and = 17, 19, 20
     cpu.regs[r_mask] = 0x0000_00FF
 
-    auipc_insn = _auipc(rd=r_auipc, upper_bits=0x0000_1000)
     prog = [
-        _alu_i(F3_ADD_SUB, rd=0, rs1=0, imm=10),              # `addi` to `x0` discards write
-        _alu_i(F3_ADD_SUB, rd=r_neg5, rs1=0, imm=-5),         # r_neg5 = -5
-        _alu_i(F3_ADD_SUB, rd=r_three, rs1=0, imm=3),         # r_three = 3
+        _alu_i(F3_ADD_SUB, rd=0, rs1=0, imm=10),
+        _alu_i(F3_ADD_SUB, rd=r_neg5, rs1=0, imm=-5),
+        _alu_i(F3_ADD_SUB, rd=r_three, rs1=0, imm=3),
         _alu_r(F3_ADD_SUB, rd=r_add, rs1=r_neg5, rs2=r_three),
         _alu_r(F3_ADD_SUB, rd=r_sub, rs1=r_neg5, rs2=r_three, funct7=F7_ALT),
         _alu_r(F3_SLT, rd=r_slt, rs1=r_neg5, rs2=r_three),
         _alu_r(F3_SLTU, rd=r_sltu, rs1=r_neg5, rs2=r_three),
-        _shift_i(F3_SRL_SRA, rd=r_srai, rs1=r_neg5, shamt=1, funct7=F7_ALT),
-        _shift_i(F3_SRL_SRA, rd=r_srli, rs1=r_neg5, shamt=1),
-        _shift_i(F3_SLL, rd=r_slli, rs1=r_three, shamt=2),    # 3 << 2 = 12
         _alu_i(F3_SLT, rd=r_slti, rs1=r_neg5, imm=-1),
         _alu_i(F3_SLTU, rd=r_sltiu, rs1=r_neg5, imm=1),
         _alu_i(F3_XOR, rd=r_xori, rs1=r_mask, imm=0x0F),
         _alu_i(F3_OR, rd=r_ori, rs1=r_mask, imm=0x100),
         _alu_i(F3_AND, rd=r_andi, rs1=r_mask, imm=0x0F),
-        _alu_r(F3_SLL, rd=r_sll, rs1=r_slli, rs2=r_three),    # 12 << 3 = 96
         _alu_r(F3_XOR, rd=r_xor, rs1=r_mask, rs2=r_three),
-        _alu_r(F3_SRL_SRA, rd=r_srl, rs1=r_slli, rs2=r_three),  # 12 >> 3 = 1
         _alu_r(F3_OR, rd=r_or, rs1=r_mask, rs2=r_three),
         _alu_r(F3_AND, rd=r_and, rs1=r_mask, rs2=r_three),
-        _alu_r(F3_SRL_SRA, rd=r_sra, rs1=r_neg5, rs2=r_three, funct7=F7_ALT),
-        _lui(rd=r_lui, upper_bits=0x1234_5000),
-        auipc_insn,
         INSN_EBREAK,
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
@@ -325,19 +334,43 @@ def test_rv32i_arithmetic_shifts_and_x0() -> None:
     assert cpu.regs[r_sub] == u32(-8)
     assert cpu.regs[r_slt] == 1
     assert cpu.regs[r_sltu] == 0
-    assert cpu.regs[r_srai] == u32(-3)
-    assert cpu.regs[r_srli] == 0x7FFF_FFFD
-    assert cpu.regs[r_slli] == 12
     assert cpu.regs[r_slti] == 1
     assert cpu.regs[r_sltiu] == 0
     assert cpu.regs[r_xori] == 0xF0
     assert cpu.regs[r_ori] == 0x1FF
     assert cpu.regs[r_andi] == 0x0F
-    assert cpu.regs[r_sll] == 96
     assert cpu.regs[r_xor] == 0xFC
-    assert cpu.regs[r_srl] == 1
     assert cpu.regs[r_or] == 0xFF
     assert cpu.regs[r_and] == 0x03
+
+
+def test_rv32i_shifts_and_upper_immediates() -> None:
+    """Verify RV32I immediate/register shifts (`sll`/`srl`/`sra`) and `lui`/`auipc` encoding."""
+    cpu = Oracle()
+    r_neg5, r_three = 1, 2
+    r_srai, r_srli, r_slli, r_sll, r_srl, r_sra, r_lui, r_auipc = 8, 9, 10, 16, 18, 21, 22, 23
+    auipc_insn = _auipc(rd=r_auipc, upper_bits=0x0000_1000)
+    prog = [
+        _alu_i(F3_ADD_SUB, rd=r_neg5, rs1=0, imm=-5),
+        _alu_i(F3_ADD_SUB, rd=r_three, rs1=0, imm=3),
+        _shift_i(F3_SRL_SRA, rd=r_srai, rs1=r_neg5, shamt=1, funct7=F7_ALT),
+        _shift_i(F3_SRL_SRA, rd=r_srli, rs1=r_neg5, shamt=1),
+        _shift_i(F3_SLL, rd=r_slli, rs1=r_three, shamt=2),
+        _alu_r(F3_SLL, rd=r_sll, rs1=r_slli, rs2=r_three),
+        _alu_r(F3_SRL_SRA, rd=r_srl, rs1=r_slli, rs2=r_three),
+        _alu_r(F3_SRL_SRA, rd=r_sra, rs1=r_neg5, rs2=r_three, funct7=F7_ALT),
+        _lui(rd=r_lui, upper_bits=0x1234_5000),
+        auipc_insn,
+        INSN_EBREAK,
+    ]
+    cpu.load_words(BOOT_ROM_BASE, prog)
+    cpu.run()
+
+    assert cpu.regs[r_srai] == u32(-3)
+    assert cpu.regs[r_srli] == 0x7FFF_FFFD
+    assert cpu.regs[r_slli] == 12
+    assert cpu.regs[r_sll] == 96
+    assert cpu.regs[r_srl] == 1
     assert cpu.regs[r_sra] == u32(-1)
     assert cpu.regs[r_lui] == 0x1234_5000
     assert cpu.regs[r_auipc] == BOOT_ROM_BASE + prog.index(auipc_insn) * INSN_SIZE_BYTES + 0x1000
@@ -690,38 +723,32 @@ def test_memory_region_bounds_and_qspi_xip_exec() -> None:
         cpu.load_words(UNMAPPED_BUS_ADDR, [0])
 
 
-def test_load_store_alignment_and_ro_traps() -> None:
+@pytest.mark.parametrize(
+    ("insn", "base_addr", "expected_mtval", "expected_cause"),
+    [
+        pytest.param(_load(F3_LW, rd=2, rs1=1, offset=0), BRAM_BASE + 1, BRAM_BASE + 1, CAUSE_LOAD_MISALIGNED, id="lw-misalign"),
+        pytest.param(_load(F3_LH, rd=2, rs1=1, offset=1), BRAM_BASE, BRAM_BASE + 1, CAUSE_LOAD_MISALIGNED, id="lh-offset1-misalign"),
+        pytest.param(_store(F3_SH, rs2=2, rs1=1, offset=1), BRAM_BASE, BRAM_BASE + 1, CAUSE_STORE_MISALIGNED, id="sh-offset1-misalign"),
+        pytest.param(_store(F3_SW, rs2=2, rs1=1, offset=0), BRAM_BASE + 2, BRAM_BASE + 2, CAUSE_STORE_MISALIGNED, id="sw-misalign"),
+        pytest.param(_load(F3_LW, rd=2, rs1=1, offset=0), UNMAPPED_BUS_ADDR, UNMAPPED_BUS_ADDR, CAUSE_LOAD_ACCESS_FAULT, id="lw-unmapped"),
+        pytest.param(_store(F3_SW, rs2=2, rs1=1, offset=0), BOOT_ROM_BASE, BOOT_ROM_BASE, CAUSE_STORE_ACCESS_FAULT, id="sw-rom-ro"),
+        pytest.param(_store(F3_SW, rs2=2, rs1=1, offset=0), QSPI_BASE, QSPI_BASE, CAUSE_STORE_ACCESS_FAULT, id="sw-qspi-ro"),
+        pytest.param(_store(F3_SW, rs2=2, rs1=1, offset=0), UNMAPPED_BUS_ADDR, UNMAPPED_BUS_ADDR, CAUSE_STORE_ACCESS_FAULT, id="sw-unmapped"),
+    ],
+)
+def test_load_store_alignment_and_ro_traps(
+    insn: int, base_addr: int, expected_mtval: int, expected_cause: int
+) -> None:
     """Verify alignment, read-only, and unmapped traps keep `rd`/`minstret` and set `mtval`."""
     cpu = Oracle()
-    r_addr, r_data = 1, 2
-    cases = [
-        (_load(F3_LW, rd=r_data, rs1=r_addr, offset=0), BRAM_BASE + 1, CAUSE_LOAD_MISALIGNED),
-        (_load(F3_LH, rd=r_data, rs1=r_addr, offset=1), BRAM_BASE, CAUSE_LOAD_MISALIGNED),
-        (_store(F3_SH, rs2=r_data, rs1=r_addr, offset=1), BRAM_BASE, CAUSE_STORE_MISALIGNED),
-        (_store(F3_SW, rs2=r_data, rs1=r_addr, offset=0), BRAM_BASE + 2, CAUSE_STORE_MISALIGNED),
-        (_load(F3_LW, rd=r_data, rs1=r_addr, offset=0), UNMAPPED_BUS_ADDR, CAUSE_LOAD_ACCESS_FAULT),
-        (_store(F3_SW, rs2=r_data, rs1=r_addr, offset=0), BOOT_ROM_BASE, CAUSE_STORE_ACCESS_FAULT),
-        (_store(F3_SW, rs2=r_data, rs1=r_addr, offset=0), QSPI_BASE, CAUSE_STORE_ACCESS_FAULT),
-        (
-            _store(F3_SW, rs2=r_data, rs1=r_addr, offset=0),
-            UNMAPPED_BUS_ADDR,
-            CAUSE_STORE_ACCESS_FAULT,
-        ),
-    ]
-    for insn, fault_addr, expected_cause in cases:
-        cpu.reset(reset_pc=BOOT_ROM_BASE)
-        cpu.regs[r_addr] = fault_addr
-        cpu.regs[r_data] = 0xCAFE_BABE
-        # Cases with offset=1 put BRAM_BASE in r_addr so effective fault address is BRAM_BASE + 1
-        expected_mtval = fault_addr + 1 if fault_addr == BRAM_BASE else fault_addr
-        cpu.load_words(BOOT_ROM_BASE, [insn])
-        tr = cpu.step()
-        assert tr.trap_cause == expected_cause
-        assert cpu.mcause == expected_cause
-        assert cpu.mepc == BOOT_ROM_BASE
-        assert cpu.mtval == expected_mtval
-        assert cpu.regs[r_data] == 0xCAFE_BABE
-        assert cpu.minstret == 0
+    r_base, r_val = 1, 2
+    _assert_insn_trap(
+        cpu,
+        insn,
+        expected_cause,
+        regs={r_base: base_addr, r_val: 0xCAFE_BABE},
+        expected_mtval=expected_mtval,
+    )
 
 
 def test_step_trace_store_load_and_misalign_payloads() -> None:
@@ -785,21 +812,13 @@ def test_sparse_memory_4kb_page_crossing() -> None:
     assert cpu.bus_read(cross_addr + 1, 2) == 0x3322
 
 
-def test_clint_timer_interrupt_and_ecall_handler() -> None:
-    """Verify synchronous `ecall` and CLINT timer interrupt inside a shared M-mode handler."""
-    cpu = Oracle()
-    handler_addr = BRAM_BASE
-    r_done, r_timer_cause, r_clint, r_clint_max = 20, 21, 22, 23
-    r_cause, r_scratch = 25, 26
-    cpu.regs[r_timer_cause] = CAUSE_INT_M_TIMER
-    cpu.regs[r_clint] = CLINT_BASE
-    cpu.regs[r_clint_max] = UINT32_MAX
-
-    # Shared handler dispatches on `mcause`: timer branch skips 7 sync insns (8 * 4 = 32 bytes)
-    timer_branch_offset = 8 * INSN_SIZE_BYTES
-    handler = [
+def _clint_ecall_handler() -> list[int]:
+    """Assemble shared M-mode trap handler incrementing `mscratch` on ecall and disarming CLINT."""
+    r_timer_cause, r_clint, r_clint_max, r_cause, r_scratch, r_done = 21, 22, 23, 25, 26, 20
+    # Timer branch skips 7 synchronous ecall instructions (8 * 4 = 32 bytes)
+    return [
         _csr_reg(F3_CSRRS, rd=r_cause, csr_addr=CSR_MCAUSE, rs1=0),
-        _branch(F3_BEQ, rs1=r_cause, rs2=r_timer_cause, offset=timer_branch_offset),
+        _branch(F3_BEQ, rs1=r_cause, rs2=r_timer_cause, offset=8 * INSN_SIZE_BYTES),
         _csr_reg(F3_CSRRS, rd=r_scratch, csr_addr=CSR_MSCRATCH, rs1=0),
         _alu_i(F3_ADD_SUB, rd=r_scratch, rs1=r_scratch, imm=1),
         _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MSCRATCH, rs1=r_scratch),
@@ -812,7 +831,17 @@ def test_clint_timer_interrupt_and_ecall_handler() -> None:
         _alu_i(F3_ADD_SUB, rd=r_done, rs1=0, imm=0x123),
         INSN_MRET,
     ]
-    cpu.load_words(handler_addr, handler)
+
+
+def test_clint_timer_interrupt_and_ecall_handler() -> None:
+    """Verify synchronous `ecall` and CLINT timer interrupt inside a shared M-mode handler."""
+    cpu = Oracle()
+    handler_addr = BRAM_BASE
+    r_done, r_timer_cause, r_clint, r_clint_max = 20, 21, 22, 23
+    cpu.regs[r_timer_cause] = CAUSE_INT_M_TIMER
+    cpu.regs[r_clint] = CLINT_BASE
+    cpu.regs[r_clint_max] = UINT32_MAX
+    cpu.load_words(handler_addr, _clint_ecall_handler())
 
     r_mtvec, r_main_clint, r_alarm, r_mie, r_mstatus, r_target, r_spins = 1, 2, 3, 4, 5, 6, 7
     cpu.regs[r_mtvec] = handler_addr
@@ -822,23 +851,24 @@ def test_clint_timer_interrupt_and_ecall_handler() -> None:
     cpu.regs[r_mstatus] = MSTATUS_MIE_BIT
     cpu.regs[r_target] = 0x123
 
-    main_prog = [
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MTVEC, rs1=r_mtvec),
-        _store(F3_SW, rs2=0, rs1=r_main_clint, offset=CLINT_MTIMECMP_HI),
-        _store(F3_SW, rs2=r_alarm, rs1=r_main_clint, offset=CLINT_MTIMECMP_LO),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIE, rs1=r_mie),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MSTATUS, rs1=r_mstatus),
-        INSN_ECALL,
-        _alu_i(F3_ADD_SUB, rd=r_spins, rs1=r_spins, imm=1),        # spin loop body
-        _branch(F3_BNE, rs1=r_done, rs2=r_target, offset=-INSN_SIZE_BYTES),  # until r_done set
-        INSN_EBREAK,
-    ]
-    cpu.load_words(BOOT_ROM_BASE, main_prog)
+    cpu.load_words(
+        BOOT_ROM_BASE,
+        [
+            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MTVEC, rs1=r_mtvec),
+            _store(F3_SW, rs2=0, rs1=r_main_clint, offset=CLINT_MTIMECMP_HI),
+            _store(F3_SW, rs2=r_alarm, rs1=r_main_clint, offset=CLINT_MTIMECMP_LO),
+            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIE, rs1=r_mie),
+            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MSTATUS, rs1=r_mstatus),
+            INSN_ECALL,
+            _alu_i(F3_ADD_SUB, rd=r_spins, rs1=r_spins, imm=1),
+            _branch(F3_BNE, rs1=r_done, rs2=r_target, offset=-INSN_SIZE_BYTES),
+            INSN_EBREAK,
+        ],
+    )
     traces = cpu.run(max_steps=200)
 
     assert cpu.halted
     assert cpu.mscratch == 1
-    # 5 setup + 1 `ecall` + 9 trap-handler steps = 15 cycles before loop; timer fires at mtime=30
     assert cpu.regs[r_spins] == 8
     assert cpu.regs[r_done] == 0x123
     assert any(t.trap_cause == CAUSE_ECALL_M for t in traces)
@@ -846,33 +876,37 @@ def test_clint_timer_interrupt_and_ecall_handler() -> None:
     assert cpu.mcycle > cpu.minstret
 
 
-def test_vectored_mtvec_dispatch_and_sync_ecall_fallback() -> None:
-    """Verify vectored `mtvec` interrupt slots, trap CSRs, and synchronous `ecall` base jump."""
-    cpu = Oracle()
-    for irq_bit, cause in [
+@pytest.mark.parametrize(
+    ("irq_bit", "cause"),
+    [
         (MIE_MTIE_BIT, CAUSE_INT_M_TIMER),
         (MIE_MSIE_BIT, CAUSE_INT_M_SW),
         (MIE_MEIE_BIT, CAUSE_INT_M_EXT),
-    ]:
-        cpu.reset(reset_pc=BOOT_ROM_BASE)
-        cpu.mtvec = BRAM_BASE | MTVEC_MODE_VECTORED
-        cpu.mie = irq_bit
-        cpu.mstatus = MSTATUS_MIE_BIT
-        if irq_bit == MIE_MTIE_BIT:
-            cpu.mtimecmp = 0
-        else:
-            cpu.mip_sw_ext = irq_bit
-        tr_irq = cpu.step()
-        assert tr_irq.interrupt
-        assert tr_irq.insn == 0
-        assert tr_irq.next_pc == BRAM_BASE + INSN_SIZE_BYTES * (cause & MCAUSE_CODE_MASK)
-        assert cpu.mcause == cause
-        assert cpu.mepc == BOOT_ROM_BASE
-        assert cpu.mtval == 0
-        assert cpu.mstatus == (MSTATUS_MPIE_BIT | MSTATUS_MPP_M)
+    ],
+)
+def test_vectored_mtvec_dispatch(irq_bit: int, cause: int) -> None:
+    """Verify vectored `mtvec` interrupt slot jump addresses and saved trap CSRs."""
+    cpu = Oracle()
+    cpu.mtvec = BRAM_BASE | MTVEC_MODE_VECTORED
+    cpu.mie = irq_bit
+    cpu.mstatus = MSTATUS_MIE_BIT
+    if irq_bit == MIE_MTIE_BIT:
+        cpu.mtimecmp = 0
+    else:
+        cpu.mip_sw_ext = irq_bit
+    tr_irq = cpu.step()
+    assert tr_irq.interrupt
+    assert tr_irq.insn == 0
+    assert tr_irq.next_pc == BRAM_BASE + INSN_SIZE_BYTES * (cause & MCAUSE_CODE_MASK)
+    assert cpu.mcause == cause
+    assert cpu.mepc == BOOT_ROM_BASE
+    assert cpu.mtval == 0
+    assert cpu.mstatus == (MSTATUS_MPIE_BIT | MSTATUS_MPP_M)
 
-    # Vectored mode (`MTVEC_MODE_VECTORED`): synchronous `ecall` still jumps to base
-    cpu.reset(reset_pc=BOOT_ROM_BASE)
+
+def test_vectored_mtvec_sync_ecall_fallback() -> None:
+    """Verify synchronous `ecall` still jumps to `mtvec` base when vectored mode is enabled."""
+    cpu = Oracle()
     cpu.mtvec = BRAM_BASE | MTVEC_MODE_VECTORED
     cpu.load_words(BOOT_ROM_BASE, [INSN_ECALL])
     tr_ecall = cpu.step()
@@ -912,45 +946,48 @@ def test_interrupt_masking_and_64bit_timer_threshold() -> None:
         BRAM_BASE,
         [_store(F3_SW, rs2=r_max, rs1=r_clint, offset=CLINT_MTIMECMP_HI), INSN_MRET],
     )
-    assert cpu.step().trap_cause is None                 # mtime reaches mtimecmp - 1 (< mtimecmp)
+    assert cpu.step().trap_cause is None
     assert cpu.regs[r_ok] == 7
-    tr_irq = cpu.step()                                  # mtime hits mtimecmp -> preempts `ebreak`
+    tr_irq = cpu.step()
     assert tr_irq.trap_cause == CAUSE_INT_M_TIMER
     assert not cpu.halted
     assert cpu.mepc == BOOT_ROM_BASE + INSN_SIZE_BYTES
-    cpu.run(max_steps=5)                                 # clears timer, `mret` to `ebreak`, halts
+    cpu.run(max_steps=5)
     assert cpu.halted
     assert cpu.mcause == CAUSE_BREAKPOINT
 
 
-def test_interrupt_priority_and_masked_fallthrough() -> None:
-    """Verify External > Software > Timer priority and masked fallthrough via `CSR_MIP`."""
-    r_mip, r_mie, r_mstatus = 1, 2, 3
-    for mie_mask, expected_cause in [
+@pytest.mark.parametrize(
+    ("mie_mask", "expected_cause"),
+    [
         (MIE_MEIE_BIT | MIE_MSIE_BIT | MIE_MTIE_BIT, CAUSE_INT_M_EXT),
         (MIE_MSIE_BIT | MIE_MTIE_BIT, CAUSE_INT_M_SW),
-    ]:
-        cpu = Oracle()
-        cpu.regs[r_mip] = MIE_MEIE_BIT | MIE_MSIE_BIT
-        cpu.regs[r_mie] = mie_mask
-        cpu.regs[r_mstatus] = MSTATUS_MIE_BIT
-        cpu.mtimecmp = 0
-        cpu.load_words(
-            BOOT_ROM_BASE,
-            [
-                _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIP, rs1=r_mip),
-                _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIE, rs1=r_mie),
-                _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MSTATUS, rs1=r_mstatus),
-            ],
-        )
-        cpu.run(max_steps=3, stop_on_ebreak=False)
-        tr = cpu.step()
-        assert tr.interrupt
-        assert tr.trap_cause == expected_cause
-        assert cpu.mcause == expected_cause
-        assert cpu.mtval == 0
-        assert cpu.mepc == BOOT_ROM_BASE + 3 * INSN_SIZE_BYTES
-        assert cpu.mstatus == (MSTATUS_MPIE_BIT | MSTATUS_MPP_M)
+    ],
+)
+def test_interrupt_priority_and_masked_fallthrough(mie_mask: int, expected_cause: int) -> None:
+    """Verify External > Software > Timer priority and masked fallthrough via `CSR_MIP`."""
+    r_mip, r_mie, r_mstatus = 1, 2, 3
+    cpu = Oracle()
+    cpu.regs[r_mip] = MIE_MEIE_BIT | MIE_MSIE_BIT
+    cpu.regs[r_mie] = mie_mask
+    cpu.regs[r_mstatus] = MSTATUS_MIE_BIT
+    cpu.mtimecmp = 0
+    cpu.load_words(
+        BOOT_ROM_BASE,
+        [
+            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIP, rs1=r_mip),
+            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIE, rs1=r_mie),
+            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MSTATUS, rs1=r_mstatus),
+        ],
+    )
+    cpu.run(max_steps=3, stop_on_ebreak=False)
+    tr = cpu.step()
+    assert tr.interrupt
+    assert tr.trap_cause == expected_cause
+    assert cpu.mcause == expected_cause
+    assert cpu.mtval == 0
+    assert cpu.mepc == BOOT_ROM_BASE + 3 * INSN_SIZE_BYTES
+    assert cpu.mstatus == (MSTATUS_MPIE_BIT | MSTATUS_MPP_M)
 
 
 def test_zicsr_immediate_variants_and_rd_eq_rs1_swap() -> None:
@@ -1153,17 +1190,11 @@ def test_ro_and_unimplemented_csr_trap_rules() -> None:
         _csr_imm(F3_CSRRWI, rd=r_ro_dst, csr_addr=CSR_MISA, uimm=0),
         _csr_reg(F3_CSRRS, rd=r_ro_dst, csr_addr=UNIMPLEMENTED_CSR, rs1=0),
     ]:
-        cpu.reset(reset_pc=BOOT_ROM_BASE)
-        cpu.regs[r_ro_dst] = 0xBEEF_1234
-        cpu.load_words(BOOT_ROM_BASE, [trap_insn])
-        tr = cpu.step()
-        assert tr.trap_cause == CAUSE_ILLEGAL_INSN
-        assert cpu.regs[r_ro_dst] == 0xBEEF_1234
-        assert cpu.mtval == trap_insn
+        _assert_insn_trap(cpu, trap_insn, CAUSE_ILLEGAL_INSN, regs={r_ro_dst: 0xBEEF_1234})
 
 
-def test_uart0_console_tx_rx_and_mmio_bounds() -> None:
-    """Verify UART0 queues, `sw` mask, `lb` sign-extend, `lw` `x0` pop, status, and baud divider."""
+def test_uart0_console_tx_rx_queues_and_baud() -> None:
+    """Verify UART0 TX/RX queues, `sw` mask, `lb` sign-extend, `lw` `x0` pop, status, and baud."""
     tx_seen: list[int] = []
     cpu = Oracle(uart_tx_callback=tx_seen.append)
     cpu.push_uart_rx(bytes([ord("O"), ord("K"), ord("Z"), 0x80, ord("Q")]))
@@ -1175,7 +1206,7 @@ def test_uart0_console_tx_rx_and_mmio_bounds() -> None:
     cpu.regs[r_uart] = UART0_BASE
     cpu.regs[r_h] = ord("H")
     cpu.regs[r_i] = ord("i")
-    cpu.regs[r_sw_a] = 0xDEAD_0021                        # Low byte '!' (0x21)
+    cpu.regs[r_sw_a] = 0xDEAD_0021
     cpu.regs[r_baud_set] = 25
 
     prog = [
@@ -1184,14 +1215,14 @@ def test_uart0_console_tx_rx_and_mmio_bounds() -> None:
         _store(F3_SW, rs2=r_sw_a, rs1=r_uart, offset=UART0_TXDATA),
         _store(F3_SW, rs2=r_baud_set, rs1=r_uart, offset=UART0_BAUDDIV),
         _load(F3_LW, rd=r_baud_rd, rs1=r_uart, offset=UART0_BAUDDIV),
-        _store(F3_SW, rs2=r_baud_set, rs1=r_uart, offset=UART0_STATUS),  # read-only ignored
+        _store(F3_SW, rs2=r_baud_set, rs1=r_uart, offset=UART0_STATUS),
         _load(F3_LW, rd=r_stat_pre, rs1=r_uart, offset=UART0_STATUS),
         _load(F3_LW, rd=r_rx1, rs1=r_uart, offset=UART0_RXDATA),
         _load(F3_LW, rd=r_rx2, rs1=r_uart, offset=UART0_RXDATA),
         _load(F3_LBU, rd=r_rx3, rs1=r_uart, offset=UART0_RXDATA),
-        _load(F3_LB, rd=r_rx_lb, rs1=r_uart, offset=UART0_RXDATA),       # 0x80 -> 0xFFFF_FF80
-        _load(F3_LW, rd=0, rs1=r_uart, offset=UART0_RXDATA),             # pops 'Q' even if rd==x0
-        _load(F3_LW, rd=r_tx_rd, rs1=r_uart, offset=UART0_TXDATA),       # write-only TXDATA -> 0
+        _load(F3_LB, rd=r_rx_lb, rs1=r_uart, offset=UART0_RXDATA),
+        _load(F3_LW, rd=0, rs1=r_uart, offset=UART0_RXDATA),
+        _load(F3_LW, rd=r_tx_rd, rs1=r_uart, offset=UART0_TXDATA),
         _load(F3_LW, rd=r_stat_post, rs1=r_uart, offset=UART0_STATUS),
         INSN_EBREAK,
     ]
@@ -1213,6 +1244,10 @@ def test_uart0_console_tx_rx_and_mmio_bounds() -> None:
     assert cpu.regs[r_tx_rd] == 0
     assert (cpu.regs[r_stat_post] & UART0_STATUS_RX_VALID) == 0
 
+
+def test_uart0_reset_unmapped_offsets_and_no_callback() -> None:
+    """Verify UART0 baud clamping, unmapped register reads/writes, `reset()`, and no-callback mode."""
+    cpu = Oracle()
     cpu.write_u32(UART0_BASE + UART0_BAUDDIV, 0)
     assert cpu.read_u32(UART0_BASE + UART0_BAUDDIV) == 1
     assert cpu.read_u32(UART0_BASE + UNMAPPED_MMIO_OFFSET) == 0
@@ -1220,7 +1255,6 @@ def test_uart0_console_tx_rx_and_mmio_bounds() -> None:
     assert cpu.read_u32(UART0_BASE + UNMAPPED_MMIO_OFFSET) == 0
     assert cpu.read_u32(UART0_BASE + UART0_RXDATA) == 0
 
-    # Mutate UART0 TX/RX/bauddiv and CLINT alarm state, then verify `reset()` clears all
     cpu.write_u32(UART0_BASE + UART0_TXDATA, ord("X"))
     cpu.push_uart_rx("Y")
     cpu.mtime = 50
@@ -1275,24 +1309,23 @@ def test_cpu_mmio_width_traps_and_non_executable_fetches() -> None:
     cpu = Oracle()
     r_ptr, r_dst = 1, 2
     bad_mmio_cases = [
-        (_load(F3_LB, rd=r_dst, rs1=r_ptr, offset=0), CLINT_BASE, CAUSE_LOAD_ACCESS_FAULT),
-        (_load(F3_LH, rd=r_dst, rs1=r_ptr, offset=0), UART0_BASE, CAUSE_LOAD_ACCESS_FAULT),
+        (_load(F3_LB, rd=r_dst, rs1=r_ptr, offset=0), CLINT_BASE, CLINT_BASE, CAUSE_LOAD_ACCESS_FAULT),
+        (_load(F3_LH, rd=r_dst, rs1=r_ptr, offset=0), UART0_BASE, UART0_BASE, CAUSE_LOAD_ACCESS_FAULT),
         (
             _store(F3_SB, rs2=0, rs1=r_ptr, offset=UART0_STATUS),
             UART0_BASE,
+            UART0_BASE + UART0_STATUS,
             CAUSE_STORE_ACCESS_FAULT,
         ),
         (
             _store(F3_SB, rs2=0, rs1=r_ptr, offset=UART0_BAUDDIV),
             UART0_BASE,
+            UART0_BASE + UART0_BAUDDIV,
             CAUSE_STORE_ACCESS_FAULT,
         ),
     ]
-    for bad_insn, ptr, expected_cause in bad_mmio_cases:
-        cpu.reset(reset_pc=BOOT_ROM_BASE)
-        cpu.regs[r_ptr] = ptr
-        cpu.load_words(BOOT_ROM_BASE, [bad_insn])
-        assert cpu.step().trap_cause == expected_cause
+    for bad_insn, ptr, fault_addr, expected_cause in bad_mmio_cases:
+        _assert_insn_trap(cpu, bad_insn, expected_cause, regs={r_ptr: ptr}, expected_mtval=fault_addr)
 
     # Fetching from `UART0_RXDATA` must trap WITHOUT popping queued RX FIFO
     cpu.reset(reset_pc=UART0_BASE + UART0_RXDATA)
@@ -1306,7 +1339,7 @@ def test_cpu_mmio_width_traps_and_non_executable_fetches() -> None:
 
 
 def test_xapex_custom_mac_dot_product_and_saturation() -> None:
-    """Verify Xapex `mac`, `mac.clr`, `mac.set`, and `mac.get`, `x0` writeback, and saturation."""
+    """Verify Xapex `mac`, `mac.clr`, `mac.set`, `mac.get`, `x0` writeback, and +/- saturation."""
     cpu = Oracle()
     r_bias, r_p1_a, r_p1_b, r_p2_a, r_p2_b, r_max, r_min = 1, 2, 3, 4, 5, 6, 7
     r_set, r_acc1, r_acc2, r_get, r_hi, r_pos_sat, r_neg_sat, r_neg_stay = (
@@ -1321,16 +1354,16 @@ def test_xapex_custom_mac_dot_product_and_saturation() -> None:
     cpu.regs[r_min] = pack_i16(-32768, -32768)
 
     prog = [
-        _mac_op(MAC_F3_SET, rd=r_set, rs1=r_bias),                # `mac.set` -> 1000
-        _mac_op(MAC_F3_ACC, rd=r_acc1, rs1=r_p1_a, rs2=r_p1_b),   # 1000 + (50 - 120) = 930
-        _mac_op(MAC_F3_ACC, rd=r_acc2, rs1=r_p2_a, rs2=r_p2_b),   # 930 + (-210 - 320) = 400
-        _mac_op(MAC_F3_GET, rd=r_get),                            # 400
-        _mac_op(MAC_F3_CLR, rd=r_hi, rs1=r_max, rs2=r_max),       # 2 * 32767^2
-        _mac_op(MAC_F3_ACC, rd=r_pos_sat, rs1=r_max, rs2=r_max),  # + clamp -> INT32_MAX
-        _mac_op(MAC_F3_CLR, rd=0, rs1=r_min, rs2=r_min),          # -> INT32_MAX, x0=0
-        _mac_op(MAC_F3_CLR, rd=r_neg_sat, rs1=r_max, rs2=r_min),  # -2 * 32767 * 32768
-        _mac_op(MAC_F3_ACC, rd=r_neg_sat, rs1=r_max, rs2=r_min),  # - clamp -> INT32_MIN
-        _mac_op(MAC_F3_ACC, rd=r_neg_stay, rs1=r_max, rs2=r_min),  # remains INT32_MIN
+        enc_mac(rd=r_set, rs1=r_bias, funct3=MAC_F3_SET),
+        enc_mac(rd=r_acc1, rs1=r_p1_a, rs2=r_p1_b, funct3=MAC_F3_ACC),
+        enc_mac(rd=r_acc2, rs1=r_p2_a, rs2=r_p2_b, funct3=MAC_F3_ACC),
+        enc_mac(rd=r_get, funct3=MAC_F3_GET),
+        enc_mac(rd=r_hi, rs1=r_max, rs2=r_max, funct3=MAC_F3_CLR),
+        enc_mac(rd=r_pos_sat, rs1=r_max, rs2=r_max, funct3=MAC_F3_ACC),
+        enc_mac(rd=0, rs1=r_min, rs2=r_min, funct3=MAC_F3_CLR),
+        enc_mac(rd=r_neg_sat, rs1=r_max, rs2=r_min, funct3=MAC_F3_CLR),
+        enc_mac(rd=r_neg_sat, rs1=r_max, rs2=r_min, funct3=MAC_F3_ACC),
+        enc_mac(rd=r_neg_stay, rs1=r_max, rs2=r_min, funct3=MAC_F3_ACC),
         INSN_EBREAK,
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
@@ -1347,22 +1380,25 @@ def test_xapex_custom_mac_dot_product_and_saturation() -> None:
     assert cpu.regs[r_neg_stay] == u32(INT32_MIN)
     assert cpu.mac_acc == INT32_MIN
 
-    # Verify `mac.set` sign-extends Bit 31 into negative `mac_acc` rather than unsigned +2^32
-    cpu.reset(reset_pc=BOOT_ROM_BASE)
+
+def test_xapex_mac_set_sign_extension() -> None:
+    """Verify `mac.set` sign-extends Bit 31 into negative `mac_acc` rather than unsigned +2^32."""
+    cpu = Oracle()
+    r_bias, r_p1_a, r_p1_b, r_set, r_acc = 1, 2, 3, 10, 11
     cpu.regs[r_bias] = u32(-100)
     cpu.regs[r_p1_a] = pack_i16(3, 4)
     cpu.regs[r_p1_b] = pack_i16(5, 6)
     cpu.load_words(
         BOOT_ROM_BASE,
         [
-            _mac_op(MAC_F3_SET, rd=r_set, rs1=r_bias),                # -100
-            _mac_op(MAC_F3_ACC, rd=r_acc1, rs1=r_p1_a, rs2=r_p1_b),   # -100 + 15 + 24 = -61
+            enc_mac(rd=r_set, rs1=r_bias, funct3=MAC_F3_SET),
+            enc_mac(rd=r_acc, rs1=r_p1_a, rs2=r_p1_b, funct3=MAC_F3_ACC),
             INSN_EBREAK,
         ],
     )
     cpu.run()
     assert cpu.regs[r_set] == u32(-100)
-    assert cpu.regs[r_acc1] == u32(-61)
+    assert cpu.regs[r_acc] == u32(-61)
     assert cpu.mac_acc == -61
 
 
@@ -1403,17 +1439,13 @@ def test_illegal_instructions_and_misaligned_pc_traps() -> None:
         (INVALID_INSN_WORD, 0, ill, None),
     ]
     for insn, base_val, expected_cause, mtval_override in trap_cases:
-        cpu.reset(reset_pc=BOOT_ROM_BASE)
-        cpu.regs[r_base] = base_val
-        cpu.regs[r_dst] = 0x1234_5678
-        cpu.load_words(BOOT_ROM_BASE, [insn])
-        tr = cpu.step()
-        assert tr.trap_cause == expected_cause
-        assert cpu.mcause == expected_cause
-        assert cpu.mepc == BOOT_ROM_BASE
-        assert cpu.mtval == (insn if mtval_override is None else mtval_override)
-        assert cpu.regs[r_dst] == 0x1234_5678
-        assert cpu.minstret == 0
+        _assert_insn_trap(
+            cpu,
+            insn,
+            expected_cause,
+            regs={r_base: base_val, r_dst: 0x1234_5678},
+            expected_mtval=mtval_override,
+        )
 
 
 def test_run_after_ebreak_trap_dispatch() -> None:
