@@ -209,7 +209,7 @@ const vacatedBits = computed(() => {
             marker-end="url(#ch1-rshift-arrow-muted)"
           />
           <path
-            :d="`M ${bitX(item.src)} 56 L ${bitX(item.src)} 68 L ${bitX(item.dst) + 8} 104 L ${bitX(item.dst) + 8} 230`"
+            :d="`M ${bitX(item.src)} 56 L ${bitX(item.src)} 68 L ${bitX(item.dst) + 24} 102 L ${bitX(item.dst) + 24} 218 L ${bitX(item.dst) + 8} 218 L ${bitX(item.dst) + 8} 230`"
             fill="none"
             stroke="var(--hw-sig-a)"
             stroke-width="1.4"
@@ -285,13 +285,15 @@ const vacatedBits = computed(() => {
         <!-- Divider -->
         <line x1="10" y1="166" x2="670" y2="166" stroke="var(--vp-c-divider)" stroke-width="1" stroke-dasharray="4 3" />
 
-        <!-- FILL MULTIPLEXER WITH CLEAN SELECT WIRE (NO OVERLAP WITH b7) -->
+        <!-- FILL MULTIPLEXER WITH EXPLICIT INPUT WIRES & SELECT WIRE -->
         <g v-if="shiftK > 0">
+          <line x1="10" y1="183" x2="28" y2="183" stroke="var(--vp-c-text-3)" stroke-width="1.5" />
+          <line x1="10" y1="199" x2="28" y2="199" stroke="var(--hw-sig-active)" stroke-width="1.6" />
           <LogicGateSymbol
             type="MUX2"
-            :x="22"
-            :y="174"
-            :width="52"
+            :x="28"
+            :y="172"
+            :width="70"
             :height="38"
             label="Fill"
             :in-labels="['0', 'b₇']"
@@ -299,7 +301,7 @@ const vacatedBits = computed(() => {
             :select-wire="true"
           />
           <path
-            :d="`M 74 193 L ${bitX(8 - shiftK)} 193`"
+            :d="`M 98 191 L ${bitX(8 - shiftK)} 191`"
             fill="none"
             stroke="var(--hw-sig-active)"
             stroke-width="2"
@@ -308,7 +310,7 @@ const vacatedBits = computed(() => {
             v-for="vb in vacatedBits"
             :key="`sfill-${vb}`"
             :x1="bitX(vb)"
-            y1="193"
+            y1="191"
             :x2="bitX(vb)"
             y2="231"
             stroke="var(--hw-sig-active)"

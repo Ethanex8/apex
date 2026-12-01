@@ -1146,9 +1146,10 @@ def _validate_template_and_budget(
     warnings: list[str] | None,
     has_template_v1: bool,
 ) -> None:
-    """Check `SD-01` word budgets and either enforce `v1` template gates or warn on legacy chapters."""
+    """Check `SD-01` word budgets and enforce `v1` template gates across real chapters (>40 lines)."""
+    enforce_v1 = has_template_v1 or len(lines) > 40
     prose_words, allow_long_chap = _count_prose_words(lines)
-    if prose_words > MAX_CHAPTER_PROSE_WORDS and has_template_v1 and not allow_long_chap:
+    if prose_words > MAX_CHAPTER_PROSE_WORDS and enforce_v1 and not allow_long_chap:
         _append_unique(
             errors,
             f"[{rel_chap}] Chapter has {prose_words} prose words (hard limit {MAX_CHAPTER_PROSE_WORDS}, SD-01; "
@@ -1159,14 +1160,14 @@ def _validate_template_and_budget(
             warnings,
             f"[{rel_chap}] Chapter has {prose_words} prose words (soft target {SOFT_CHAPTER_PROSE_WORDS}, SD-01)",
         )
-    if has_template_v1:
+    if enforce_v1:
+        if not has_template_v1:
+            _append_unique(
+                errors,
+                f"[{rel_chap}] Missing required '<!-- chapter-template: v1 -->' declaration near top of chapter",
+            )
         _validate_template_sections(lines, rel_chap, errors)
         _validate_widget_leadins(lines, rel_chap, errors)
-    elif len(lines) > 100 and warnings is not None:
-        _append_unique(
-            warnings,
-            f"[{rel_chap}] Chapter has not opted into '<!-- chapter-template: v1 -->' yet",
-        )
 
 
 def _finalize_chapter_scan(

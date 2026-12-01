@@ -50,7 +50,7 @@ const presets: MacPreset[] = [
     a1: 4,
     b0: 10,
     b1: 20,
-    explain: 'mac.clr drives MUX2 select to 0 (ignoring prior mac_acc), computes 3×10 + 4×20 = 110, updates mac_acc = 110, while x0 discards writeback.',
+    explain: 'mac.clr drives clr = 1 so MUX2 selects 0 (ignoring prior mac_acc), computes 3×10 + 4×20 = 110, updates mac_acc = 110, while x0 discards writeback.',
   },
   {
     label: '3. Preload Bias (mac.set)',
@@ -99,7 +99,7 @@ const presets: MacPreset[] = [
     a1: 32767,
     b0: -32768,
     b1: -32768,
-    explain: 'Adding −2.147B onto −2.147B reaches −4,294,836,224; sat32 clamps cleanly to INT32_MIN (−2,147,483,648).',
+    explain: 'Adding −2.147B onto −2.147B reaches −4,294,836,224; sat32 clamps to INT32_MIN (−2,147,483,648).',
   },
 ]
 
@@ -252,16 +252,16 @@ const trace = computed(() => {
 
         <!-- DISTINCT LANE WIRING WITH HOP ARC -->
         <g :opacity="trace.isMac ? 1 : 0.25">
-          <path d="M 174 75 L 252 75" fill="none" stroke="var(--hw-sig-b)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-b)" />
+          <path d="M 174 75 L 259 75" fill="none" stroke="var(--hw-sig-b)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-b)" />
           <path
-            d="M 174 147 L 182 147 A 6 6 0 0 1 194 147 L 208 147 L 208 93 L 252 93"
+            d="M 174 147 L 182 147 A 6 6 0 0 1 194 147 L 208 147 L 208 93 L 259 93"
             fill="none"
             stroke="var(--hw-sig-b)"
             stroke-width="1.9"
             marker-end="url(#ch1-mac-arrow-b)"
           />
-          <path d="M 174 94 L 188 94 L 188 152 L 252 152" fill="none" stroke="var(--hw-sig-a)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-a)" />
-          <path d="M 174 166 L 252 166" fill="none" stroke="var(--hw-sig-a)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-a)" />
+          <path d="M 174 94 L 188 94 L 188 152 L 259 152" fill="none" stroke="var(--hw-sig-a)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-a)" />
+          <path d="M 174 166 L 259 166" fill="none" stroke="var(--hw-sig-a)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-a)" />
         </g>
 
         <!-- TWIN MULTIPLIER SYMBOLS -->
@@ -276,8 +276,8 @@ const trace = computed(() => {
             p0={{ fmtNum(trace.p0) }}
           </text>
 
-          <path d="M 304 84 L 382 84 L 382 118 L 410 118" fill="none" stroke="var(--hw-sig-b)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-b)" />
-          <path d="M 304 159 L 382 159 L 382 138 L 410 138" fill="none" stroke="var(--hw-sig-a)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-a)" />
+          <path d="M 304 84 L 382 84 L 382 112 L 410 112" fill="none" stroke="var(--hw-sig-b)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-b)" />
+          <path d="M 304 159 L 382 159 L 382 124 L 410 124" fill="none" stroke="var(--hw-sig-a)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-a)" />
         </g>
 
         <!-- BASE ACCUMULATOR MUX2 (Dimmed when mac.set or mac.get bypasses ADDER) -->
@@ -308,43 +308,45 @@ const trace = computed(() => {
           <text x="448" y="186" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--vp-c-text-1)'">
             {{ trace.isMac ? fmtNum(trace.rawSum) : 'Bypassed' }}
           </text>
-          <path d="M 482 138 L 504 138" fill="none" :stroke="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--hw-sig-active)'" stroke-width="2" :marker-end="trace.didClamp ? 'url(#ch1-mac-arrow-critical)' : 'url(#ch1-mac-arrow-active)'" />
+          <path d="M 482 138 L 509 138" fill="none" :stroke="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--hw-sig-active)'" stroke-width="2" :marker-end="trace.didClamp ? 'url(#ch1-mac-arrow-critical)' : 'url(#ch1-mac-arrow-active)'" />
         </g>
 
-        <!-- Bypass wire for mac.set -->
+        <!-- Bypass wire for mac.set directly into mac_acc (reg) -->
         <path
           v-if="trace.isSet"
-          d="M 174 58 L 552 58 L 552 106"
+          d="M 174 58 L 684 58 L 684 106"
           fill="none"
           stroke="var(--hw-sig-active)"
           stroke-width="2.2"
           stroke-dasharray="5 3"
           marker-end="url(#ch1-mac-arrow-active)"
         />
-        <text v-if="trace.isSet" x="364" y="50" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-sig-active)">
+        <text v-if="trace.isSet" x="430" y="50" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-sig-active)">
           mac.set scalar bypass: s32(rs1) → mac_acc
         </text>
 
-        <!-- STAGE 4: SAT32 CLAMP + MAC_ACC REGISTER + FEEDBACK LOOP + RD -->
-        <rect
-          x="510"
-          y="108"
-          width="82"
-          height="60"
-          rx="7"
-          :fill="trace.didClamp ? 'rgba(220, 38, 38, 0.08)' : 'var(--vp-c-bg)'"
-          :stroke="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--hw-sig-active)'"
-          stroke-width="1.6"
-        />
-        <text x="551" y="128" text-anchor="middle" font-size="10.5" font-weight="700" :fill="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--hw-sig-active)'">
-          sat32
-        </text>
-        <text x="551" y="145" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          {{ trace.clampStatus }}
-        </text>
-        <text x="551" y="160" text-anchor="middle" font-size="9.5" fill="var(--vp-c-text-2)">[INT32]</text>
+        <!-- STAGE 4: SAT32 CLAMP (Dimmed when mac.set/mac.get bypasses ADDER + clamp) + MAC_ACC REGISTER + FEEDBACK LOOP + RD -->
+        <g :opacity="trace.isMac ? 1 : 0.25">
+          <rect
+            x="510"
+            y="108"
+            width="82"
+            height="60"
+            rx="7"
+            :fill="trace.didClamp ? 'rgba(220, 38, 38, 0.08)' : 'var(--vp-c-bg)'"
+            :stroke="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--hw-sig-active)'"
+            stroke-width="1.6"
+          />
+          <text x="551" y="128" text-anchor="middle" font-size="10.5" font-weight="700" :fill="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--hw-sig-active)'">
+            sat32
+          </text>
+          <text x="551" y="145" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+            {{ trace.clampStatus }}
+          </text>
+          <text x="551" y="160" text-anchor="middle" font-size="9.5" fill="var(--vp-c-text-2)">[INT32]</text>
 
-        <path d="M 592 138 L 610 138" fill="none" stroke="var(--hw-sig-state)" stroke-width="2" marker-end="url(#ch1-mac-arrow-state)" />
+          <path d="M 592 138 L 615 138" fill="none" stroke="var(--hw-sig-state)" stroke-width="2" marker-end="url(#ch1-mac-arrow-state)" />
+        </g>
 
         <!-- Dedicated mac_acc Flip-Flop Register -->
         <rect x="616" y="108" width="136" height="60" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-sig-state)" stroke-width="1.8" />
@@ -380,13 +382,13 @@ const trace = computed(() => {
           :stroke-dasharray="trace.isClr ? '4 3' : undefined"
           marker-end="url(#ch1-mac-arrow-state)"
         />
-        <rect x="344" y="266" width="212" height="20" rx="4" fill="var(--vp-c-bg)" stroke="var(--hw-sig-state)" stroke-width="1" />
+        <rect x="306" y="266" width="288" height="20" rx="4" fill="var(--vp-c-bg)" stroke="var(--hw-sig-state)" stroke-width="1" />
         <text x="450" y="280" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-sig-state)">
           mac_acc feedback loop (prior: {{ fmtNum(cur.priorAcc) }})
         </text>
 
         <text x="380" y="303" text-anchor="middle" font-size="10" fill="var(--vp-c-text-2)">
-          Dedicated mac_acc feedback preserves a two-read, one-write (2R1W) integer register file.
+          Dedicated mac_acc feedback preserves the two-read, one-write (2R1W) rs1/rs2/rd operand budget.
         </text>
       </svg>
     </div>

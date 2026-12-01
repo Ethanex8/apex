@@ -11,6 +11,7 @@ import HwSvgDefs from '../symbols/HwSvgDefs.vue'
 interface RegionItem {
   id: string
   name: string
+  pillLabel: string
   range: string
   capacity: string
   shiftK: number
@@ -29,6 +30,7 @@ const regions: RegionItem[] = [
   {
     id: 'rom',
     name: 'Boot ROM',
+    pillLabel: 'Boot ROM',
     range: '0x0000_0000 .. 0x0000_3FFF',
     capacity: '16 KB (2¹⁴)',
     shiftK: 14,
@@ -39,28 +41,30 @@ const regions: RegionItem[] = [
     sampleOffset: '0x0120',
     fault: false,
     y: 26,
-    h: 22,
+    h: 20,
     color: 'var(--hw-sig-active)',
   },
   {
     id: 'gap1',
-    name: 'Unmapped Gap',
+    name: 'Unmapped Gap 1',
+    pillLabel: 'Gap 1',
     range: '0x0000_4000 .. 0x0FFF_FFFF',
     capacity: '~256 MB unmapped',
     shiftK: 0,
-    prefixExpr: 'Unmapped → MemoryAccessFault',
+    prefixExpr: 'Unmapped → Access Fault trap',
     prefixShort: '—',
     access: 'Access Fault',
     sampleAddr: '0x0000_4000',
     sampleOffset: 'Trap',
     fault: true,
-    y: 52,
-    h: 18,
+    y: 49,
+    h: 14,
     color: 'var(--hw-sig-critical)',
   },
   {
     id: 'bram',
     name: 'On-Chip BRAM',
+    pillLabel: 'BRAM',
     range: '0x1000_0000 .. 0x1000_FFFF',
     capacity: '64 KB (2¹⁶)',
     shiftK: 16,
@@ -70,13 +74,31 @@ const regions: RegionItem[] = [
     sampleAddr: '0x1000_1234',
     sampleOffset: '0x1234',
     fault: false,
-    y: 74,
-    h: 24,
+    y: 66,
+    h: 20,
     color: 'var(--hw-sig-a)',
+  },
+  {
+    id: 'gap2',
+    name: 'Unmapped Gap 2',
+    pillLabel: 'Gap 2',
+    range: '0x1001_0000 .. 0x1FFF_FFFF',
+    capacity: '~256 MB unmapped',
+    shiftK: 0,
+    prefixExpr: 'Unmapped → Access Fault trap',
+    prefixShort: '—',
+    access: 'Access Fault',
+    sampleAddr: '0x1001_0000',
+    sampleOffset: 'Trap',
+    fault: true,
+    y: 89,
+    h: 14,
+    color: 'var(--hw-sig-critical)',
   },
   {
     id: 'qspi',
     name: 'QSPI Flash',
+    pillLabel: 'QSPI',
     range: '0x2000_0000 .. 0x20FF_FFFF',
     capacity: '16 MB (2²⁴)',
     shiftK: 24,
@@ -86,13 +108,31 @@ const regions: RegionItem[] = [
     sampleAddr: '0x2001_0040',
     sampleOffset: '0x01_0040',
     fault: false,
-    y: 102,
-    h: 30,
+    y: 106,
+    h: 22,
     color: 'var(--hw-sig-b)',
+  },
+  {
+    id: 'gap3',
+    name: 'Unmapped Gap 3',
+    pillLabel: 'Gap 3',
+    range: '0x2100_0000 .. 0x3FFF_FFFF',
+    capacity: '496 MB unmapped',
+    shiftK: 0,
+    prefixExpr: 'Unmapped → Access Fault trap',
+    prefixShort: '—',
+    access: 'Access Fault',
+    sampleAddr: '0x2100_0000',
+    sampleOffset: 'Trap',
+    fault: true,
+    y: 131,
+    h: 14,
+    color: 'var(--hw-sig-critical)',
   },
   {
     id: 'sdram',
     name: 'External SDRAM',
+    pillLabel: 'SDRAM',
     range: '0x4000_0000 .. 0x41FF_FFFF',
     capacity: '32 MB (2²⁵)',
     shiftK: 25,
@@ -102,13 +142,31 @@ const regions: RegionItem[] = [
     sampleAddr: '0x4100_0080',
     sampleOffset: '0x100_0080',
     fault: false,
-    y: 136,
-    h: 34,
+    y: 148,
+    h: 24,
     color: 'var(--hw-sig-state)',
+  },
+  {
+    id: 'gap4',
+    name: 'Unmapped Gap 4',
+    pillLabel: 'Gap 4',
+    range: '0x4200_0000 .. 0x7FFF_FFFF',
+    capacity: '992 MB unmapped',
+    shiftK: 0,
+    prefixExpr: 'Unmapped → Access Fault trap',
+    prefixShort: '—',
+    access: 'Access Fault',
+    sampleAddr: '0x5000_0000',
+    sampleOffset: 'Trap',
+    fault: true,
+    y: 175,
+    h: 14,
+    color: 'var(--hw-sig-critical)',
   },
   {
     id: 'clint',
     name: 'CLINT Timer',
+    pillLabel: 'CLINT',
     range: '0x8000_0000 .. 0x8000_FFFF',
     capacity: '64 KB (2¹⁶)',
     shiftK: 16,
@@ -118,13 +176,14 @@ const regions: RegionItem[] = [
     sampleAddr: '0x8000_0008',
     sampleOffset: '0x0008 (timer)',
     fault: false,
-    y: 174,
-    h: 22,
+    y: 192,
+    h: 20,
     color: 'var(--hw-sig-ctrl)',
   },
   {
     id: 'uart',
     name: 'UART0 Serial',
+    pillLabel: 'UART0',
     range: '0x8001_0000 .. 0x8001_FFFF',
     capacity: '64 KB (2¹⁶)',
     shiftK: 16,
@@ -134,13 +193,14 @@ const regions: RegionItem[] = [
     sampleAddr: '0x8001_0008',
     sampleOffset: '0x0008 (status)',
     fault: false,
-    y: 200,
-    h: 22,
+    y: 215,
+    h: 20,
     color: 'var(--hw-sig-ctrl)',
   },
   {
     id: 'stubs',
     name: 'MMIO Stubs',
+    pillLabel: 'MMIO Stubs',
     range: '0x8002_0000 .. 0x8006_FFFF',
     capacity: '5 × 64 KB MMIO',
     shiftK: 16,
@@ -150,24 +210,25 @@ const regions: RegionItem[] = [
     sampleAddr: '0x8002_0000',
     sampleOffset: '0x0000 (stub 0)',
     fault: false,
-    y: 226,
-    h: 22,
+    y: 238,
+    h: 20,
     color: 'var(--hw-sig-ctrl)',
   },
   {
-    id: 'gap2',
+    id: 'gap5',
     name: 'High Unmapped',
+    pillLabel: 'High Gap',
     range: '0x8007_0000 .. 0xFFFF_FFFF',
     capacity: '~2 GB unmapped',
     shiftK: 0,
-    prefixExpr: 'Unmapped → MemoryAccessFault',
+    prefixExpr: 'Unmapped → Access Fault trap',
     prefixShort: '—',
     access: 'Access Fault',
     sampleAddr: '0x9000_0000',
     sampleOffset: 'Trap',
     fault: true,
-    y: 252,
-    h: 18,
+    y: 261,
+    h: 14,
     color: 'var(--hw-sig-critical)',
   },
 ]
@@ -184,7 +245,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
       <div class="hw-widget-title">SoC 32-Bit Memory Map and Prefix-Decode Comparator</div>
     </div>
     <p class="hw-widget-subtitle">
-      Select any memory or peripheral window to inspect its aligned power-of-two capacity, unmapped fault gaps, and upper-prefix equality match.
+      Select any memory, peripheral window, or unmapped fault gap to inspect its aligned power-of-two capacity and upper-prefix equality match.
     </p>
 
     <div class="hw-result-strip">
@@ -212,7 +273,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
           :class="{ active: selectedId === r.id }"
           @click="selectedId = r.id"
         >
-          {{ r.name }}
+          {{ r.pillLabel }}
         </button>
       </div>
       <button type="button" class="hw-btn" :class="{ active: showDecoder }" @click="showDecoder = !showDecoder">
@@ -223,11 +284,11 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
     <div class="hw-mobile-scroll-hint">↔ Swipe horizontally to inspect all memory regions and the prefix comparator</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
       <svg
-        viewBox="0 0 704 294"
+        viewBox="0 0 704 302"
         class="hw-svg-diagram"
         style="min-width: 560px"
         role="img"
-        aria-label="Log-scaled 32-bit SoC memory map from Boot ROM through SDRAM and CLINT/UART0/MMIO Stubs alongside upper-prefix comparator"
+        aria-label="Log-scaled 32-bit SoC memory map from Boot ROM through SDRAM and CLINT/UART0/MMIO Stubs with all unmapped gaps alongside upper-prefix comparator"
       >
         <HwSvgDefs prefix="ch1-memmap" />
 
@@ -245,7 +306,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
             :y="r.y"
             width="362"
             :height="r.h"
-            rx="5"
+            rx="4"
             :fill="selectedId === r.id ? 'var(--vp-c-brand-soft)' : 'var(--vp-c-bg)'"
             :stroke="selectedId === r.id ? r.color : 'var(--vp-c-divider)'"
             :stroke-width="selectedId === r.id ? 2 : 1.1"
@@ -253,7 +314,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
           />
           <text
             x="22"
-            :y="r.y + r.h / 2 + 3.5"
+            :y="r.y + r.h / 2 + 3.2"
             font-size="9.5"
             font-weight="700"
             :fill="r.fault ? 'var(--hw-sig-critical)' : r.color"
@@ -261,8 +322,8 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
             {{ r.name }}
           </text>
           <text
-            x="118"
-            :y="r.y + r.h / 2 + 3.5"
+            x="122"
+            :y="r.y + r.h / 2 + 3.2"
             font-size="9.5"
             font-family="var(--vp-font-family-mono)"
             fill="var(--vp-c-text-1)"
@@ -271,7 +332,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
           </text>
           <text
             x="366"
-            :y="r.y + r.h / 2 + 3.5"
+            :y="r.y + r.h / 2 + 3.2"
             text-anchor="end"
             font-size="9.5"
             font-family="var(--vp-font-family-mono)"
@@ -284,7 +345,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
         <!-- Connector to Prefix Comparator -->
         <template v-if="showDecoder">
           <path
-            :d="`M 374 ${active.y + active.h / 2} L 392 ${active.y + active.h / 2} L 392 126 L 404 126`"
+            :d="`M 374 ${active.y + active.h / 2} L 392 ${active.y + active.h / 2} L 392 126 L 409 126`"
             fill="none"
             :stroke="active.color"
             stroke-width="2"
@@ -308,7 +369,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
             <!-- Prefix Box (width=124) -->
             <rect x="422" y="120" width="124" height="58" rx="6" fill="var(--vp-c-brand-soft)" stroke="var(--hw-sig-active)" stroke-width="1.3" />
             <text x="484" y="137" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-sig-active)">
-              Prefix (31..{{ active.shiftK }})
+              Bits 31..{{ active.shiftK }} (Prefix)
             </text>
             <text x="484" y="155" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
               {{ active.prefixShort }}
@@ -320,7 +381,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
             <!-- Offset Box (width=128) -->
             <rect x="554" y="120" width="128" height="58" rx="6" fill="var(--vp-c-bg-soft)" stroke="var(--hw-sig-a)" stroke-width="1.3" />
             <text x="618" y="137" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-sig-a)">
-              Offset ({{ active.shiftK - 1 }}..0)
+              Bits {{ active.shiftK - 1 }}..0 (Offset)
             </text>
             <text x="618" y="155" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
               {{ active.sampleOffset }}
@@ -334,7 +395,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
               Hit Without Magnitude Subtractor
             </text>
             <text x="552" y="232" text-anchor="middle" font-size="9.5" fill="var(--vp-c-text-2)">
-              {{ active.capacity }} keeps upper address prefix constant.
+              {{ active.id === 'stubs' ? '5 aligned 64 KB windows match prefixes 0x8002..0x8006.' : `${active.capacity} keeps upper address prefix constant.` }}
             </text>
           </template>
 
@@ -344,7 +405,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
               No Prefix Match → Bus Fault
             </text>
             <text x="552" y="186" text-anchor="middle" font-size="10" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-              Raises MemoryAccessFault trap
+              Raises Access Fault trap
             </text>
             <text x="552" y="208" text-anchor="middle" font-size="9.5" fill="var(--vp-c-text-2)">
               No device responds at {{ active.sampleAddr }}.
@@ -352,8 +413,8 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
           </template>
         </template>
 
-        <text x="352" y="286" text-anchor="middle" font-size="10" fill="var(--vp-c-text-2)">
-          Every gap between mapped windows raises MemoryAccessFault instead of silently aliasing onto neighbors.
+        <text x="352" y="293" text-anchor="middle" font-size="10" fill="var(--vp-c-text-2)">
+          Every gap between mapped windows raises an Access Fault trap instead of silently aliasing onto neighbors.
         </text>
       </svg>
     </div>

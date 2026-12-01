@@ -1485,5 +1485,13 @@ def test_book_ordered_ledger_and_eval_rubrics(tmp_path: Path, capsys: pytest.Cap
     assert len(build.collect_stale_chapter_warnings(stale_data, tmp_path)) == 1
 
 
-
-
+def test_mandatory_chapter_template_v1_gate(tmp_path: Path) -> None:
+    """Verify real chapters (>40 lines) fail if missing chapter-template: v1 while <=40-line stubs stay exempt."""
+    long_lines = ["# Chapter 9 Test", "", "Short sentence."] + [""] + [f"Line {idx} text." for idx in range(42)]
+    errs_long: list[str] = []
+    check_book._validate_template_and_budget(long_lines, Path("systems/brain/chapters/09_test.md"), errs_long, [], False)
+    assert any("Missing required '<!-- chapter-template: v1 -->'" in e for e in errs_long)
+    short_lines = ["# Short Test", "", "Short sentence."]
+    errs_short: list[str] = []
+    check_book._validate_template_and_budget(short_lines, Path("systems/brain/chapters/09_stub.md"), errs_short, [], False)
+    assert errs_short == []

@@ -541,8 +541,24 @@ const flowState = computed(() => {
       </div>
     </div>
 
+    <div class="hw-result-strip hw-mono">
+      <span style="color: var(--hw-sig-active); font-weight: 700">Step {{ currentFrame.stepNum }}: {{ currentFrame.asm }}</span>
+      <span style="color: var(--hw-sig-ctrl)">PC: {{ currentFrame.pc }} → {{ currentFrame.nextPc }}</span>
+      <span>{{ currentFrame.traceReceipt }}</span>
+    </div>
+
     <!-- Scenario Picker -->
-    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px">
+    <select
+      aria-label="Scenario selector"
+      class="hw-preset-select"
+      :value="selectedId"
+      @change="pickScenario(($event.target as HTMLSelectElement).value)"
+    >
+      <option v-for="sc in scenarios" :key="sc.id" :value="sc.id">
+        {{ sc.title }}
+      </option>
+    </select>
+    <div class="hw-preset-pills is-collapsible" style="margin-bottom: 10px">
       <button
         v-for="sc in scenarios"
         :key="sc.id"

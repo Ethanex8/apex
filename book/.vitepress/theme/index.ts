@@ -2,7 +2,7 @@ import DefaultTheme from 'vitepress/theme'
 import type { Theme } from 'vitepress'
 import Layout from './Layout.vue'
 import MermaidDiagram from './MermaidDiagram.vue'
-import BinaryAdditionCarryDiagram from './components/brain01/BinaryAdditionCarryDiagram.vue'
+import CpuLoopDiagram from './components/brain01/CpuLoopDiagram.vue'
 import UnsignedClockRing from './components/brain01/UnsignedClockRing.vue'
 import ModularRingAdder from './components/brain01/ModularRingAdder.vue'
 import SignExtensionWidener from './components/brain01/SignExtensionWidener.vue'
@@ -10,12 +10,7 @@ import RightShiftComparator from './components/brain01/RightShiftComparator.vue'
 import RiscvBitfieldDecoder from './components/brain01/RiscvBitfieldDecoder.vue'
 import OracleStepTracer from './components/brain01/OracleStepTracer.vue'
 import RiscvFormatMatrix from './components/brain01/RiscvFormatMatrix.vue'
-import Product64SplitDiagram from './components/brain01/Product64SplitDiagram.vue'
-import LuiBiasCarryDiagram from './components/brain01/LuiBiasCarryDiagram.vue'
-import TimerRolloverTearDiagram from './components/brain01/TimerRolloverTearDiagram.vue'
-import TruncatingDivisionComparator from './components/brain01/TruncatingDivisionComparator.vue'
 import XapexMacDatapath from './components/brain01/XapexMacDatapath.vue'
-import BitwiseGatePanel from './components/brain01/BitwiseGatePanel.vue'
 import MemoryMapDiagram from './components/brain01/MemoryMapDiagram.vue'
 import LittleEndianByteLanes from './components/brain01/LittleEndianByteLanes.vue'
 import TrapChoreographyDiagram from './components/brain01/TrapChoreographyDiagram.vue'
@@ -48,7 +43,7 @@ export default {
     app.component('LogicGateSymbol', LogicGateSymbol)
     app.component('HwSvgDefs', HwSvgDefs)
     app.component('BitToggleRow', BitToggleRow)
-    app.component('BinaryAdditionCarryDiagram', BinaryAdditionCarryDiagram)
+    app.component('CpuLoopDiagram', CpuLoopDiagram)
     app.component('UnsignedClockRing', UnsignedClockRing)
     app.component('ModularRingAdder', ModularRingAdder)
     app.component('SignExtensionWidener', SignExtensionWidener)
@@ -56,12 +51,7 @@ export default {
     app.component('RiscvBitfieldDecoder', RiscvBitfieldDecoder)
     app.component('OracleStepTracer', OracleStepTracer)
     app.component('RiscvFormatMatrix', RiscvFormatMatrix)
-    app.component('Product64SplitDiagram', Product64SplitDiagram)
-    app.component('LuiBiasCarryDiagram', LuiBiasCarryDiagram)
-    app.component('TimerRolloverTearDiagram', TimerRolloverTearDiagram)
-    app.component('TruncatingDivisionComparator', TruncatingDivisionComparator)
     app.component('XapexMacDatapath', XapexMacDatapath)
-    app.component('BitwiseGatePanel', BitwiseGatePanel)
     app.component('MemoryMapDiagram', MemoryMapDiagram)
     app.component('LittleEndianByteLanes', LittleEndianByteLanes)
     app.component('TrapChoreographyDiagram', TrapChoreographyDiagram)
