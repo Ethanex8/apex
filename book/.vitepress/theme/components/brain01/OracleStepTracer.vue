@@ -486,7 +486,7 @@ const scenarios: Scenario[] = [
 ]
 
 const selectedId = ref<string>('loop_call')
-const frameIdx = ref<number>(0)
+const frameIdx = ref<number>(1)
 
 const currentScenario = computed(
   () => scenarios.find((s) => s.id === selectedId.value) ?? scenarios[0],
@@ -495,7 +495,7 @@ const currentFrame = computed(() => currentScenario.value.frames[frameIdx.value]
 
 function pickScenario(id: string) {
   selectedId.value = id
-  frameIdx.value = 0
+  frameIdx.value = currentScenario.value.frames.length > 1 ? 1 : 0
 }
 
 const flowState = computed(() => {
@@ -593,7 +593,7 @@ const flowState = computed(() => {
         stroke-width="1.4"
       />
       <text x="62" y="29" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--vp-c-text-1)">1. Clock Tick</text>
-      <text x="62" y="44" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">mcycle, mtime +1</text>
+      <text x="62" y="44" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">mcycle, mtime +1</text>
 
       <line x1="116" y1="33" x2="140" y2="33" :stroke="flowState.isIdle ? 'var(--vp-c-text-3)' : 'var(--vp-c-brand-1)'" stroke-width="1.8" :marker-end="flowState.isIdle ? 'url(#tr-arr-off)' : 'url(#tr-arr-on)'" />
 
@@ -609,7 +609,7 @@ const flowState = computed(() => {
         stroke-width="1.4"
       />
       <text x="200" y="29" text-anchor="middle" font-size="9.5" font-weight="700" :fill="flowState.isIrq ? 'var(--hw-red)' : 'var(--vp-c-text-1)'">2. Interrupt</text>
-      <text x="200" y="44" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ flowState.isIrq ? 'PREEMPT!' : 'mip & mie' }}</text>
+      <text x="200" y="44" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ flowState.isIrq ? 'PREEMPT!' : 'mip & mie' }}</text>
 
       <!-- Arrow 2 -> 3 (Normal / Sync path) -->
       <line x1="256" y1="33" x2="280" y2="33" :stroke="flowState.isNormal || flowState.isTrap ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'" stroke-width="1.8" :marker-end="flowState.isNormal || flowState.isTrap ? 'url(#tr-arr-on)' : 'url(#tr-arr-off)'" />
@@ -627,7 +627,7 @@ const flowState = computed(() => {
         :opacity="flowState.isIrq ? 0.4 : 1"
       />
       <text x="341" y="29" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--vp-c-text-1)">3. Fetch/Decode</text>
-      <text x="341" y="44" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ flowState.isIrq ? 'Skipped' : currentFrame.insnHex }}</text>
+      <text x="341" y="44" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ flowState.isIrq ? 'Skipped' : currentFrame.insnHex }}</text>
 
       <line x1="398" y1="33" x2="422" y2="33" :stroke="flowState.isNormal || flowState.isTrap ? 'var(--vp-c-brand-1)' : 'var(--vp-c-text-3)'" stroke-width="1.8" :marker-end="flowState.isNormal || flowState.isTrap ? 'url(#tr-arr-on)' : 'url(#tr-arr-off)'" />
 
@@ -644,7 +644,7 @@ const flowState = computed(() => {
         :opacity="flowState.isIrq ? 0.4 : 1"
       />
       <text x="478" y="29" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--vp-c-text-1)">4. Execute</text>
-      <text x="478" y="44" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ flowState.isTrap ? 'Trap Abort' : 'Int/Mem/CSR' }}</text>
+      <text x="478" y="44" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">{{ flowState.isTrap ? 'Trap Abort' : 'Int/Mem/CSR' }}</text>
 
       <line x1="530" y1="33" x2="554" y2="33" :stroke="flowState.isNormal ? 'var(--vp-c-brand-1)' : flowState.isTrap ? 'var(--hw-red)' : 'var(--vp-c-text-3)'" stroke-width="1.8" :marker-end="flowState.isNormal ? 'url(#tr-arr-on)' : flowState.isTrap ? 'url(#tr-arr-red)' : 'url(#tr-arr-off)'" />
 
@@ -669,7 +669,7 @@ const flowState = computed(() => {
       >
         {{ flowState.isIrq ? '5. Interrupt' : flowState.isTrap ? '5. Sync Trap' : flowState.isNormal ? '5. Retire' : '5. Commit' }}
       </text>
-      <text x="615" y="44" text-anchor="middle" font-size="8.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+      <text x="615" y="44" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
         {{ flowState.isIdle ? 'Reset State' : `→ ${currentFrame.nextPc}` }}
       </text>
 

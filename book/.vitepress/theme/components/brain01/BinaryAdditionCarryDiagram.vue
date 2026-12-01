@@ -95,14 +95,17 @@ function colX(bit: number): number {
   return COL_BASE_X + (MSB_INDEX - bit) * COL_STEP_X
 }
 
-/** Build the SVG path routing column `bit`'s outgoing carry arrow leftward or into Carry-Out. */
+/** Build the SVG path routing column `bit`'s outgoing carry from the sum row up to `bit + 1` or left into Carry-Out. */
 function carryPath(col: ColumnState): string {
-  const startX = col.x - CARRY_CELL_OFFSET_X
-  // Route Bit 3's carry-out across the 4-bit cutoff seam and down into the dropped Carry-Out cell.
+  const sumExitX = col.x - 20
+  const sumRowY = 222
+  // Route Bit 3's carry-out straight across the 4-bit cutoff seam into the dropped Carry-Out cell.
   if (col.bit === MSB_INDEX) {
-    return `M ${startX} ${CARRY_LINE_Y} L ${CARRY_OUT_CENTER_X} ${CARRY_LINE_Y} L ${CARRY_OUT_CENTER_X} ${CARRY_OUT_TOP_Y}`
+    return `M ${sumExitX} ${sumRowY} L ${CARRY_OUT_CENTER_X + 26} ${sumRowY}`
   }
-  return `M ${startX} ${CARRY_LINE_Y} L ${colX(col.bit + 1) + NEIGHBOR_CARRY_EDGE_X} ${CARRY_LINE_Y}`
+  const gutterX = col.x - 38
+  const nextCarryInRightX = colX(col.bit + 1) + CARRY_CELL_OFFSET_X
+  return `M ${sumExitX} ${sumRowY} L ${gutterX} ${sumRowY} L ${gutterX} ${CARRY_LINE_Y} L ${nextCarryInRightX} ${CARRY_LINE_Y}`
 }
 
 /** Compute carry-ripple state from Bit 0 up to Bit 3, then reverse to big-endian left-to-right order. */
@@ -140,18 +143,32 @@ const carryOut = computed<number>(() => (trueSum.value >> BIT_WIDTH) & 1)
   <div class="hw-widget">
     <div class="hw-widget-header">
       <div class="hw-widget-title">4-Bit Binary Column Addition and Carry-Out Wrap-Around</div>
-      <div style="display: flex; flex-wrap: wrap; gap: 6px">
-        <button
-          v-for="p in presets"
-          :key="p.label"
-          type="button"
-          class="hw-btn hw-mono"
-          :class="{ active: aBits === p.a && bBits === p.b }"
-          @click="selectPreset(p)"
-        >
-          {{ p.label }}
-        </button>
-      </div>
+    </div>
+    <p class="hw-widget-subtitle">
+      Toggle Input A or B bits to trace carries rolling from column sums right-to-left until Bit 3 spills +16 off the 4-bit register.
+    </p>
+    <div class="hw-result-strip">
+      <span class="hw-mono" style="font-weight: 700; color: var(--vp-c-text-1)">
+        {{ aBits }} + {{ bBits }} = {{ trueSum }}
+      </span>
+      <span class="hw-mono" style="font-weight: 700; color: var(--hw-sig-active)">
+        Kept 4-bit = {{ bin4(sumLow4) }} ({{ sumLow4 }})
+      </span>
+      <span class="hw-mono" style="font-weight: 700" :style="{ color: carryOut ? 'var(--hw-sig-critical)' : 'var(--hw-sig-a)' }">
+        {{ carryOut ? 'Carry-out (Bit 4) = 1 (+16 dropped)' : 'Carry-out (Bit 4) = 0 (fits in 4 bits)' }}
+      </span>
+    </div>
+    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px">
+      <button
+        v-for="p in presets"
+        :key="p.label"
+        type="button"
+        class="hw-btn hw-mono"
+        :class="{ active: aBits === p.a && bBits === p.b }"
+        @click="selectPreset(p)"
+      >
+        {{ p.label }}
+      </button>
     </div>
 
     <div style="display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; margin-bottom: 10px">
@@ -166,7 +183,7 @@ const carryOut = computed<number>(() => (trueSum.value >> BIT_WIDTH) & 1)
           style="min-width: 44px; padding: 3px 7px"
           @click="toggleBit('a', b)"
         >
-          b{{ b }}={{ bitAt(aBits, b) }}
+          a{{ b }}={{ bitAt(aBits, b) }}
         </button>
       </div>
       <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap">
@@ -210,7 +227,7 @@ const carryOut = computed<number>(() => (trueSum.value >> BIT_WIDTH) & 1)
         </text>
 
         <!-- Register cutoff seam between Carry-Out and Bit 3 -->
-        <text x="220" y="50" text-anchor="middle" font-size="9" font-weight="700" fill="var(--hw-red)">
+        <text x="220" y="50" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-red)">
           4-Bit Cutoff
         </text>
         <line x1="220" y1="56" x2="220" y2="246" stroke="var(--hw-red)" stroke-width="1.6" stroke-dasharray="4 3" />

@@ -54,7 +54,7 @@ In 4-bit pattern `1011` (`Bits 3..0`), Bit 0 is the rightmost `1` and Bit 3 is t
 Across $N$ wires, individual bit $b_i \in \{0, 1\}$ is **Bit $i$** ($b_{N-1}..b_0$), and contiguous sub-ranges are **Bits $\text{hi}..\text{lo}$**.
 
 Hardware transforms bit patterns using four **bitwise gates** (`&`, `|`, `^`, `~`) and two **bit shifts** (`<<`, `>>`).
-Because Python integers have infinite leading sign bits, evaluating `~0b1011` gives `-12` and `-8 >> 1` gives `-4` in Python.
+Because Python integers have unlimited width instead of stopping at $N$ bits, evaluating `~0b1011` gives `-12` and `-8 >> 1` gives `-4` in Python.
 Therefore, the six fixed-width rules in this table assume every operand and result is masked to an $N$-bit non-negative integer:
 
 | Operator | Syntax | Single-Bit Rule (`0` / `1`) | Fixed-Width Hardware Role |
@@ -67,6 +67,9 @@ Therefore, the six fixed-width rules in this table assume every operand and resu
 | **Right Shift** | `a >> k` / $\gg$ | Slides every bit right by $k$ positions | Discards low $k$ bits and zero-fills upper $k$ wires |
 
 Testing 4-bit rules concretely, `1011 & 0011` clears the top two wires to `0011`, while `1011 << 1` drops the leftmost `1` to give `0110`.
+Toggle 4-bit inputs `a` and `b` across these four standard logic gate symbols to inspect parallel hardware outputs and `NOT` masking:
+
+<BitwiseGatePanel />
 
 ### Unsigned Binary Integers
 
@@ -149,19 +152,19 @@ In practice, modular substitution obeys one rule and three limits:
 
 ### Two's Complement Signed Integers
 
-Control software needs signed integers for velocity errors and backward branch offsets.
+Control software needs signed integers for negative velocity errors or reverse motor torque.
 A naive sign flag (**sign-magnitude**) creates two zeros (`0000`, `1000`) and breaks binary addition (`+3 + (-5)` becomes `0011 + 1101 = 0000`).
 **Two's complement** avoids both flaws by reading top-half clock slots counter-clockwise from zero: reading any 4-bit slot $u \ge 8$ as $u - 16$ maps `1111` to $-1$, `1011` to $-5$, and `1000` to $-8$.
 Algebraically, lower wires keep weights $+2^0..+2^{N-2}$ while the top wire (**Most Significant Bit**, or MSB, at Bit $N - 1$) takes weight $-2^{N-1}$.
 
-Adding `0101` ($+5$) and `0100` ($+4$) steps clockwise past the $+7 \to -8$ seam (`0111 -> 1000`) and wraps to `1001` ($-8 + 1 = -7$), demonstrating **signed overflow** while keeping addition modulo 16 exact.
-Explore both unsigned ($0..15$) and signed ($-8..+7$) readings on the shared wheel:
-
-<ModularRingAdder />
-
 Generalizing that negative MSB weight defines the **signed two's-complement interpretation** $S_N(b)$ for width $N \ge 1$:
 
 $$S_N(b) = -b_{N-1} \cdot 2^{N-1} + \sum_{i=0}^{N-2} b_i \cdot 2^i$$
+
+Adding `0101` ($+5$) and `0100` ($+4$) steps clockwise past the $+7 \to -8$ seam (`0111 -> 1000`) and wraps to `1001` ($-8 + 1 = -7$), demonstrating **signed overflow** while keeping addition modulo 16 exact.
+Explore both unsigned ($0..15$) and signed ($-8..+7$) readings ($U_4$ and $S_4$) on the shared wheel:
+
+<ModularRingAdder />
 
 When $b_{N-1} = 0$, the lower $N - 1$ wires span $[0, 2^{N-1} - 1]$ with unique zero `00...0`.
 When $b_{N-1} = 1$, shifting by $-2^{N-1}$ spans $[-2^{N-1}, -1]$, making $S_N$ a bijection onto $[-2^{N-1}, 2^{N-1} - 1]$.
@@ -270,10 +273,6 @@ Standard **Control and Status Register Extension** (**Zicsr**) adds system-state
 Every standard 32-bit instruction word `insn` ends its 7-bit **operation code** (`opcode`, `insn[6..0]`) with `0b11`, reserving other 2-bit endings for 16-bit compressed encodings.
 Alongside `opcode`, instructions use secondary selectors `funct3` (`insn[14..12]`) and `funct7` (`insn[31..25]`) to choose specific operations.
 Six standard bitfield layouts (**Register** / R-type, **Immediate** / I-type, **Store** / S-type, **Branch** / B-type, **Upper** / U-type, **Jump** / J-type) pack all selectors, registers, and constants across Bits 31..0.
-Inspect pinned register columns (`rd`, `rs1`, `rs2`), Bit 31's sign wire (`S`), and immediate slices across all six layouts:
-
-<RiscvFormatMatrix />
-
 Each format pairs one software addressing pattern with one constant bit packing across `insn[31..0]`:
 
 | Format | Software Role | Register & Selector Columns | Signed Reach & Mapping Across `insn[31..0]` |
@@ -291,6 +290,10 @@ Two hardware rules explain the scrambling:
    Sharing `insn[31]` as the sign wire and reusing middle slices between S/B and U/J formats keeps instruction decoders tiny.
 2. **Dropped Zero Bit on Even Offsets**: Because optional 16-bit compressed instructions sit on 2-byte addresses, branch and jump offsets always have Bit 0 equal to zero.
    Dropping that implicit `0` doubles B-type and J-type byte reach onto even multiples (13-bit and 21-bit reach from 12 and 20 stored bits), while our 32-bit core enforces 4-byte fetch alignment.
+
+Inspect pinned register columns (`rd`, `rs1`, `rs2`), Bit 31's sign wire (`S`), relocated Bit 11 (`11`), and byte offset slices (`Off`) across all six formats:
+
+<RiscvFormatMatrix />
 
 A worked encoding traces instruction packing and decoding end to end.
 Take `addi x5, x0, -5` (I-type: `opcode = 0x13`, `funct3 = 0`, `rs1 = 0`, `rd = 5`, and 12-bit `-5 = 0xFFB`).
@@ -401,7 +404,7 @@ On 4-bit `1011` ($11$ unsigned, $-5$ signed), right-shifting by $k = 1$ drops Bi
 | Logical ($\texttt{1011} \gg_{\text{log}} 1$) | `0101` | $U_4 = 5 = \lfloor 11 / 2 \rfloor$ |
 | Arithmetic ($\texttt{1011} \gg_{\text{arith}} 1$) | `1101` | $S_4 = -3 = \lfloor -5 / 2 \rfloor$ |
 
-Inspect how kept upper bits slide right by $k$, discarded bits form remainder $R$, and upper slots receive `0` versus Bit 7:
+Compare 8-bit logical (`0`-fill) vs. arithmetic (sign Bit 7 copy) right shifts across Bits 7..0 in parallel while a fill **multiplexer** (selector) picks between `0` and `b7`:
 
 <RightShiftComparator />
 
@@ -447,6 +450,8 @@ Instead, the assembler extracts unbiased `lo12 = X & 0xFFF` first, then computes
 - **No Carry** (`0x1234_5123`, Bit 11 = `0`): Step 1 gives `lo12 = 0x123` (`+291`); adding `0x800` stays below `0x1000`, giving `hi_lui = 0x12345` (`0x1234_5000 + 291`).
 - **Carry +1** (`0x1234_5ABC`, Bit 11 = `1`): Step 1 gives `lo12 = 0xABC` (`-0x544`); adding `0x800` carries into Bit 12, giving `hi_lui = 0x12346` (`0x1234_6000 - 0x544`).
 
+Inspect how adding `+0x800` keeps `hi_lui` (`Bits 31..12`) unchanged when Bit 11 = `0`, while carrying `+1` across the Bit 12 | Bit 11 seam when Bit 11 = `1`:
+
 <LuiBiasCarryDiagram />
 
 Algebraically, writing $X = \text{hi}_{20} \cdot 2^{12} + U_{12}(\text{lo}_{12})$ with $b_{11} \in \{0, 1\}$ gives $\texttt{hi\_lui} \equiv \text{hi}_{20} + b_{11} \pmod{2^{20}}$, cancelling $-b_{11} \cdot 2^{12}$ cleanly:
@@ -461,7 +466,7 @@ Two off-by-one tests confirm that `0x800` is the unique working bias:
 - **Near Wrap (`0xFFFF_F800`)**: Adding `0x800` wraps cleanly to `0`, emitting `lui 0` + `addi -2048 = 0xFFFF_F800`.
 - **Too Small (`0x7FF`) vs. Too Large (`0x801`)**: Bias `0x7FF` fails to carry on `0x0000_1800` (`0x1800 + 0x7FF = 0x1FFF`), while bias `0x801` spuriously carries on `0x0000_07FF` (`0x7FF + 0x801 = 0x1000`).
 
-Applying the same `0x800` split to `u32(target - cur_pc)` lets `auipc` + `addi` compute any PC-relative pointer, or `auipc` + `jalr` jump anywhere in memory.
+Applying the same `0x800` split to `u32(target - cur_pc)` lets `auipc` + `addi` compute any PC-relative pointer, or pairs `auipc` with a register-indirect jump (Section 6) to reach any target.
 
 ### Full 64-Bit Integer Multiplication
 
@@ -482,6 +487,8 @@ Evaluating `rs1 = 0xFFFF_FFFF` ($-1$ signed, $2^{32} - 1$ unsigned) times `rs2 =
 | **`mulh`** | $(-1)(-2^{31}) = +2^{31}$ | `0x0000_0000_8000_0000` |
 | **`mulhsu`** | $(-1)(+2^{31}) = -2^{31}$ | `0xFFFF_FFFF_8000_0000` |
 | **`mulhu`** | $(2^{32} - 1)(2^{31}) = 2^{63} - 2^{31}$ | `0x7FFF_FFFF_8000_0000` |
+
+Toggle between `mulh`, `mulhsu`, and `mulhu` to inspect how Bits 31..0 stay identical while Bits 63..32 change:
 
 <Product64SplitDiagram />
 
@@ -610,6 +617,9 @@ $$B \le a < B + 2^K \iff m \cdot 2^K \le a < (m + 1) \cdot 2^K \iff m \le \frac{
 
 By Section 4's unsigned shift floor identity $\lfloor a / 2^K \rfloor = a \gg K$, integer quotient $m$ holds iff $(a \gg K) = (B \gg K)$.
 Euclidean division then writes $a = m \cdot 2^K + (a \bmod 2^K) = B + (a \bmod 2^K)$, giving the window offset in the low $K$ bits with zero subtraction.
+Inspect each aligned capacity, unmapped fault gap, and hardware prefix-decode match across the 4 GB bus:
+
+<MemoryMapDiagram />
 
 ### Natural Alignment and Little-Endian Storage
 
@@ -624,6 +634,10 @@ For instance, halfword load `lh x5, 1(x1)` targeting odd CLINT byte `0x8000_0001
 All regions use **little-endian byte order**, placing Bits 7..0 at the lowest address (`val = sum(mem[addr + i] * 2^(8i))`).
 Storing `0x1122_80FF` at `0x1000_0000` places bytes `0xFF`, `0x80`, `0x22`, `0x11` at offsets `+0..+3`.
 Reading byte offset `+1` returns `0x80`: signed `lb` widens Bit 7 to `0xFFFF_FF80` ($-128$), whereas unsigned `lbu` zero-extends to `0x0000_0080` ($+128$).
+Switch between `lb`, `lbu`, `lh`, `lhu`, and `lw` across byte slots `+0..+3` to inspect little-endian extraction and alignment checks:
+
+<LittleEndianByteLanes />
+
 Because SDRAM and QSPI span 48 MB combined, [`SparseMemory`](../sim/oracle.py#L485-L529) allocates 4,096-byte pages lazily on [`write_bytes`](../sim/oracle.py#L521-L529 "anchor: SparseMemory.write_bytes") and returns zero on untouched pages in [`read_bytes`](../sim/oracle.py#L509-L519 "anchor: SparseMemory.read_bytes"):
 
 <!-- book-sync: SparseMemory.read_bytes -->
@@ -654,8 +668,8 @@ T_{64} &= \frac{2^{64}}{50\text{ MHz} \times 86{,}400\text{ s/d} \times 365.25\t
 Inside our instruction-level simulator, [`Oracle.step()`](../sim/oracle.py#L1289-L1329) calls `self.clint.tick()` once per instruction step rather than simulating 50 MHz wall-clock cycles.
 During hardware lockstep checks, the verification harness reconciles the two models by driving the simulated CPU's timer tick cleanly from the step boundary.
 
-Because a 32-bit bus reads 64-bit `mtime` in two loads, a carry between reading `LO` and `HI` creates a **rollover tear hazard**.
-Firmware avoids tearing with a 3-read **tear-free retry loop** (`hi1 = HI`, `lo = LO`, `hi2 = HI`, retrying while `hi1 != hi2`), verified in [`test_counter_carry_and_64bit_rollover`](../tb/test_oracle.py#L1060-L1083):
+Because a 32-bit bus reads 64-bit `mtime` in two loads, a rollover tick between reading `LO` (`0xFFFF_FFFF`) and `HI` (`0x0000_0001`) creates a **rollover tear hazard** returning `0x0000_0001_FFFF_FFFF` (+85.9 s false jump).
+Firmware prevents tearing with a 3-read **tear-free retry loop** (`hi1 = HI`, `lo = LO`, `hi2 = HI`, retrying while `hi1 != hi2`), verified in [`test_counter_carry_and_64bit_rollover`](../tb/test_oracle.py#L1060-L1083):
 
 <TimerRolloverTearDiagram />
 
@@ -766,18 +780,10 @@ Six system and memory-ordering instructions (`opcode` `0x73`, `funct3 = 0` in [`
 When an enabled IRQ or synchronous exception fires, hardware transitions atomically without altering any general-purpose register `x1`–`x31`.
 In one atomic step, hardware saves aligned `cur_pc & 0xFFFF_FFFC` to `mepc`, records `mcause` and `mtval`, saves MIE into MPIE while clearing MIE to 0, and jumps to `mtvec`.
 On Direct mode (`mtvec[1..0] = 0`), every trap enters `base`; on Vectored mode (`mode = 1`), exceptions still enter `base` while IRQs enter `u32(base + 4 * code)`.
-When the handler finishes, `mret` restores MIE from MPIE and jumps back to `mepc`:
+When the handler finishes, `mret` restores MIE from MPIE and jumps back to `mepc`.
+Toggle between Timer IRQ vs. synchronous `ecall` and Direct vs. Vectored dispatch to trace all four columns:
 
-```mermaid
-flowchart TD
-    TRIG["Active IRQ or<br/>Synchronous Exception"]
-    SAVE["Save Aligned mepc,<br/>mcause, and mtval"]
-    MASK["Copy MIE to MPIE,<br/>Clear MIE = 0"]
-    VEC["Jump PC to mtvec<br/>Base or Vector Slot"]
-    RUN["Handler Services IRQ<br/>or Advances mepc"]
-    RET["mret Restores MIE<br/>and Jumps to mepc"]
-    TRIG --> SAVE --> MASK --> VEC --> RUN --> RET
-```
+<TrapChoreographyDiagram />
 
 [`Oracle._check_pending_interrupt`](../sim/oracle.py#L1060-L1074) arbitrates pre-fetch interrupts (MEIP > MSIP > MTIP), and [`Oracle._take_trap`](../sim/oracle.py#L1012-L1030) executes the atomic CSR update:
 
@@ -822,7 +828,7 @@ $$\begin{aligned}
 Three design rules govern every **Interrupt Service Routine** (**ISR**) written against these equations:
 1. **Nested-IRQ Shield**: Clearing MIE to 0 lets the ISR save context safely before `mret` restores prior MIE.
 2. **Async vs. Sync Resume**: An IRQ clears its source (e.g., `mtimecmp`) and keeps `mepc` unchanged, whereas `ecall` sets `mepc = mepc + 4` to skip the calling word.
-3. **Zero-Clobber `mscratch` Swap**: Because all 31 GPRs `x1`–`x31` hold live program values, running `csrrw x2, mscratch, x2` saves `x2` and loads the ISR stack pointer atomically in one instruction.
+3. **Zero-Clobber `mscratch` Swap**: Because all 31 general-purpose registers `x1`–`x31` hold live program values, running `csrrw x2, mscratch, x2` saves `x2` and loads the ISR stack pointer atomically.
 
 
 ## 7. Custom Neural Multiply-Accumulate Extension
@@ -861,7 +867,7 @@ All four Xapex instructions share `opcode` `0x0B` and `funct7` `0x00`, encoded v
 | **`mac.set rd, rs1`** | 2 | `rs1` | Preloads `mac_acc` from `s32(rs1)` | Writes `u32(rs1)` to `rd` (`x0` discards) |
 | **`mac.get rd`** | 3 | `mac_acc` | Reads accumulator without change | Writes `u32(mac_acc)` to `rd` (`x0` discards) |
 
-Trace lane slicing, twin multipliers, accumulator multiplexing, saturation clamping, and `x0` write discard in this interactive schematic:
+Trace halfword slicing, twin multipliers, the base 2-to-1 **multiplexer** (**MUX2** selecting `0` vs. saved `mac_acc`), clamping, and `x0` discard:
 
 <XapexMacDatapath />
 
@@ -991,7 +997,7 @@ This table maps all ten `StepTrace` fields across normal retirement versus traps
 | :--- | :--- | :--- | :--- |
 | `pc`, `insn` | Executed PC and 32-bit word | Offending `cur_pc` and fetched word (0 on fetch fault or IRQ) | Pinpoints instruction address and opcode |
 | `next_pc` | `cur_pc + 4` or branch/jump/`mret` target | Handler vector address from `mtvec` | Verifies control flow and vector dispatch |
-| `rd`, `rd_val` | Destination index and `u32` value (0 if `x0` or none) | 0 and 0 (zero GPR mutation) | Enforces writeback equality and `x0` lock |
+| `rd`, `rd_val` | Destination index and `u32` value (0 if `x0` or none) | 0 and 0 (zero register mutation) | Enforces writeback equality and `x0` lock |
 | `mem_addr`, `mem_val`, `mem_write` | Byte address, value, direction (`None`/`False` if non-memory) | `None`, `None`, `False` (zero memory mutation) | Audits data width, endianness, and MMIO order |
 | `trap_cause`, `interrupt` | `None`, `False` | `mcause` word and boolean interrupt flag | Confirms trap priority and cause attribution |
 

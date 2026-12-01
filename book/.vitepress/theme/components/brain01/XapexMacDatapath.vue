@@ -1,5 +1,14 @@
+<!--
+  Purpose: Interactive Xapex dual-lane multiply-accumulate hardware datapath schematic with dedicated
+           mac_acc feedback register, base MUX2 selector, MULT/ADDER symbols, crossover hop, and clean
+           wire clearance for extreme 32-bit operands.
+  Usage:   Embedded as <XapexMacDatapath /> in Chapter 1 Section 7.1.
+  Outputs: Mobile-visible MAC readout strip, preset selector, and color-coded dual-lane SVG datapath.
+-->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import HwSvgDefs from '../symbols/HwSvgDefs.vue'
+import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
 interface MacPreset {
   label: string
@@ -29,7 +38,7 @@ const presets: MacPreset[] = [
     a1: -20,
     b0: 5,
     b1: 6,
-    explain: 'Dual 16-bit multiplier lanes compute (10×5) + (-20×6) = -70 in one instruction and add onto prior mac_acc (+1,000) → +930.',
+    explain: 'Dual 16-bit multiplier lanes compute (10×5) + (−20×6) = −70 in one step and add onto prior mac_acc (+1,000) → +930.',
   },
   {
     label: '2. Discard x0 (mac.clr)',
@@ -41,7 +50,7 @@ const presets: MacPreset[] = [
     a1: 4,
     b0: 10,
     b1: 20,
-    explain: 'mac.clr selects 0 at the accumulator multiplexer, computes 3×10 + 4×20 = 110, updates mac_acc = 110, while x0 discards register writeback.',
+    explain: 'mac.clr drives MUX2 select to 0 (ignoring prior mac_acc), computes 3×10 + 4×20 = 110, updates mac_acc = 110, while x0 discards writeback.',
   },
   {
     label: '3. Preload Bias (mac.set)',
@@ -54,7 +63,7 @@ const presets: MacPreset[] = [
     a1: -1,
     b0: 0,
     b1: 0,
-    explain: 'mac.set bypasses both multipliers, loads s32(rs1) = -1,024 directly into mac_acc, and writes the copy to x10.',
+    explain: 'mac.set bypasses both multipliers, loads s32(rs1) = −1,024 straight into mac_acc, and writes the copy to x10.',
   },
   {
     label: '4. Read Back (mac.get)',
@@ -66,10 +75,10 @@ const presets: MacPreset[] = [
     a1: 0,
     b0: 0,
     b1: 0,
-    explain: 'mac.get reads mac_acc (+930) directly to x12 without altering mac_acc or reading rs1/rs2.',
+    explain: 'mac.get routes stored mac_acc (+930) directly to rd (x12) without altering mac_acc or reading rs1/rs2.',
   },
   {
-    label: '5. +Sat Clamp: (-32768)²',
+    label: '5. +Sat Clamp: (−32768)²',
     insn: 'mac.clr x10, x1, x1',
     funct3: 1,
     rd: 10,
@@ -78,10 +87,10 @@ const presets: MacPreset[] = [
     a1: -32768,
     b0: -32768,
     b1: -32768,
-    explain: 'Raw sum = +2,147,483,648 (+2^31) exceeds INT32_MAX by 1; sat32 clamps to +2,147,483,647 instead of wrapping negative.',
+    explain: 'Exact sum +2,147,483,648 (+2³¹) exceeds INT32_MAX by 1; sat32 clamps to +2,147,483,647 instead of wrapping negative.',
   },
   {
-    label: '6. -Sat Clamp (INT32_MIN)',
+    label: '6. −Sat Clamp (INT32_MIN)',
     insn: 'mac x11, x5, x1',
     funct3: 0,
     rd: 11,
@@ -90,7 +99,7 @@ const presets: MacPreset[] = [
     a1: 32767,
     b0: -32768,
     b1: -32768,
-    explain: 'Starting near -2.147B and adding -2.147B reaches -4,294,836,224; sat32 clamps strictly to INT32_MIN (-2,147,483,648).',
+    explain: 'Adding −2.147B onto −2.147B reaches −4,294,836,224; sat32 clamps cleanly to INT32_MIN (−2,147,483,648).',
   },
 ]
 
@@ -114,18 +123,19 @@ function fmtNum(n: number): string {
 const trace = computed(() => {
   const c = cur.value
   const isMac = c.funct3 === 0 || c.funct3 === 1
+  const isClr = c.funct3 === 1
   const isSet = c.funct3 === 2
   const isGet = c.funct3 === 3
   const p0 = isMac ? c.a0 * c.b0 : 0
   const p1 = isMac ? c.a1 * c.b1 : 0
-  const baseAcc = c.funct3 === 1 ? 0 : c.priorAcc
+  const baseAcc = isClr ? 0 : c.priorAcc
   const rawSum = isSet ? (c.rs1Scalar ?? 0) : isGet ? c.priorAcc : baseAcc + p0 + p1
   const satPos = isMac && rawSum > INT32_MAX
   const satNeg = isMac && rawSum < INT32_MIN
   const clamped = satPos ? INT32_MAX : satNeg ? INT32_MIN : rawSum
   return {
     isMac,
-    isClr: c.funct3 === 1,
+    isClr,
     isSet,
     isGet,
     rs1Hex: isSet ? fmtHex32(c.rs1Scalar ?? 0) : fmtPacked(c.a0, c.a1),
@@ -137,13 +147,13 @@ const trace = computed(() => {
     clamped,
     didClamp: satPos || satNeg,
     clampStatus: isSet
-      ? 'Bypass (load rs1)'
+      ? 'Bypass (rs1)'
       : isGet
-        ? 'Read Only'
+        ? 'Hold State'
         : satPos
           ? 'Clamped +MAX'
           : satNeg
-            ? 'Clamped -MIN'
+            ? 'Clamped −MIN'
             : 'In Range',
   }
 })
@@ -154,224 +164,234 @@ const trace = computed(() => {
     <div class="hw-widget-header">
       <div class="hw-widget-title">Xapex Dual-Lane Multiply-Accumulate Datapath</div>
     </div>
+    <p class="hw-widget-subtitle">
+      Switch between <code class="hw-mono">mac</code>, <code class="hw-mono">mac.clr</code>, <code class="hw-mono">mac.set</code>, <code class="hw-mono">mac.get</code>, and clamping boundaries to trace the dedicated <code class="hw-mono">mac_acc</code> feedback register and base <code class="hw-mono">MUX2</code>.
+    </p>
 
-    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px">
-      <button
-        v-for="(p, idx) in presets"
-        :key="p.label"
-        type="button"
-        class="hw-btn"
-        :class="{ active: selectedIdx === idx }"
-        @click="selectedIdx = idx"
-      >
-        {{ p.label }}
-      </button>
+    <div class="hw-result-strip">
+      <span class="hw-mono" style="font-weight: 700; color: var(--hw-sig-active)">
+        {{ cur.insn }} (funct3={{ cur.funct3 }})
+      </span>
+      <span class="hw-mono" style="font-weight: 700; color: var(--hw-sig-state)">
+        mac_acc' = {{ fmtNum(trace.clamped) }}
+      </span>
+      <span class="hw-mono" style="font-weight: 700" :style="{ color: cur.rd === 0 ? 'var(--hw-sig-ctrl)' : 'var(--hw-sig-a)' }">
+        {{ cur.rd === 0 ? 'x0 ← discarded (0)' : `x${cur.rd} ← ${fmtNum(trace.clamped)}` }}
+      </span>
     </div>
 
-    <!-- True Interactive SVG Hardware Datapath Schematic -->
-    <div class="hw-mobile-scroll-hint">↔ Swipe horizontally to inspect the full dual-lane multiply-accumulate datapath</div>
+    <div style="margin-bottom: 10px">
+      <select v-model.number="selectedIdx" class="hw-preset-select" aria-label="Select Xapex instruction preset">
+        <option v-for="(p, idx) in presets" :key="p.label" :value="idx">{{ p.label }}</option>
+      </select>
+      <div class="hw-preset-pills is-collapsible">
+        <button
+          v-for="(p, idx) in presets"
+          :key="p.label"
+          type="button"
+          class="hw-btn"
+          :class="{ active: selectedIdx === idx }"
+          @click="selectedIdx = idx"
+        >
+          {{ p.label }}
+        </button>
+      </div>
+    </div>
+
+    <div class="hw-mobile-scroll-hint">↔ Swipe horizontally to inspect both lanes, MUX2 feedback, sat32, and mac_acc</div>
     <div style="overflow-x: auto; padding-bottom: 4px">
-    <svg
-      viewBox="0 0 726 286"
-      class="hw-svg-diagram"
-      style="min-width: 550px"
-      role="img"
-      aria-label="Xapex dual-lane multiply-accumulate hardware datapath schematic showing halfword lane slicing, twin multipliers, accumulator selector, sat32 clamp, and register writeback"
-    >
-      <defs>
-        <marker id="mac-arr-on" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--vp-c-brand-1)" />
-        </marker>
-        <marker id="mac-arr-off" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--vp-c-text-3)" />
-        </marker>
-        <marker id="mac-arr-red" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
-          <path d="M 0 1 L 10 5 L 0 9 z" fill="var(--hw-red)" />
-        </marker>
-      </defs>
+      <svg
+        viewBox="0 0 760 310"
+        class="hw-svg-diagram"
+        style="min-width: 580px"
+        role="img"
+        aria-label="Xapex dual-lane multiply-accumulate hardware datapath showing Lane 1 and Lane 0 multipliers, base MUX2 selecting mac_acc or 0, ADDER, sat32 clamp, and mac_acc register feedback loop"
+      >
+        <HwSvgDefs prefix="ch1-mac" />
 
-      <!-- Active instruction banner -->
-      <rect x="8" y="6" width="710" height="26" rx="6" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" stroke-width="1" />
-      <text x="20" y="23" font-size="11.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-brand-1)">
-        {{ cur.insn }}
-      </text>
-      <text x="706" y="23" text-anchor="end" font-size="10.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-        funct3 = {{ cur.funct3 }} · prior mac_acc = {{ fmtNum(cur.priorAcc) }}
-      </text>
-
-      <!-- STAGE 1: PACKED INPUT REGISTERS rs1 & rs2 -->
-      <!-- rs1 block -->
-      <g :opacity="trace.isGet ? 0.35 : 1">
-        <rect x="8" y="48" width="168" height="62" rx="7" fill="var(--vp-c-bg)" :stroke="trace.isGet ? 'var(--vp-c-divider)' : 'var(--hw-green)'" stroke-width="1.5" />
-        <text x="92" y="64" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-green)">
-          rs1 ({{ trace.rs1Hex }})
+        <!-- Top Status Bar -->
+        <rect x="8" y="6" width="744" height="24" rx="5" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" stroke-width="1" />
+        <text x="18" y="22" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">
+          {{ cur.insn }}
         </text>
-        <line x1="16" y1="71" x2="168" y2="71" stroke="var(--vp-c-divider)" stroke-width="1" />
-        <template v-if="trace.isSet">
-          <text x="92" y="92" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-            s32 = {{ fmtNum(cur.rs1Scalar ?? 0) }}
+        <text x="740" y="22" text-anchor="end" font-size="10" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+          funct3 = {{ cur.funct3 }} · prior mac_acc = {{ fmtNum(cur.priorAcc) }}
+        </text>
+
+        <!-- INPUT REGISTERS: rs1 & rs2 -->
+        <g :opacity="trace.isGet ? 0.35 : 1">
+          <rect x="8" y="42" width="166" height="62" rx="7" fill="var(--vp-c-bg)" :stroke="trace.isGet ? 'var(--vp-c-divider)' : 'var(--hw-sig-active)'" stroke-width="1.5" />
+          <text x="91" y="57" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-sig-active)">
+            rs1 ({{ trace.rs1Hex }})
+          </text>
+          <line x1="16" y1="63" x2="166" y2="63" stroke="var(--vp-c-divider)" stroke-width="1" />
+          <template v-if="trace.isSet">
+            <text x="91" y="86" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+              s32 = {{ fmtNum(cur.rs1Scalar ?? 0) }}
+            </text>
+          </template>
+          <template v-else>
+            <text x="16" y="79" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-b)">31..16 (a1):</text>
+            <text x="166" y="79" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-b)">{{ cur.a1 }}</text>
+            <text x="16" y="96" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">15..0 (a0):</text>
+            <text x="166" y="96" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">{{ cur.a0 }}</text>
+          </template>
+        </g>
+
+        <g :opacity="trace.isMac ? 1 : 0.35">
+          <rect x="8" y="114" width="166" height="62" rx="7" fill="var(--vp-c-bg)" :stroke="trace.isMac ? 'var(--hw-sig-active)' : 'var(--vp-c-divider)'" stroke-width="1.5" />
+          <text x="91" y="129" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-sig-active)">
+            rs2 ({{ trace.rs2Hex }})
+          </text>
+          <line x1="16" y1="135" x2="166" y2="135" stroke="var(--vp-c-divider)" stroke-width="1" />
+          <text x="16" y="151" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-b)">31..16 (b1):</text>
+          <text x="166" y="151" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-b)">{{ cur.b1 }}</text>
+          <text x="16" y="168" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">15..0 (b0):</text>
+          <text x="166" y="168" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">{{ cur.b0 }}</text>
+        </g>
+
+        <!-- DISTINCT LANE WIRING WITH HOP ARC -->
+        <g :opacity="trace.isMac ? 1 : 0.25">
+          <path d="M 174 75 L 252 75" fill="none" stroke="var(--hw-sig-b)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-b)" />
+          <path
+            d="M 174 147 L 182 147 A 6 6 0 0 1 194 147 L 208 147 L 208 93 L 252 93"
+            fill="none"
+            stroke="var(--hw-sig-b)"
+            stroke-width="1.9"
+            marker-end="url(#ch1-mac-arrow-b)"
+          />
+          <path d="M 174 94 L 188 94 L 188 152 L 252 152" fill="none" stroke="var(--hw-sig-a)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-a)" />
+          <path d="M 174 166 L 252 166" fill="none" stroke="var(--hw-sig-a)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-a)" />
+        </g>
+
+        <!-- TWIN MULTIPLIER SYMBOLS -->
+        <g :opacity="trace.isMac ? 1 : 0.25">
+          <LogicGateSymbol type="MULT" :x="258" :y="61" :width="46" :height="46" label="×1" stroke="var(--hw-sig-b)" />
+          <text x="281" y="120" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-b)">
+            p1={{ fmtNum(trace.p1) }}
+          </text>
+
+          <LogicGateSymbol type="MULT" :x="258" :y="136" :width="46" :height="46" label="×0" stroke="var(--hw-sig-a)" />
+          <text x="281" y="195" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">
+            p0={{ fmtNum(trace.p0) }}
+          </text>
+
+          <path d="M 304 84 L 382 84 L 382 118 L 410 118" fill="none" stroke="var(--hw-sig-b)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-b)" />
+          <path d="M 304 159 L 382 159 L 382 138 L 410 138" fill="none" stroke="var(--hw-sig-a)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-a)" />
+        </g>
+
+        <!-- BASE ACCUMULATOR MUX2 (Dimmed when mac.set or mac.get bypasses ADDER) -->
+        <g :opacity="trace.isMac ? 1 : 0.25">
+          <line x1="172" y1="210" x2="210" y2="210" stroke="var(--hw-sig-ctrl)" stroke-width="1.8" />
+          <text x="166" y="213" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">0</text>
+          <LogicGateSymbol
+            type="MUX2"
+            :x="210"
+            :y="198"
+            :width="52"
+            :height="46"
+            label="Base"
+            :in-labels="['1:0', '0:acc']"
+            :select-label="trace.isClr ? 'clr=1' : 'clr=0'"
+            :select-wire="true"
+          />
+          <!-- Centered value with ample horizontal clearance before vertical wire at x=394 -->
+          <text x="328" y="213" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">
+            {{ fmtNum(trace.baseAcc) }}
+          </text>
+          <path d="M 262 221 L 394 221 L 394 158 L 410 158" fill="none" stroke="var(--hw-sig-ctrl)" stroke-width="1.9" marker-end="url(#ch1-mac-arrow-ctrl)" />
+        </g>
+
+        <!-- ADDER SYMBOL -->
+        <g :opacity="trace.isMac ? 1 : 0.25">
+          <LogicGateSymbol type="ADDER" :x="414" :y="104" :width="68" :height="68" label="Σ" stroke="var(--hw-sig-active)" />
+          <text x="448" y="186" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--vp-c-text-1)'">
+            {{ trace.isMac ? fmtNum(trace.rawSum) : 'Bypassed' }}
+          </text>
+          <path d="M 482 138 L 504 138" fill="none" :stroke="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--hw-sig-active)'" stroke-width="2" :marker-end="trace.didClamp ? 'url(#ch1-mac-arrow-critical)' : 'url(#ch1-mac-arrow-active)'" />
+        </g>
+
+        <!-- Bypass wire for mac.set -->
+        <path
+          v-if="trace.isSet"
+          d="M 174 58 L 552 58 L 552 106"
+          fill="none"
+          stroke="var(--hw-sig-active)"
+          stroke-width="2.2"
+          stroke-dasharray="5 3"
+          marker-end="url(#ch1-mac-arrow-active)"
+        />
+        <text v-if="trace.isSet" x="364" y="50" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-sig-active)">
+          mac.set scalar bypass: s32(rs1) → mac_acc
+        </text>
+
+        <!-- STAGE 4: SAT32 CLAMP + MAC_ACC REGISTER + FEEDBACK LOOP + RD -->
+        <rect
+          x="510"
+          y="108"
+          width="82"
+          height="60"
+          rx="7"
+          :fill="trace.didClamp ? 'rgba(220, 38, 38, 0.08)' : 'var(--vp-c-bg)'"
+          :stroke="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--hw-sig-active)'"
+          stroke-width="1.6"
+        />
+        <text x="551" y="128" text-anchor="middle" font-size="10.5" font-weight="700" :fill="trace.didClamp ? 'var(--hw-sig-critical)' : 'var(--hw-sig-active)'">
+          sat32
+        </text>
+        <text x="551" y="145" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+          {{ trace.clampStatus }}
+        </text>
+        <text x="551" y="160" text-anchor="middle" font-size="9.5" fill="var(--vp-c-text-2)">[INT32]</text>
+
+        <path d="M 592 138 L 610 138" fill="none" stroke="var(--hw-sig-state)" stroke-width="2" marker-end="url(#ch1-mac-arrow-state)" />
+
+        <!-- Dedicated mac_acc Flip-Flop Register -->
+        <rect x="616" y="108" width="136" height="60" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-sig-state)" stroke-width="1.8" />
+        <polygon points="616,154 624,160 616,166" fill="none" stroke="var(--hw-sig-state)" stroke-width="1.3" />
+        <text x="684" y="127" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-sig-state)">
+          mac_acc (reg)
+        </text>
+        <text x="684" y="146" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+          {{ fmtNum(trace.clamped) }}
+        </text>
+        <text x="684" y="162" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" :fill="cur.rd === 0 ? 'var(--hw-sig-ctrl)' : 'var(--hw-sig-a)'">
+          {{ cur.rd === 0 ? 'rd=x0 (drop)' : `→ x${cur.rd}` }}
+        </text>
+
+        <!-- mac.get readback target pill -->
+        <template v-if="trace.isGet">
+          <path d="M 656 108 L 656 76 L 694 76" fill="none" stroke="var(--hw-sig-active)" stroke-width="2.2" marker-end="url(#ch1-mac-arrow-active)" />
+          <rect x="700" y="62" width="52" height="26" rx="5" fill="var(--vp-c-brand-soft)" stroke="var(--hw-sig-active)" stroke-width="1.4" />
+          <text x="726" y="79" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">
+            x{{ cur.rd }}
+          </text>
+          <text x="646" y="71" text-anchor="end" font-size="9.5" font-weight="700" fill="var(--hw-sig-active)">
+            mac.get →
           </text>
         </template>
-        <template v-else>
-          <text x="16" y="86" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">Bits 31..16 (a1):</text>
-          <text x="168" y="86" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">{{ cur.a1 }}</text>
-          <text x="16" y="102" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">Bits 15..0 (a0):</text>
-          <text x="168" y="102" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">{{ cur.a0 }}</text>
-        </template>
-      </g>
 
-      <!-- rs2 block -->
-      <g :opacity="trace.isMac ? 1 : 0.35">
-        <rect x="8" y="122" width="168" height="62" rx="7" fill="var(--vp-c-bg)" :stroke="trace.isMac ? 'var(--hw-green)' : 'var(--vp-c-divider)'" stroke-width="1.5" />
-        <text x="92" y="138" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--hw-green)">
-          rs2 ({{ trace.rs2Hex }})
-        </text>
-        <line x1="16" y1="145" x2="168" y2="145" stroke="var(--vp-c-divider)" stroke-width="1" />
-        <text x="16" y="160" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">Bits 31..16 (b1):</text>
-        <text x="168" y="160" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">{{ cur.b1 }}</text>
-        <text x="16" y="176" font-size="9" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">Bits 15..0 (b0):</text>
-        <text x="168" y="176" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">{{ cur.b0 }}</text>
-      </g>
-
-      <!-- Base Accumulator Selector (0 for mac.clr vs. prior mac_acc for mac) -->
-      <g :opacity="trace.isSet ? 0.35 : 1">
-        <rect x="8" y="198" width="168" height="54" rx="7" fill="var(--vp-c-bg)" :stroke="trace.isSet ? 'var(--vp-c-divider)' : 'var(--hw-amber)'" stroke-width="1.5" />
-        <text x="92" y="214" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-amber)">
-          Base Selector ({{ trace.isClr ? '0' : 'prior mac_acc' }})
-        </text>
-        <text x="92" y="238" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          {{ fmtNum(trace.baseAcc) }}
-        </text>
-      </g>
-
-      <!-- WIRES FROM rs1/rs2 TO TWIN MULTIPLIERS (distinct routing channels; clean single perpendicular crossing) -->
-      <g :opacity="trace.isMac ? 1 : 0.25">
-        <!-- Upper lane a1 (y=82) and b1 (y=162 -> x=204 -> y=100) -> Mult 1 -->
-        <path d="M 176 82 L 216 82" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#mac-arr-on)" />
-        <path d="M 176 162 L 204 162 L 204 100 L 216 100" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#mac-arr-on)" />
-        <!-- Lower lane a0 (y=98 -> x=190 -> y=150) and b0 (y=174) -> Mult 0 -->
-        <path d="M 176 98 L 190 98 L 190 150 L 216 150" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#mac-arr-on)" />
-        <path d="M 176 174 L 216 174" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#mac-arr-on)" />
-      </g>
-
-      <!-- Bypass wire for mac.set (rs1 straight to sat32/mac_acc) -->
-      <path
-        v-if="trace.isSet"
-        d="M 176 64 L 568 64 L 568 126"
-        fill="none"
-        stroke="var(--vp-c-brand-1)"
-        stroke-width="2.2"
-        stroke-dasharray="5 3"
-        marker-end="url(#mac-arr-on)"
-      />
-      <text v-if="trace.isSet" x="372" y="57" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--vp-c-brand-1)">
-        mac.set scalar bypass (s32(rs1) → mac_acc)
-      </text>
-
-      <!-- Bypass wire for mac.get (mac_acc straight to rd) -->
-      <path
-        v-if="trace.isGet"
-        d="M 176 225 L 568 225 L 568 190"
-        fill="none"
-        stroke="var(--vp-c-brand-1)"
-        stroke-width="2.2"
-        stroke-dasharray="5 3"
-        marker-end="url(#mac-arr-on)"
-      />
-      <text v-if="trace.isGet" x="372" y="218" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--vp-c-brand-1)">
-        mac.get readback (mac_acc unchanged → rd)
-      </text>
-
-      <!-- STAGE 2: TWIN 16x16 SIGNED MULTIPLIERS -->
-      <g :opacity="trace.isMac ? 1 : 0.25">
-        <rect x="222" y="68" width="122" height="46" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-purple)" stroke-width="1.5" />
-        <text x="283" y="85" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-purple)">
-          p1 = a1 × b1
-        </text>
-        <text x="283" y="103" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          {{ fmtNum(trace.p1) }}
-        </text>
-
-        <rect x="222" y="142" width="122" height="46" rx="7" fill="var(--vp-c-bg)" stroke="var(--hw-purple)" stroke-width="1.5" />
-        <text x="283" y="159" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-purple)">
-          p0 = a0 × b0
-        </text>
-        <text x="283" y="177" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          {{ fmtNum(trace.p0) }}
-        </text>
-
-        <!-- Wires into 3-Input Adder -->
-        <path d="M 344 91 L 372 91 L 372 138 L 384 138" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#mac-arr-on)" />
-        <path d="M 344 165 L 384 165" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#mac-arr-on)" />
-        <path d="M 176 225 L 372 225 L 372 182 L 384 182" fill="none" stroke="var(--vp-c-brand-1)" stroke-width="1.8" marker-end="url(#mac-arr-on)" />
-
-        <!-- STAGE 3: EXACT SUMMING ADDER -->
-        <rect x="388" y="122" width="108" height="72" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-brand-1)" stroke-width="1.5" />
-        <text x="442" y="140" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--vp-c-brand-1)">
-          Exact Sum (+)
-        </text>
-        <text x="442" y="158" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          base + p0 + p1
-        </text>
-        <text
-          x="442"
-          y="178"
-          text-anchor="middle"
-          font-size="10"
-          font-weight="700"
-          font-family="var(--vp-font-family-mono)"
-          :fill="!trace.isMac ? 'var(--vp-c-text-3)' : trace.didClamp ? 'var(--hw-red)' : 'var(--vp-c-text-1)'"
-        >
-          {{ trace.isMac ? fmtNum(trace.rawSum) : 'Bypassed' }}
-        </text>
-
-        <!-- Wire to sat32 clamp -->
+        <!-- FEEDBACK LOOP: mac_acc output -> bottom rail -> MUX2 lower input (0:acc) -->
         <path
-          d="M 496 158 L 524 158"
+          d="M 684 168 L 684 278 L 194 278 L 194 232 L 208 232"
           fill="none"
-          :stroke="trace.didClamp ? 'var(--hw-red)' : 'var(--vp-c-brand-1)'"
+          stroke="var(--hw-sig-state)"
           stroke-width="2"
-          :marker-end="trace.didClamp ? 'url(#mac-arr-red)' : 'url(#mac-arr-on)'"
+          :stroke-dasharray="trace.isClr ? '4 3' : undefined"
+          marker-end="url(#ch1-mac-arrow-state)"
         />
-      </g>
+        <rect x="344" y="266" width="212" height="20" rx="4" fill="var(--vp-c-bg)" stroke="var(--hw-sig-state)" stroke-width="1" />
+        <text x="450" y="280" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-sig-state)">
+          mac_acc feedback loop (prior: {{ fmtNum(cur.priorAcc) }})
+        </text>
 
-      <!-- STAGE 4: sat32 CLAMP & WRITEBACK -->
-      <rect
-        x="528"
-        y="128"
-        width="188"
-        height="62"
-        rx="8"
-        :fill="trace.didClamp ? 'rgba(220, 38, 38, 0.08)' : 'var(--vp-c-bg)'"
-        :stroke="trace.didClamp ? 'var(--hw-red)' : 'var(--vp-c-brand-1)'"
-        stroke-width="1.8"
-      />
-      <text
-        x="622"
-        y="146"
-        text-anchor="middle"
-        font-size="10.5"
-        font-weight="700"
-        :fill="trace.didClamp ? 'var(--hw-red)' : 'var(--vp-c-brand-1)'"
-      >
-        sat32: {{ trace.clampStatus }}
-      </text>
-      <text x="622" y="166" text-anchor="middle" font-size="11.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-        mac_acc = {{ fmtNum(trace.clamped) }}
-      </text>
-      <text x="622" y="182" text-anchor="middle" font-size="10" font-family="var(--vp-font-family-mono)" :fill="cur.rd === 0 ? 'var(--hw-amber)' : 'var(--hw-green)'">
-        {{ cur.rd === 0 ? 'rd = x0 → write discarded (0)' : `x${cur.rd} ← ${fmtNum(trace.clamped)}` }}
-      </text>
-
-      <!-- Footer note inside SVG -->
-      <text x="363" y="274" text-anchor="middle" font-size="10" fill="var(--vp-c-text-2)">
-        Dedicated mac_acc supplies the third operand internally so the register file stays two-read, one-write (2R1W).
-      </text>
-    </svg>
+        <text x="380" y="303" text-anchor="middle" font-size="10" fill="var(--vp-c-text-2)">
+          Dedicated mac_acc feedback preserves a two-read, one-write (2R1W) integer register file.
+        </text>
+      </svg>
     </div>
-
-    <div class="hw-card" style="margin-top: 8px; font-size: 12.5px; color: var(--vp-c-text-2)">
-      <strong class="hw-mono" style="color: var(--vp-c-brand-1)">{{ cur.insn }}: </strong>{{ cur.explain }}
-    </div>
+    <p class="hw-widget-caption">
+      <strong class="hw-mono" style="color: var(--hw-sig-active)">{{ cur.insn }}:</strong> {{ cur.explain }}
+    </p>
   </div>
 </template>
