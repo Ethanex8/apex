@@ -7,7 +7,7 @@ Purpose:
   `next`, `review`, `approve`, `reset`), and atomic rollback on failure.
 
 Usage:
-  PYTHONPATH=scripts uv run --with pytest --with pytest-cov --with pyyaml pytest -v \\
+  uv run --with-requirements requirements-dev.txt pytest -v \\
     --cov=build --cov=step --cov-fail-under=95 scripts/tests/test_lifecycle.py
 
 Invariants:
@@ -18,20 +18,14 @@ Invariants:
 from __future__ import annotations
 
 import copy
-import sys
 from pathlib import Path
 
+import build
+import check_book
 import pytest
+import step
+import sync_book
 import yaml
-
-SCRIPTS_DIR = Path(__file__).resolve().parents[1]
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_DIR))
-
-import build  # noqa: E402 — repo test runner imports standalone scripts without package install
-import check_book  # noqa: E402 — repo test runner imports standalone scripts without package install
-import step  # noqa: E402 — repo test runner imports standalone scripts without package install
-import sync_book  # noqa: E402 — repo test runner imports standalone scripts without package install
 
 
 def _sample_book() -> dict:
@@ -78,6 +72,29 @@ def _sample_book() -> dict:
     }
 
 
+def _sample_step(
+    step_id: str,
+    system: str,
+    mode: str,
+    title: str,
+    deliverables: list[str],
+    verification: str,
+) -> dict[str, object]:
+    """Return a valid pending step dict for synthetic roadmap tests."""
+    return {
+        "id": step_id,
+        "system": system,
+        "phase": f"{system}-p1",
+        "mode": mode,
+        "status": "pending",
+        "title": title,
+        "first_principles": "Mechanism",
+        "reference_reading": "Ch 1",
+        "deliverables": deliverables,
+        "verification": verification,
+    }
+
+
 def _sample_roadmap() -> dict:
     """Build a valid minimal two-system (`alpha` -> `beta`) roadmap dictionary for testing."""
     return {
@@ -91,54 +108,22 @@ def _sample_roadmap() -> dict:
         "phased_procurement": [{"stage": "Phase A", "est_cost_usd": "\\$100", "items": "Dev board"}],
         "systems": [
             {
-                "id": "alpha",
-                "order": 1,
-                "name": "Alpha Core",
-                "role": "Compute",
-                "workspace": "systems/alpha",
-                "est_weeks": "2w",
-                "graduation_demo": "Runs sim",
-                "depends_on": [],
+                "id": "alpha", "order": 1, "name": "Alpha Core", "role": "Compute",
+                "workspace": "systems/alpha", "est_weeks": "2w",
+                "graduation_demo": "Runs sim", "depends_on": [],
                 "phases": [{"id": "alpha-p1", "name": "Phase 1"}],
             },
             {
-                "id": "beta",
-                "order": 2,
-                "name": "Beta Drive",
-                "role": "Actuator",
-                "workspace": "systems/beta",
-                "est_weeks": "2w",
-                "graduation_demo": "Spins motor",
-                "depends_on": ["alpha"],
+                "id": "beta", "order": 2, "name": "Beta Drive", "role": "Actuator",
+                "workspace": "systems/beta", "est_weeks": "2w",
+                "graduation_demo": "Spins motor", "depends_on": ["alpha"],
                 "phases": [{"id": "beta-p1", "name": "Phase 1"}],
             },
         ],
         "book": _sample_book(),
         "steps": [
-            {
-                "id": "alpha-01",
-                "system": "alpha",
-                "phase": "alpha-p1",
-                "mode": "couch",
-                "status": "pending",
-                "title": "Step Alpha 1",
-                "first_principles": "Discrete math",
-                "reference_reading": "Ch 1",
-                "deliverables": ["systems/alpha/a.py"],
-                "verification": "python3 -m pytest systems/alpha",
-            },
-            {
-                "id": "beta-01",
-                "system": "beta",
-                "phase": "beta-p1",
-                "mode": "bench",
-                "status": "pending",
-                "title": "Step Beta 1",
-                "first_principles": "Torque",
-                "reference_reading": "Ch 2",
-                "deliverables": ["bench"],
-                "verification": "Spin motor cleanly",
-            },
+            _sample_step("alpha-01", "alpha", "couch", "Step Alpha 1", ["systems/alpha/a.py"], "python3 -m pytest systems/alpha"),
+            _sample_step("beta-01", "beta", "bench", "Step Beta 1", ["bench"], "Spin motor cleanly"),
         ],
     }
 
@@ -186,8 +171,8 @@ def test_validate_roadmap_dag_and_yaml_loader(tmp_path: Path) -> None:
         build._load_roadmap(scalar_yaml)
 
 
-def test_validate_roadmap_schema_and_step_edge_cases() -> None:
-    """Verify system, phase, step ID, status/date, verification command, and type checks."""
+def test_validate_roadmap_system_and_phase_errors() -> None:
+    """Verify validate_roadmap reports invalid system IDs, duplicate systems, and bad phases."""
     d = _sample_roadmap()
     d["systems"][0].update({"id": "BAD_ID", "order": 9, "name": "", "phases": "not_list"})
     d["systems"].append(
@@ -203,57 +188,48 @@ def test_validate_roadmap_schema_and_step_edge_cases() -> None:
         }
     )
     d["systems"].append("not_a_dict")
+    joined = "\n".join(build.validate_roadmap(d))
+    assert "Invalid system id" in joined
+    assert "Duplicate system id 'beta'" in joined
+    assert "Phase missing 'id'" in joined
+    assert "Duplicate phase id 'beta-p1'" in joined
+    assert "must start with 'beta-'" in joined
+
+    empty_errs = "\n".join(build.validate_roadmap({"systems": "bad", "steps": "bad"}))
+    assert "'systems' must be a list" in empty_errs
+    assert "'steps' must be a list" in empty_errs
+
+
+def test_validate_roadmap_step_and_type_errors() -> None:
+    """Verify step numbering, mode/status, approved_date formatting, and couch verification checks."""
+    d = _sample_roadmap()
     d["steps"].extend(
         [
             "bad_step_type",
             {"title": "no id"},
             copy.deepcopy(d["steps"][0]),
             {
-                "id": "alpha-03",
-                "system": "missing_sys",
-                "phase": "beta-p1",
-                "mode": "invalid_mode",
-                "status": "approved",
-                "title": "",
-                "first_principles": "fp",
-                "reference_reading": "rr",
-                "deliverables": [],
-                "verification": "",
+                "id": "alpha-03", "system": "missing_sys", "phase": "beta-p1",
+                "mode": "invalid_mode", "status": "approved", "title": "",
+                "first_principles": "fp", "reference_reading": "rr",
+                "deliverables": [], "verification": "",
             },
             {
-                "id": "badformat",
-                "system": "beta",
-                "phase": "missing_phase",
-                "mode": "couch",
-                "status": "bad_status",
-                "title": "t",
-                "first_principles": "fp",
-                "reference_reading": "rr",
-                "deliverables": ["x"],
-                "verification": "uv run pytest (prose note)",
+                "id": "badformat", "system": "beta", "phase": "missing_phase",
+                "mode": "couch", "status": "bad_status", "title": "t",
+                "first_principles": "fp", "reference_reading": "rr",
+                "deliverables": ["x"], "verification": "uv run pytest (prose note)",
             },
             {
-                "id": "beta-02",
-                "system": "beta",
-                "phase": "alpha-p1",
-                "mode": "couch",
-                "status": "approved",
-                "approved_date": "not-a-date",
-                "title": "t",
-                "first_principles": "fp",
-                "reference_reading": "rr",
-                "deliverables": ["x"],
-                "verification": "pytest_bare_bad",
+                "id": "beta-02", "system": "beta", "phase": "alpha-p1",
+                "mode": "couch", "status": "approved", "approved_date": "not-a-date",
+                "title": "t", "first_principles": "fp", "reference_reading": "rr",
+                "deliverables": ["x"], "verification": "pytest_bare_bad",
             },
         ]
     )
     joined = "\n".join(build.validate_roadmap(d))
     for expected in (
-        "Invalid system id",
-        "Duplicate system id 'beta'",
-        "Phase missing 'id'",
-        "Duplicate phase id 'beta-p1'",
-        "must start with 'beta-'",
         "Duplicate step id 'alpha-01'",
         "missing required 'approved_date'",
         "Invalid approved_date 'not-a-date'",
@@ -261,11 +237,6 @@ def test_validate_roadmap_schema_and_step_edge_cases() -> None:
         "Couch step 'verification' must start with",
     ):
         assert expected in joined
-
-    empty_types = {"systems": "bad", "steps": "bad"}
-    empty_errs = "\n".join(build.validate_roadmap(empty_types))
-    assert "'systems' must be a list" in empty_errs
-    assert "'steps' must be a list" in empty_errs
 
 
 def test_metrics_badges_and_dynamic_markdown_rendering() -> None:
@@ -337,8 +308,8 @@ def test_build_main_modes_and_invariant_order(
         assert build.main(["--check"]) == 1
 
 
-def test_validate_book_outline_parts_and_chapters() -> None:
-    """Verify Roman numerals, part/chapter schema checks, and step-partitioning errors."""
+def test_validate_book_outline_top_and_part_errors() -> None:
+    """Verify Roman numerals, top-level book validation, and part schema error reporting."""
     assert [build._int_to_roman(n) for n in (1, 4, 5, 9, 10)] == ["I", "IV", "V", "IX", "X"]
 
     no_book = _sample_roadmap()
@@ -355,50 +326,42 @@ def test_validate_book_outline_parts_and_chapters() -> None:
     d["book"]["parts"] = [
         "bad_part",
         {"id": "", "number": "IX", "system": "ghost", "chapters": []},
+        {"id": "part-x", "number": "III", "system": "alpha", "title": "Ok", "summary": "Ok", "chapters": []},
+        {"id": "part-x", "number": "IV", "system": "beta", "title": "Dup", "summary": "Dup", "chapters": []},
+    ]
+    errs = "\n".join(build.validate_roadmap(d))
+    assert "Part entry #1 must be a mapping" in errs
+    assert "Missing or duplicate part id" in errs
+    assert "Unknown part system 'ghost'" in errs
+    assert "Part 'chapters' must be a non-empty list" in errs
+    assert "Missing or duplicate part id 'part-x'" in errs
+
+
+def test_validate_book_outline_chapter_and_mapping_errors() -> None:
+    """Verify chapter slug/title conciseness, duplicate chapter IDs, and step-partitioning errors."""
+    d = _sample_roadmap()
+    d["book"]["parts"] = [
         {
-            "id": "part-x",
-            "number": "III",
-            "system": "alpha",
-            "title": "Ok",
-            "summary": "Ok",
+            "id": "part-1", "number": "I", "system": "alpha", "title": "A", "summary": "A",
             "chapters": ["bad_chap", {"id": "", "number": 9, "slug": "bad", "steps": []}],
         },
         {
-            "id": "part-x",
-            "number": "IV",
-            "system": "beta",
-            "title": "Dup",
-            "summary": "Dup",
+            "id": "part-2", "number": "II", "system": "beta", "title": "B", "summary": "B",
             "chapters": [
+                {"id": "ch-dup", "number": 3, "slug": "03_beta_drive", "title": "T", "summary": "S", "steps": ["alpha-01", "ghost-01"]},
                 {
-                    "id": "ch-dup",
-                    "number": 3,
-                    "slug": "03_beta_drive",
-                    "title": "T",
-                    "summary": "S",
-                    "steps": ["alpha-01", "ghost-01"],
-                },
-                {
-                    "id": "ch-dup",
-                    "number": 4,
-                    "slug": "04_beta_extra",
+                    "id": "ch-dup", "number": 4, "slug": "04_beta_extra",
                     "title": "Instruction Set Architecture & Fixed-Width Binary Arithmetic",
-                    "summary": "S2",
-                    "steps": ["alpha-01"],
+                    "summary": "S2", "steps": ["alpha-01"],
                 },
             ],
         },
     ]
     errs = "\n".join(build.validate_roadmap(d))
     for msg in (
-        "Part entry #1 must be a mapping",
-        "Missing or duplicate part id",
-        "Unknown part system 'ghost'",
-        "Part 'chapters' must be a non-empty list",
         "Chapter entry #1 must be a mapping",
         "Chapter slug 'bad' must start with '02_'",
         "Chapter 'steps' must be a non-empty list",
-        "Missing or duplicate part id 'part-x'",
         "Missing or duplicate chapter id 'ch-dup'",
         "Chapter title 'Instruction Set Architecture & Fixed-Width Binary Arithmetic' must be concise",
         "references unknown step 'ghost-01'",
@@ -433,14 +396,13 @@ def test_validate_book_disk_consistency_and_lookup(tmp_path: Path, monkeypatch: 
     assert step.find_book_chapter(d, "missing-99") is None
 
 
-def test_step_cli_lifecycle_and_atomic_rollback(
+def test_step_cli_status_next_review_and_approve(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Verify step.py CLI subcommands, flag validation, and rollback when build.main fails."""
+    """Verify step.py status, next, review, and approve CLI transitions plus flag validation."""
     data = _sample_roadmap()
     with monkeypatch.context() as mp:
-        yaml_path = _patch_tmp_repo(tmp_path, mp, data)
-
+        _patch_tmp_repo(tmp_path, mp, data)
         assert step.main(["status"]) == 0
         assert step.main(["status", "alpha"]) == 0
         assert step.main(["status", "unknown_sys"]) == 1
@@ -451,7 +413,6 @@ def test_step_cli_lifecycle_and_atomic_rollback(
         assert step.main(["next", "beta"]) == 0
         assert step.main(["next", "unknown_sys"]) == 1
 
-        # Reject empty --pr and unknown step
         assert step.main(["review", "alpha-01", "--pr", "   "]) == 1
         assert step.main(["review", "unknown-99"]) == 1
         assert step.main(["review", "alpha-01", "--pr", "https://example.com/pr/9"]) == 0
@@ -459,7 +420,6 @@ def test_step_cli_lifecycle_and_atomic_rollback(
         assert loaded["steps"][0]["status"] == "in_review"
         assert loaded["steps"][0]["pr_url"] == "https://example.com/pr/9"
 
-        # Reject invalid approve flags, then approve cleanly
         for bad_args in (
             ["approve", "unknown-99"],
             ["approve", "alpha-01", "--date", "  "],
@@ -468,20 +428,22 @@ def test_step_cli_lifecycle_and_atomic_rollback(
             ["approve", "alpha-01", "--pr", " "],
         ):
             assert step.main(bad_args) == 1
-        assert (
-            step.main(
-                ["approve", "alpha-01", "--date", "2026-11-15", "--commit", "abc1234", "--pr", "https://example.com/pr/11"]
-            )
-            == 0
-        )
+        assert step.main(["approve", "alpha-01", "--date", "2026-11-15", "--commit", "abc1234", "--pr", "https://example.com/pr/11"]) == 0
         assert step.load_roadmap()["steps"][0]["pr_url"] == "https://example.com/pr/11"
 
-        # Moving approved -> in_review clears approved_date & commit
+
+def test_step_cli_reset_completion_and_atomic_rollback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Verify step.py review-reset, all-approved summary, and atomic rollback on build failure."""
+    data = _sample_roadmap()
+    with monkeypatch.context() as mp:
+        yaml_path = _patch_tmp_repo(tmp_path, mp, data)
+        assert step.main(["approve", "alpha-01", "--date", "2026-11-15", "--commit", "abc1234"]) == 0
         assert step.main(["review", "alpha-01"]) == 0
         assert step.load_roadmap()["steps"][0]["approved_date"] is None
         assert step.load_roadmap()["steps"][0]["commit"] is None
 
-        # Approve all steps so `next` reports completion, then reset
         assert step.main(["approve", "alpha-01", "--date", "2026-11-15"]) == 0
         assert step.main(["approve", "beta-01", "--date", "2026-11-15"]) == 0
         capsys.readouterr()
@@ -490,7 +452,6 @@ def test_step_cli_lifecycle_and_atomic_rollback(
         assert step.main(["reset", "unknown-99"]) == 1
         assert step.main(["reset", "alpha-01"]) == 0
 
-        # save_and_rebuild: invalid roadmap does not mutate disk; failed build.main rolls back
         before = yaml_path.read_text(encoding="utf-8")
         bad_save = copy.deepcopy(data)
         bad_save["steps"][0]["mode"] = "bad_mode"

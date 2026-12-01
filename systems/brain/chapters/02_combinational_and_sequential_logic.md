@@ -385,9 +385,9 @@ It checks `result` and `zero` against pure Python math (`expected_alu`), and cro
 Because Verilator checks zero-delay functional equivalence, physical clock-period timing is verified separately after FPGA placement and routing.
 
 <!-- book-sync: oracle_alu_eval -->
-<<< @/systems/brain/tb/test_alu.py#L198-L214
+<<< @/systems/brain/tb/test_alu.py#L180-L195
 
-Inside [`oracle_alu_eval`](../tb/test_alu.py#L198-L214), each check packs an authentic `OPCODE_OP` instruction word and steps [`Oracle.step()`](../sim/oracle.py#L1289-L1329) to confirm bit-exact wire equality.
+Inside [`oracle_alu_eval`](../tb/test_alu.py#L180-L195), each check packs an authentic `OPCODE_OP` instruction word and steps [`Oracle.step()`](../sim/oracle.py#L1289-L1329) to confirm bit-exact wire equality.
 Running `make -C systems/brain/tb MODULE=test_alu` tests carry/overflow corners (`0xFFFF_FFFF + 1`, `INT32_MIN - 1`), all 81 `SLT`/`SLTU` boundary pairs, shift distances 0..31, and bitwise truth tables.
 It also drives randomized `Oracle` lockstep vectors and a reserved-opcode latch guard that places non-zero `ALU_ADD` output right before every unused `op` code.
 Synthesis with Yosys (`synth_gowin -top alu`) maps [`adder_subtractor`](../rtl/core/alu.sv#L63-L76) onto the FPGA's dedicated carry-slice chain and compiles [`barrel_shifter`](../rtl/core/alu.sv#L92-L111) plus [`result_mux`](../rtl/core/alu.sv#L116-L131) onto LUT4 and local MUX tiles.

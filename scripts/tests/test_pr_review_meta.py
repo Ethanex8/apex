@@ -1,31 +1,27 @@
-"""Unit tests for PR diff hunk line-range metadata export (`scripts/export_pr_review_meta.py`)."""
+"""Unit tests for PR diff hunk line-range metadata export and PR feedback watcher tooling.
+
+Purpose:
+  Verify unified diff hunk interval parsing, real-git metadata CLI serialization,
+  and `watch_pr_feedback.py` poll, timeout, merge/close exit, and gh decoding paths.
+
+Usage:
+  uv run --with-requirements requirements-dev.txt pytest -v scripts/tests/test_pr_review_meta.py
+
+Invariants:
+  - Runs exclusively against `tmp_path` git repos and monkeypatched `gh` stubs.
+  - All test functions stay `<= 60` LOC with single-invariant assertions.
+"""
 
 from __future__ import annotations
 
 import json
-import subprocess
-import sys
 from pathlib import Path
 
+import export_pr_review_meta
 import pytest
+import watch_pr_feedback
 
-SCRIPTS_DIR = Path(__file__).resolve().parents[1]
-if str(SCRIPTS_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS_DIR))
-
-import export_pr_review_meta  # noqa: E402 — repo test runner imports standalone scripts without package install
-import watch_pr_feedback  # noqa: E402 — repo test runner imports standalone scripts without package install
-
-
-def _git(repo: Path, *args: str) -> str:
-    """Run git in `repo` and return stripped stdout."""
-    proc = subprocess.run(
-        ["git", "-C", str(repo), *args],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return proc.stdout.strip()
+from tests.conftest import FakeProc, init_git_repo, patch_watch_pr_baseline, run_git
 
 
 def test_parse_unified_diff_ranges_handles_hunks_and_deletions() -> None:
@@ -71,64 +67,33 @@ def test_parse_unified_diff_ranges_handles_hunks_and_deletions() -> None:
 def test_export_pr_review_meta_real_git_repo_and_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """Verify git diff integration on a temp repo, CLI file output, stdout output, and validation errors."""
     repo = tmp_path / "repo"
-    repo.mkdir()
-    _git(repo, "init")
-    _git(repo, "config", "user.name", "Test")
-    _git(repo, "config", "user.email", "test@example.com")
-
     target = repo / "chapter.md"
+    target.parent.mkdir(parents=True)
     target.write_text("line1\nline2\nline3\nline4\nline5\n", encoding="utf-8")
-    _git(repo, "add", "chapter.md")
-    _git(repo, "commit", "-m", "base")
-    base_sha = _git(repo, "rev-parse", "HEAD")
+    base_sha = init_git_repo(repo, commit_message="base") or ""
 
     target.write_text("line1\nline2-edited\nline3\nline4\nline5\nline6-added\n", encoding="utf-8")
-    _git(repo, "add", "chapter.md")
-    _git(repo, "commit", "-m", "head")
-    head_sha = _git(repo, "rev-parse", "HEAD")
+    run_git(repo, "add", "chapter.md")
+    run_git(repo, "commit", "-m", "head")
+    head_sha = run_git(repo, "rev-parse", "HEAD")
 
     out_file = tmp_path / "out" / "meta.json"
-    rc = export_pr_review_meta.main([
-        "--pr",
-        "42",
-        "--repo",
-        "Ethanex8/apex",
-        "--base-sha",
-        base_sha,
-        "--head-sha",
-        head_sha,
-        "--repo-root",
-        str(repo),
-        "--out",
-        str(out_file),
-    ])
-    assert rc == 0
+    common = ["--pr", "42", "--repo", "Ethanex8/apex", "--base-sha", base_sha, "--head-sha", head_sha, "--repo-root", str(repo)]
+    assert export_pr_review_meta.main([*common, "--out", str(out_file)]) == 0
     payload = json.loads(out_file.read_text(encoding="utf-8"))
     assert payload["enabled"] is True
     assert payload["prNumber"] == 42
     assert payload["prUrl"] == "https://github.com/Ethanex8/apex/pull/42"
     assert payload["files"]["chapter.md"]["added"] == [[2, 2], [6, 6]]
 
-    rc_stdout = export_pr_review_meta.main([
-        "--pr",
-        "42",
-        "--repo",
-        "Ethanex8/apex",
-        "--base-sha",
-        base_sha,
-        "--head-sha",
-        head_sha,
-        "--repo-root",
-        str(repo),
-    ])
-    assert rc_stdout == 0
+    assert export_pr_review_meta.main(common) == 0
     assert '"prNumber": 42' in capsys.readouterr().out
 
     for bad_args in (
-        ["--pr", "0", "--repo", "Ethanex8/apex", "--base-sha", base_sha, "--head-sha", head_sha],
-        ["--pr", "1", "--repo", "badslug", "--base-sha", base_sha, "--head-sha", head_sha],
-        ["--pr", "1", "--repo", "Ethanex8/apex", "--base-sha", "bad!", "--head-sha", head_sha],
-        ["--pr", "1", "--repo", "Ethanex8/apex", "--base-sha", base_sha, "--head-sha", "bad!"],
+        ["--pr", "0", "--repo", "Ethanex8/apex", "--base-sha", base_sha, "--head-sha", head_sha, "--repo-root", str(repo)],
+        ["--pr", "1", "--repo", "badslug", "--base-sha", base_sha, "--head-sha", head_sha, "--repo-root", str(repo)],
+        ["--pr", "1", "--repo", "Ethanex8/apex", "--base-sha", "bad!", "--head-sha", head_sha, "--repo-root", str(repo)],
+        ["--pr", "1", "--repo", "Ethanex8/apex", "--base-sha", base_sha, "--head-sha", "bad!", "--repo-root", str(repo)],
         ["--pr", "1", "--repo", "Ethanex8/apex", "--base-sha", "deadbeef", "--head-sha", head_sha, "--repo-root", str(repo)],
     ):
         assert export_pr_review_meta.main(bad_args) == 1
@@ -137,67 +102,33 @@ def test_export_pr_review_meta_real_git_repo_and_cli(tmp_path: Path, capsys: pyt
 def test_watch_pr_feedback_detection_and_timeout(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """Verify watch_pr_feedback detects new comments/replies/reviews, respects max-polls, and handles errors."""
-    monkeypatch.setattr(watch_pr_feedback.time, "sleep", lambda _sec: None)
-
+    """Verify watch_pr_feedback detects new comments/replies/reviews, respects max-polls, and handles timeouts."""
     poll_state = {"step": 0}
 
     def _fake_normalize(_repo: str, _pr: int, *, include_resolved: bool = False) -> list[dict[str, object]]:
-        """Simulate initial baseline followed by a new reply and inline item on poll 2."""
-        if poll_state["step"] < 2:
-            return [
-                {
-                    "id": 10,
-                    "source": "inline",
-                    "author": "Ethanex8",
-                    "path": "a.md",
-                    "line": 5,
-                    "body": "Initial",
-                    "replies": [{"id": 11, "author": "agent", "body": "Done"}],
-                }
-            ]
-        return [
-            {
-                "id": 10,
-                "source": "inline",
-                "author": "Ethanex8",
-                "path": "a.md",
-                "line": 5,
-                "body": "Initial",
-                "replies": [
-                    {"id": 11, "author": "agent", "body": "Done"},
-                    {"id": 12, "author": "Ethanex8", "body": "Thanks"},
-                ],
-            }
-        ]
+        """Simulate baseline inline comment followed by a new user reply."""
+        replies = [{"id": 11, "author": "agent", "body": "Done"}]
+        if poll_state["step"] >= 2:
+            replies.append({"id": 12, "author": "Ethanex8", "body": "Thanks"})
+        return [{"id": 10, "source": "inline", "author": "Ethanex8", "path": "a.md", "line": 5, "body": "Initial", "replies": replies}]
 
     def _fake_gh_json(_endpoint: str) -> list[dict[str, object]]:
-        """Simulate bot, PENDING, and new submitted human reviews."""
+        """Simulate bot/pending reviews followed by an approved human review."""
         poll_state["step"] += 1
         if poll_state["step"] < 3:
-            return [
-                {"id": 1, "state": "COMMENTED", "user": {"type": "Bot"}},
-                {"id": 2, "state": "PENDING", "user": {"type": "User"}},
-            ]
-        return [
-            {"id": 1, "state": "COMMENTED", "user": {"type": "Bot"}},
-            {"id": 3, "state": "APPROVED", "user": {"type": "User"}},
-        ]
+            return [{"id": 1, "state": "COMMENTED", "user": {"type": "Bot"}}, {"id": 2, "state": "PENDING", "user": {"type": "User"}}]
+        return [{"id": 1, "state": "COMMENTED", "user": {"type": "Bot"}}, {"id": 3, "state": "APPROVED", "user": {"type": "User"}}]
 
+    patch_watch_pr_baseline(monkeypatch)
     monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "normalize_pr_feedback", _fake_normalize)
     monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "fetch_gh_json", _fake_gh_json)
-    monkeypatch.setattr(watch_pr_feedback, "fetch_gh_object", lambda _e: {"state": "open", "merged": False})
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "resolve_repo_slug", lambda r: r or "Ethanex8/apex")
 
-    rc_detect = watch_pr_feedback.main(["--pr", "9", "--repo", "Ethanex8/apex", "--interval", "0.01", "--max-polls", "3"])
-    assert rc_detect == 0
+    assert watch_pr_feedback.main(["--pr", "9", "--repo", "Ethanex8/apex", "--interval", "0.01", "--max-polls", "3"]) == 0
     assert "Detected new activity on PR #9: 1 comment(s), 1 review(s)." in capsys.readouterr().out
 
-    # Test timeout with zero changes
     poll_state["step"] = 0
     monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "fetch_gh_json", lambda _e: [])
-    rc_timeout = watch_pr_feedback.main(["--pr", "9", "--interval", "0.01", "--max-polls", "1"])
-    assert rc_timeout == 2
+    assert watch_pr_feedback.main(["--pr", "9", "--interval", "0.01", "--max-polls", "1"]) == 2
 
 
 def test_watch_pr_feedback_max_duration_pause(
@@ -210,10 +141,7 @@ def test_watch_pr_feedback_max_duration_pause(
         """Advance fake monotonic clock during sleep."""
         clock["now"] += sec
 
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "normalize_pr_feedback", lambda _r, _p, **_k: [])
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "fetch_gh_json", lambda _e: [])
-    monkeypatch.setattr(watch_pr_feedback, "fetch_gh_object", lambda _e: {"state": "open", "merged": False})
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "resolve_repo_slug", lambda r: r or "Ethanex8/apex")
+    patch_watch_pr_baseline(monkeypatch)
     monkeypatch.setattr(watch_pr_feedback.time, "monotonic", lambda: clock["now"])
     monkeypatch.setattr(watch_pr_feedback.time, "sleep", _advancing_sleep)
 
@@ -226,9 +154,12 @@ def test_watch_pr_feedback_max_duration_pause(
     assert watch_pr_feedback.watch_pr_until_feedback("Ethanex8/apex", 9, interval_s=0.01, max_polls=1, max_duration_s=None) == 2
 
 
-
 def test_watch_pr_feedback_cli_bounds_and_reply_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify CLI syntax/parameter bounds, cross-endpoint reply key isolation, and slug resolution failures."""
+    def _raise_no_gh(_repo: str | None) -> str:
+        """Simulate missing gh CLI or unconfigured remote slug."""
+        raise RuntimeError("no gh")
+
     assert watch_pr_feedback.main(["--help"]) == 0
     for bad_cli in (
         [],
@@ -247,11 +178,7 @@ def test_watch_pr_feedback_cli_bounds_and_reply_keys(monkeypatch: pytest.MonkeyP
     assert "issue:reply:55" in keys
     assert len(keys) == 4
 
-    monkeypatch.setattr(
-        watch_pr_feedback.harvest_feedback,
-        "resolve_repo_slug",
-        lambda _r: (_ for _ in ()).throw(RuntimeError("no gh")),
-    )
+    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "resolve_repo_slug", _raise_no_gh)
     assert watch_pr_feedback.main(["--pr", "9"]) == 1
 
 
@@ -259,9 +186,6 @@ def test_watch_pr_feedback_transient_errors(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Verify transient gh poll errors retry cleanly while persistent failures raise."""
-    monkeypatch.setattr(watch_pr_feedback.time, "sleep", lambda _sec: None)
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "normalize_pr_feedback", lambda _r, _p, **_k: [])
-    monkeypatch.setattr(watch_pr_feedback, "fetch_gh_object", lambda _e: {"state": "open", "merged": False})
     calls = {"count": 0}
 
     def _flaky_reviews(_endpoint: str) -> list[dict[str, object]]:
@@ -273,15 +197,14 @@ def test_watch_pr_feedback_transient_errors(
             raise RuntimeError("persistent network failure")
         return []
 
+    patch_watch_pr_baseline(monkeypatch)
     monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "fetch_gh_json", _flaky_reviews)
-    rc_recover = watch_pr_feedback.watch_pr_until_feedback("Ethanex8/apex", 9, interval_s=0.01, max_polls=2)
-    assert rc_recover == 2
+    assert watch_pr_feedback.watch_pr_until_feedback("Ethanex8/apex", 9, interval_s=0.01, max_polls=2) == 2
     assert "WARN: transient poll error (1/5)" in capsys.readouterr().err
 
     with pytest.raises(RuntimeError, match="persistent network failure"):
-        watch_pr_feedback.watch_pr_until_feedback(
-            "Ethanex8/apex", 9, interval_s=0.01, max_polls=3, max_consecutive_errors=2
-        )
+        watch_pr_feedback.watch_pr_until_feedback("Ethanex8/apex", 9, interval_s=0.01, max_polls=3, max_consecutive_errors=2)
+
     calls["count"] = 0
 
     def _raise_after_baseline(_r: str, _p: int) -> watch_pr_feedback.FeedbackSnapshot:
@@ -296,12 +219,15 @@ def test_watch_pr_feedback_transient_errors(
         watch_pr_feedback.watch_pr_until_feedback("Ethanex8/apex", 9, interval_s=0.01, max_polls=1, max_consecutive_errors=5)
     calls["count"] = 0
     clock = {"now": 0.0}
+
+    def _advancing_sleep(sec: float) -> None:
+        """Advance fake monotonic clock by `sec` seconds."""
+        clock["now"] += sec
+
     monkeypatch.setattr(watch_pr_feedback.time, "monotonic", lambda: clock["now"])
-    monkeypatch.setattr(watch_pr_feedback.time, "sleep", lambda sec: clock.__setitem__("now", clock["now"] + sec))
+    monkeypatch.setattr(watch_pr_feedback.time, "sleep", _advancing_sleep)
     with pytest.raises(RuntimeError, match="bounded poll error"):
-        watch_pr_feedback.watch_pr_until_feedback(
-            "Ethanex8/apex", 9, interval_s=5.0, max_duration_s=5.0, max_consecutive_errors=5
-        )
+        watch_pr_feedback.watch_pr_until_feedback("Ethanex8/apex", 9, interval_s=5.0, max_duration_s=5.0, max_consecutive_errors=5)
     with pytest.raises(ValueError, match="max_consecutive_errors"):
         watch_pr_feedback.watch_pr_until_feedback("Ethanex8/apex", 9, max_consecutive_errors=0)
 
@@ -311,109 +237,52 @@ def test_watch_pr_feedback_exits_on_merge_or_close(
 ) -> None:
     """Verify watch_pr_feedback exits immediately on already-closed PRs and mid-poll merge transitions."""
     sleep_calls = {"n": 0}
-    monkeypatch.setattr(watch_pr_feedback.time, "sleep", lambda _sec: sleep_calls.__setitem__("n", sleep_calls["n"] + 1))
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "normalize_pr_feedback", lambda _r, _p, **_k: [])
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "fetch_gh_json", lambda _e: [])
 
-    # Already closed at startup -> exits before sleeping or polling
+    def _count_sleep(_sec: float) -> None:
+        """Increment synthetic sleep call counter."""
+        sleep_calls["n"] += 1
+
+    patch_watch_pr_baseline(monkeypatch)
+    monkeypatch.setattr(watch_pr_feedback.time, "sleep", _count_sleep)
+
     monkeypatch.setattr(watch_pr_feedback, "fetch_gh_object", lambda _e: {"state": "closed", "merged": False})
     assert watch_pr_feedback.watch_pr_until_feedback("Ethanex8/apex", 10, interval_s=0.01, max_polls=3) == 0
     assert sleep_calls["n"] == 0
     assert "PR #10 closed" in capsys.readouterr().out
 
-    # Transitions open -> merged mid-poll
     state_seq = iter([{"state": "open", "merged": False}, {"state": "closed", "merged_at": "2026-11-25T03:00:00Z"}])
     monkeypatch.setattr(watch_pr_feedback, "fetch_gh_object", lambda _e: next(state_seq))
-    rc = watch_pr_feedback.watch_pr_until_feedback("Ethanex8/apex", 10, interval_s=0.01, max_polls=3)
-    assert rc == 0
+    assert watch_pr_feedback.watch_pr_until_feedback("Ethanex8/apex", 10, interval_s=0.01, max_polls=3) == 0
     assert sleep_calls["n"] == 1
     assert "PR #10 merged" in capsys.readouterr().out
 
 
 def test_fetch_gh_object_decoding_and_errors(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify fetch_gh_object validates gh CLI availability, exit code, and JSON object payload."""
+    def _raise_timeout(*_a: object, **_k: object) -> FakeProc:
+        """Simulate a timed-out gh subprocess call."""
+        raise watch_pr_feedback.subprocess.TimeoutExpired(["gh"], 30.0)
+
     monkeypatch.setattr(watch_pr_feedback.shutil, "which", lambda _name: None)
     with pytest.raises(RuntimeError, match="Missing required 'gh'"):
         watch_pr_feedback.fetch_gh_object("repos/a/b/pulls/1")
 
     monkeypatch.setattr(watch_pr_feedback.shutil, "which", lambda _name: "/usr/bin/gh")
-
-    class _FakeProc:
-        """Minimal CompletedProcess double for stubbing gh subprocess calls."""
-
-        def __init__(self, rc: int, out: str, err: str = "") -> None:
-            """Initialize returncode, stdout, and stderr fields."""
-            self.returncode = rc
-            self.stdout = out
-            self.stderr = err
-
-    monkeypatch.setattr(watch_pr_feedback.subprocess, "run", lambda *_a, **_k: _FakeProc(1, "", "boom"))
+    monkeypatch.setattr(watch_pr_feedback.subprocess, "run", lambda *_a, **_k: FakeProc(["gh"], 1, "", "boom"))
     with pytest.raises(RuntimeError, match="boom"):
         watch_pr_feedback.fetch_gh_object("repos/a/b/pulls/1")
 
-    monkeypatch.setattr(watch_pr_feedback.subprocess, "run", lambda *_a, **_k: _FakeProc(0, "[]"))
+    monkeypatch.setattr(watch_pr_feedback.subprocess, "run", lambda *_a, **_k: FakeProc(["gh"], 0, "[]"))
     with pytest.raises(RuntimeError, match="non-object"):
         watch_pr_feedback.fetch_gh_object("repos/a/b/pulls/1")
 
-    monkeypatch.setattr(watch_pr_feedback.subprocess, "run", lambda *_a, **_k: _FakeProc(0, "{bad"))
+    monkeypatch.setattr(watch_pr_feedback.subprocess, "run", lambda *_a, **_k: FakeProc(["gh"], 0, "{bad"))
     with pytest.raises(RuntimeError, match="Invalid JSON"):
         watch_pr_feedback.fetch_gh_object("repos/a/b/pulls/1")
 
-    monkeypatch.setattr(
-        watch_pr_feedback.subprocess,
-        "run",
-        lambda *_a, **_k: (_ for _ in ()).throw(watch_pr_feedback.subprocess.TimeoutExpired(["gh"], 30.0)),
-    )
+    monkeypatch.setattr(watch_pr_feedback.subprocess, "run", _raise_timeout)
     with pytest.raises(RuntimeError, match="timed out"):
         watch_pr_feedback.fetch_gh_object("repos/a/b/pulls/1")
 
-    monkeypatch.setattr(watch_pr_feedback.subprocess, "run", lambda *_a, **_k: _FakeProc(0, '{"state":"open"}'))
+    monkeypatch.setattr(watch_pr_feedback.subprocess, "run", lambda *_a, **_k: FakeProc(["gh"], 0, '{"state":"open"}'))
     assert watch_pr_feedback.fetch_gh_object("repos/a/b/pulls/1") == {"state": "open"}
-
-
-def test_harvest_feedback_groups_preview_replies(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify preview-anchored replies attach to parent review/issue items with reply_count metadata."""
-    reviews_payload = [
-        {
-            "id": 900,
-            "submitted_at": "2026-11-24T10:00:00Z",
-            "body": "Initial review question",
-            "user": {"login": "reviewer", "type": "User"},
-        }
-    ]
-    issues_payload = [
-        {
-            "id": 901,
-            "created_at": "2026-11-24T11:00:00Z",
-            "body": "Agent response\n\n<!-- apex-preview-reply-to: 900 -->",
-            "user": {"login": "agent", "type": "User"},
-        },
-        {
-            "id": 902,
-            "created_at": "2026-11-24T11:05:00Z",
-            "body": "Orphan reply\n\n<!-- apex-preview-reply-to: 9999 -->",
-            "user": {"login": "agent", "type": "User"},
-        },
-    ]
-
-    def _fake_gh(endpoint: str) -> list[dict[str, object]]:
-        """Return mocked review and issue comment payloads for reply grouping tests."""
-        if endpoint.endswith("/reviews"):
-            return reviews_payload
-        if endpoint.endswith("/issues/9/comments"):
-            return issues_payload
-        return []
-
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "fetch_gh_json", _fake_gh)
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "fetch_review_thread_states", lambda _r, _p: {})
-    items = watch_pr_feedback.harvest_feedback.normalize_pr_feedback(
-        "Ethanex8/apex", 9, since="2026-11-24T10:30:00Z"
-    )
-    assert len(items) == 2
-    assert items[0]["id"] == 900
-    assert items[0]["reply_count"] == 1
-    assert items[0]["last_author"] == "agent"
-    assert items[1]["id"] == 902
-
-
-
