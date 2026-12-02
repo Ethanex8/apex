@@ -32,6 +32,15 @@ import LatchVsFlipFlopDiagram from './components/brain03/LatchVsFlipFlopDiagram.
 import ClockTimingBudgetVisualizer from './components/brain03/ClockTimingBudgetVisualizer.vue'
 import RegfileExplorer from './components/brain03/RegfileExplorer.vue'
 import ImmediateWireRouter from './components/brain03/ImmediateWireRouter.vue'
+import UartSystemOverviewDiagram from './components/brain04/UartSystemOverviewDiagram.vue'
+import MetastableHillDiagram from './components/brain04/MetastableHillDiagram.vue'
+import MetastabilityExplorer from './components/brain04/MetastabilityExplorer.vue'
+import SynchronizerTopologyDiagram from './components/brain04/SynchronizerTopologyDiagram.vue'
+import ResetBridgeTimingDiagram from './components/brain04/ResetBridgeTimingDiagram.vue'
+import UartFrameExplorer from './components/brain04/UartFrameExplorer.vue'
+import OversamplingDriftVisualizer from './components/brain04/OversamplingDriftVisualizer.vue'
+import CircularFifoVisualizer from './components/brain04/CircularFifoVisualizer.vue'
+import UartFsmDiagram from './components/brain04/UartFsmDiagram.vue'
 import MosfetSymbol from './components/symbols/MosfetSymbol.vue'
 import LogicGateSymbol from './components/symbols/LogicGateSymbol.vue'
 import HwSvgDefs from './components/symbols/HwSvgDefs.vue'
@@ -77,5 +86,14 @@ export default {
     app.component('ClockTimingBudgetVisualizer', ClockTimingBudgetVisualizer)
     app.component('RegfileExplorer', RegfileExplorer)
     app.component('ImmediateWireRouter', ImmediateWireRouter)
+    app.component('UartSystemOverviewDiagram', UartSystemOverviewDiagram)
+    app.component('MetastableHillDiagram', MetastableHillDiagram)
+    app.component('MetastabilityExplorer', MetastabilityExplorer)
+    app.component('SynchronizerTopologyDiagram', SynchronizerTopologyDiagram)
+    app.component('ResetBridgeTimingDiagram', ResetBridgeTimingDiagram)
+    app.component('UartFrameExplorer', UartFrameExplorer)
+    app.component('OversamplingDriftVisualizer', OversamplingDriftVisualizer)
+    app.component('CircularFifoVisualizer', CircularFifoVisualizer)
+    app.component('UartFsmDiagram', UartFsmDiagram)
   },
 } satisfies Theme

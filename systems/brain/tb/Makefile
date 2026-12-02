@@ -37,6 +37,9 @@ ifeq ($(MODULE),test_alu)
 else ifeq ($(MODULE),test_regfile_imm)
     TOPLEVEL        := regfile_imm_top
     VERILOG_SOURCES := $(RTL_DIR)/core/regfile.sv $(RTL_DIR)/core/imm_gen.sv $(TB_DIR)/regfile_imm_top.sv
+else ifeq ($(MODULE),test_uart)
+    TOPLEVEL        := uart_tb_top
+    VERILOG_SOURCES := $(RTL_DIR)/periph/cdc_sync.sv $(RTL_DIR)/periph/uart.sv $(RTL_DIR)/uart_echo_top.sv $(TB_DIR)/uart_tb_top.sv
 else
     $(error Unknown Cocotb test module '$(MODULE)'; add its TOPLEVEL and VERILOG_SOURCES mapping in systems/brain/tb/Makefile)
 endif

@@ -226,6 +226,7 @@ book:
       - brain-05
       review_packs:
       - digital_hw
+      audited_rules: 907430ea
     - id: ch-04
       number: 4
       slug: 04_single_cycle_datapath_and_memory
