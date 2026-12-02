@@ -11,8 +11,9 @@ After completing this chapter, you will be able to:
 - Unify subtraction, signed (`SLT`) and unsigned (`SLTU`) comparisons, and reversible logarithmic bit shifts inside one 32-bit **ALU**.
 - Store and time processor state across clock ticks using flip-flops, setup/hold windows, a 32x32 register file, and instruction immediate wiring.
 
-The first part of this chapter constructs and verifies the stateless 32-bit **Arithmetic Logic Unit** (ALU) in [`alu.sv`](../rtl/core/alu.sv) and [`test_alu.py`](../tb/test_alu.py).
-We move from physical transistor switches and FPGA lookup cells into carry chains, unified comparators, and a reversible barrel shifter, with clocked flip-flops and registers following in the second part.
+The first five sections construct and verify the stateless 32-bit **Arithmetic Logic Unit** (ALU) in [`alu.sv`](../rtl/core/alu.sv) and [`test_alu.py`](../tb/test_alu.py).
+They move from physical transistor switches and FPGA lookup cells into carry chains, unified comparators, and a reversible barrel shifter.
+The final three sections add clocked flip-flops, setup/hold timing budgets, the dual-port register file in [`regfile.sv`](../rtl/core/regfile.sv), and immediate bit-slice wiring in [`imm_gen.sv`](../rtl/core/imm_gen.sv).
 
 The diagram below previews the three parallel datapath units and output multiplexer inside [`alu.sv`](../rtl/core/alu.sv):
 
@@ -395,16 +396,167 @@ That netlist audit also confirms zero inferred latches and zero unintended clock
 
 **Takeaway**: Encoding `op = {alt, funct3}` lets one stateless SystemVerilog module cover all ten RV32I ALU operations while Cocotb + Verilator lockstep and Yosys synthesis confirm functional equivalence and latch-free hardware mapping.
 
+## 6. Clocked Storage and Setup/Hold Timing
+
+Our combinational ALU recomputes continuously whenever wires `a`, `b`, or `op` toggle, so connecting its output directly back into its inputs would race uncontrollably around the loop.
+To turn fast combinational logic into a disciplined instruction loop, `brain` captures settled results only on discrete ticks of a shared **clock** (`clk`) signal using edge-triggered **sequential circuits**.
+
+### From Latches to Edge-Triggered Flip-Flops
+
+A **D latch** is a **level-sensitive** cell built from cross-coupled gates that passes data input `D` to stored output `Q` while `clk = 1` and freezes `Q` when `clk = 0`.
+Because `Q` tracks any change on `D` during `clk = 1`, wiring one latch output back through combinational gates creates an oscillation race.
+
+Pairing a negative-level **master** latch (`clk = 0` transparent) with a positive-level **slave** latch (`clk = 1` transparent) builds a **rising-edge D flip-flop** (**DFF**).
+While `clk = 0`, the master tracks `D` while the closed slave isolates `Q`; when `clk` rises from `0` to `1`, the master locks its bit and the slave publishes `Q`.
+Because `D` cannot cross both latches simultaneously at any steady clock level, `Q` updates exclusively once per rising edge (**`posedge clk`**).
+
+Step through the four clock phases to compare how a transparent D latch leaks high-phase changes whereas a rising-edge D flip-flop isolates `Q` after the tick:
+
+<LatchVsFlipFlopDiagram />
+
+### Clock Period, Setup, and Hold Windows
+
+Capturing clean bits across chained flip-flops requires meeting two timing windows around every rising clock edge of period $T_{\text{clk}}$ (20 ns at 50 MHz).
+A launching flip-flop (`Launch FF1`) drives output `Q1` after **contamination clock-to-Q delay** ($t_{\text{ccq}}$) and settles reliably by **propagation clock-to-Q delay** ($t_{\text{pcq}}$).
+Downstream combinational logic adds a fastest short-path **contamination delay** ($t_{\text{cd}}$) and a slowest critical-path **propagation delay** ($t_{\text{pd}}$) before reaching input `D2` of a capturing flip-flop (`Capture FF2`).
+
+For `Capture FF2` to sample the intended bit reliably, `D2` must stop changing at least **setup time** ($t_{\text{setup}}$) before the rising clock edge.
+At edge $T_{\text{clk}}$, `D2` must hold its captured bit until $T_{\text{clk}} + t_{\text{hold}}$ (**hold time**), while new data launched from `Launch FF1` reaches `D2` at $T_{\text{clk}} + t_{\text{ccq}} + t_{\text{cd}}$:
+
+$$T_{\text{clk}} \ge t_{\text{pcq}} + t_{\text{pd}} + t_{\text{setup}}, \qquad t_{\text{ccq}} + t_{\text{cd}} \ge t_{\text{hold}}$$
+
+Using representative 50 MHz parameters ($T_{\text{clk}} = 20.0\text{ ns}$, $t_{\text{pcq}} = 0.8\text{ ns}$, $t_{\text{pd}} = 12.5\text{ ns}$, $t_{\text{setup}} = 0.7\text{ ns}$) puts worst-case arrival at $0.8 + 12.5 = 13.3\text{ ns}$, leaving $+6.0\text{ ns}$ of **setup slack** before the $20.0 - 0.7 = 19.3\text{ ns}$ deadline.
+With $t_{\text{ccq}} = 0.3\text{ ns}$, $t_{\text{cd}} = 1.2\text{ ns}$, and $t_{\text{hold}} = 0.6\text{ ns}$, the fastest path reaches `D2` at $1.5\text{ ns}$, clearing the $0.6\text{ ns}$ hold window by $+0.9\text{ ns}$.
+
+Those two bounds behave asymmetrically: lengthening $T_{\text{clk}}$ (slowing the clock) repairs a setup violation, whereas $T_{\text{clk}}$ appears on both sides of $T_{\text{clk}} + t_{\text{ccq}} + t_{\text{cd}} \ge T_{\text{clk}} + t_{\text{hold}}$ and cancels out.
+If a short wire lets $t_{\text{ccq}} + t_{\text{cd}} < t_{\text{hold}}$ ($0.3 + 0.1 = 0.4\text{ ns} < 0.6\text{ ns}$), new data corrupts the prior sample right at the clock edge regardless of clock speed.
+
+Adjust `T_clk`, `t_pd`, and `t_cd` or click the presets to see why slowing the clock rescues setup violations while hold violations remain clock-independent:
+
+<ClockTimingBudgetVisualizer />
+
+### Non-Blocking Sequential Assignment in SystemVerilog
+
+SystemVerilog models edge-triggered registers inside an `always_ff @(posedge clk)` block using **non-blocking assignment** (`<=`) rather than the immediate blocking assignment (`=`) used in `always_comb`.
+An `always_ff` block evaluates all right-hand-side expressions at the rising clock edge first, then commits every left-hand-side register simultaneously after all reads finish.
+
+Suppose two flip-flops `q1` and `q2` form a 2-stage shift register driven by `d = 1` while initially holding `q1 = 0, q2 = 0`:
+
+| Assignment Form Inside `always_ff` | Evaluation at First `posedge clk` | Resulting `(q1, q2)` | Hardware Behavior |
+| :--- | :--- | :---: | :--- |
+| Non-blocking (`q1 <= d; q2 <= q1;`) | Reads old `d = 1` and old `q1 = 0`, then updates both | `(1, 0)` | True two-stage pipeline |
+| Blocking (`q1 = d; q2 = q1;`) | Overwrites `q1 = 1` immediately, so `q2` reads new `q1` | `(1, 1)` | Collapses stage `q1` away |
+
+Using `<=` strictly inside `always_ff` and `=` strictly inside `always_comb` ensures simulation matches real parallel flip-flop capture order on every clock edge.
+
+**Takeaway**: Master-slave D flip-flops isolate state between rising edges, imposing a clock-dependent maximum-delay setup bound alongside a clock-independent minimum-delay hold bound, modeled faithfully with `<=` inside `always_ff`.
+
+## 7. Dual-Port Register File and FPGA Memory Synthesis
+
+[Chapter 1](01_isa_and_binary_arithmetic.md#program-counter-hardwired-zero-and-abi-roles) defined the processor's 32 architectural integer registers (`x0`–`x31`) with `x0` permanently zero and `x1`–`x31` writable.
+Turning that contract into silicon pairs synchronous storage from Section 6 with two combinational read multiplexers and targeted FPGA memory synthesis.
+
+### Dual-Port Read, Clocked Write, and Hardwired Zero
+
+Every RV32I arithmetic or store instruction can read up to two source registers (`rs1`, `rs2`) and commit one result (`rd`) within a single cycle.
+[`regfile.sv`](../rtl/core/regfile.sv) therefore exposes two independent 5-bit read addresses (`rs1`, `rs2`) driving combinational outputs (`rdata1`, `rdata2`), alongside one clocked write port (write enable `we`, destination index `rd`, and write data `wdata`).
+
+By design, [`regfile.sv`](../rtl/core/regfile.sv) omits combinational write-through forwarding from `wdata` directly to `rdata1` or `rdata2`.
+In a single-cycle `addi x1, x1, 1` path (`rdata1 -> ALU -> wdata`), forwarding `wdata` back into `rdata1` would close a combinational loop inside one cycle.
+Keeping reads strictly **read-before-write** breaks that loop so the ALU always adds `1` to the pre-edge value of `x1` and `always_ff` commits the sum at the rising edge.
+
+Stage `addi x1, x1, 1` or a write targeting `x0` in the explorer, observe combinational reads before the edge, and click `Tick Rising Edge` to commit synchronous state:
+
+<RegfileExplorer />
+
+Inside module [`regfile`](../rtl/core/regfile.sv#L35-L63), one `always_ff @(posedge clk)` block guards writes to nonzero destinations (`rd != 5'd0`), while `always_comb` resolves `x0` to `32'd0` on both read ports:
+
+<!-- book-sync: REG_ZERO..regfile_read -->
+<<< @/systems/brain/rtl/core/regfile.sv#L46-L61
+
+Because `REG_ZERO = 5'd0` blocks writes to slot 0 and muxes reads of slot 0 to `32'd0`, register `x0` stays immutably zero under every legal or faulty write attempt.
+
+### FPGA Lookup-Table RAM vs. Flip-Flop Arrays
+
+[`regfile.sv`](../rtl/core/regfile.sv) omits an active-low synchronous reset port (`rst_n`, where `_n` marks active-low reset triggered at `0`), matching RISC-V hardware initialized by startup code.
+Each Gowin LUT4 stores 16 bits of truth-table memory, so **distributed LUT-RAM** groups four LUT4s into a 16x4 simple one-write, one-read (`1W1R`) `RAM16SDP4` cell with combinational reads.
+Duplicating two `RAM16SDP4` banks sharing one write port supplies `rs1` and `rs2` simultaneously, and omitting `rst_n` matches each cell's lack of a global clear pin.
+Distributed LUT-RAM combines the zero-cycle combinational reads of flip-flops with compact fabric area, avoiding BRAM's one-cycle read wait:
+
+| Register Storage Implementation | Gowin FPGA Primitives Used | Read Timing | Bulk Reset Support | Tradeoff Summary |
+| :--- | :--- | :--- | :--- | :--- |
+| **Flip-Flop Array** (`always_ff` with `rst_n`) | Discrete 1-bit DFFs + wide LUT4 read muxes | Combinational (`0` cycles) | Instant hardware clear | High logic and routing area |
+| **Distributed LUT-RAM** (no bulk reset) | Four LUT4s per `RAM16SDP4` (16x4 `1W1R`), duplicated for two read ports (`2R`) | Combinational (`0` cycles) | Firmware-initialized | Compact fabric area, zero read wait |
+| **Block RAM** (hardened BRAM tile) | Dedicated SRAM blocks | Synchronous (`1` clock cycle) | Initialized or cleared via loop | Saves LUTs, breaks single-cycle reads |
+
+Across 32 registers (two 16-entry depths) by eight 4-bit slices, `synth_gowin` maps the duplicated read banks to 32 `RAM16SDP4` primitives and shallow `MUX2_LUT5`..`MUX2_LUT7` trees.
+Hardened BRAM tiles, by contrast, add a one-cycle synchronous read delay, so we reserve them for instruction and data memories later.
+
+**Takeaway**: Guarding synchronous writes with `we && (rd != 5'd0)`, keeping reads strictly pre-edge, and omitting bulk register-file reset allows compact FPGA LUT-RAM synthesis without single-cycle combinational loops.
+
+## 8. Immediate Bit-Slice Wiring and Sequential Verification
+
+ALU instructions, memory offsets, and branch targets frequently replace the second register `rdata2` with a constant embedded inside the 32-bit instruction word.
+Extracting that constant in parallel with register reads requires zero arithmetic gates—only pure bit-slice wiring into one opcode multiplexer.
+
+### Wiring Five RISC-V Immediate Formats in Hardware
+
+[Chapter 1](01_isa_and_binary_arithmetic.md#widening-narrow-signed-and-unsigned-integers) proved why copying top sign bit $b_{k-1}$ across upper bits preserves exact two's-complement value, and [Chapter 1](01_isa_and_binary_arithmetic.md#bitfield-layouts-and-offset-reach) mapped all six RISC-V instruction formats.
+In hardware, [`imm_gen.sv`](../rtl/core/imm_gen.sv) replicates `insn[31]` across upper wires and permutes each format's payload slices directly to the output:
+
+| Format | Opcodes (`Bits 6..0`) | Sign Fan-Out (`Bit 31`) | Payload Wire Mapping (`insn -> imm`) | Low-Bit Rule |
+| :---: | :--- | :--- | :--- | :--- |
+| **I-Type** | `LOAD` (`0x03`), `OP-IMM` (`0x13`), `JALR` (`0x67`) | `Bits 31..12` (20 copies) | `Bits 31..20 -> Bits 11..0` | Direct bit 0 |
+| **S-Type** | `STORE` (`0x23`) | `Bits 31..12` (20 copies) | `Bits 31..25 -> Bits 11..5`, `Bits 11..7 -> Bits 4..0` | Direct bit 0 |
+| **B-Type** | `BRANCH` (`0x63`) | `Bits 31..12` (20 copies) | `Bit 7 -> Bit 11`, `Bits 30..25 -> Bits 10..5`, `Bits 11..8 -> Bits 4..1` | `Bit 0 = 1'b0` |
+| **U-Type** | `LUI` (`0x37`), `AUIPC` (`0x17`) | Already at top bit | `Bits 31..12 -> Bits 31..12` | `Bits 11..0 = 12'd0` |
+| **J-Type** | `JAL` (`0x6F`) | `Bits 31..20` (12 copies) | `Bits 19..12 -> Bits 19..12`, `Bit 20 -> Bit 11`, `Bits 30..21 -> Bits 10..1` | `Bit 0 = 1'b0` |
+| **Other** | `OP`, `SYSTEM`, reserved | `—` | `default -> 32'd0` | Zeroed safely |
+
+Decoding `opcode = insn[6:0]` directly inside [`imm_gen.sv`](../rtl/core/imm_gen.sv) runs in parallel with the upcoming main instruction decoder instead of waiting behind it on the critical path.
+
+Switch between I, S, B, U, and J formats and toggle sign `Bit 31` in the wire router to trace every bit slice into the 32-bit `imm` output:
+
+<ImmediateWireRouter />
+
+Inside [`imm_decode`](../rtl/core/imm_gen.sv#L50-L72), pre-assigning `imm = 32'd0;` ahead of `case (opcode)` ensures non-immediate and reserved opcodes synthesize purely combinational multiplexers without inferred latches:
+
+<!-- book-sync: imm_decode -->
+<<< @/systems/brain/rtl/core/imm_gen.sv#L50-L72
+
+Because the sign wire sits uniformly at `insn[31]` across every immediate format, hardware drives all five slice buses simultaneously in copper and selects among them with one shallow lookup mux.
+
+### Clocked Testbench and Oracle Lockstep Verification
+
+To verify [`regfile.sv`](../rtl/core/regfile.sv) and [`imm_gen.sv`](../rtl/core/imm_gen.sv) together under Verilator (`-Wall`), [`regfile_imm_top.sv`](../tb/regfile_imm_top.sv) wraps both modules for [`test_regfile_imm.py`](../tb/test_regfile_imm.py).
+Extending Section 5's combinational testbench into clocked time, [`test_regfile_imm.py`](../tb/test_regfile_imm.py) launches a 20 ns (50 MHz) Cocotb `Clock` coroutine (`CLK_PERIOD_NS = 20`) and checks both **pre-edge** stability and **post-edge** capture:
+
+<!-- book-sync: test_regfile_write_enable_and_edge_timing['dut.rf_rs1.value = WRITE_TEST_REG'..'assert post_edge == PAT_X5_NEW'] -->
+<<< @/systems/brain/tb/test_regfile_imm.py#L331-L344
+
+Seven automated test suites in `make -C systems/brain/tb MODULE=test_regfile_imm` exercise every invariant:
+1. **Hardwired Zero & Register Isolation**: Confirms `x0` ignores `we = 1` writes, `x1`–`x31` retain distinct patterns without address aliasing, and dual read ports handle matching or distinct indices.
+2. **Pre-Edge Isolation & Shadow Lockstep**: Verifies `we = 0` holds state, staged `wdata` stays invisible before `posedge rf_clk`, and 500 random cycles match Python before and after every edge.
+3. **Immediate Boundaries & Oracle Equivalence**: Tests negative/positive extremes across all five formats, checks non-immediate/reserved opcodes after all-ones inputs (zero latch retention), and compares 500 randomized instructions against [`Oracle`](../sim/oracle.py#L835-L1347).
+
+For `Oracle` lockstep, byte memory operations (`LB`, `SB`) test unaligned and boundary 12-bit offsets without word-alignment traps, while writeback checks target non-zero `rd`.
+Similarly, `JALR`, `BRANCH`, and `JAL` check `Oracle.step()` on 4-byte-aligned targets, because [`Oracle._jump_to`](../sim/oracle.py#L1085-L1093) traps 2-byte offsets under 32-bit instruction alignment while `oracle.py` checks all immediate bits.
+Finally, running Yosys (`synth_gowin -top regfile` and `synth_gowin -top imm_gen` with `check -assert`) confirms zero latches across both designs and verifies that [`regfile.sv`](../rtl/core/regfile.sv) maps directly to `RAM16SDP4` distributed LUT-RAM primitives.
+
+**Takeaway**: Pure bit-slice routing extracts all five RISC-V immediates with zero arithmetic gates, while pre-edge/post-edge Cocotb clocking, `Oracle` lockstep, and Yosys synthesis confirm sequential correctness and clean FPGA mapping.
+
 ## Key Ideas
 
-Core mental models and hardware invariants from the combinational ALU design:
+Core mental models and hardware invariants across combinational and sequential CPU building blocks:
 
 - **Lumped $RC$ fan-in limits**: Series transistors add resistance ($k R$) and parallel drains add capacitance ($(k+1) C_d$), making wide single-stage gates quadratically slower and pushing circuits toward shallow trees.
 - **FPGA LUT4 vs. custom silicon**: A Gowin LUT4 computes any 4-input function in one fixed lookup pass regardless of CMOS transistor count, while switch-matrix hops dominate inter-tile delay.
 - **Why FPGAs ship carry spines**: Custom silicon builds $O(\log N)$ lookahead trees, whereas FPGAs wire hardwired column carry multiplexers that bypass the programmable switch matrix between adjacent bits.
 - **One 33-bit adder/subtractor**: Toggling `is_sub` reuses one carry spine for `ADD`, `SUB`, `SLTU` (`~carry_out`), and `SLT` (`sum[31] ^ V`).
 - **Mirror-reversible barrel shifter**: Five power-of-two stages cut shifter area from 992 to 160 switches, and outer bit-reversal crossovers reuse that right-shift cascade for `SLL`.
-- **Latch-free `always_comb`**: Pre-assigning defaults before conditionals and `case` statements ensures synthesis emits purely stateless gates with zero unintended level-sensitive storage.
+- **Setup vs. hold timing asymmetry**: Slowing $T_{\text{clk}}$ cures setup violations ($T_{\text{clk}} \ge t_{\text{pcq}} + t_{\text{pd}} + t_{\text{setup}}$), whereas hold margin ($t_{\text{ccq}} + t_{\text{cd}} \ge t_{\text{hold}}$) is clock-independent and depends only on minimum path delay.
+- **Read-before-write register file & LUT-RAM**: Omitting combinational write-through prevents same-cycle feedback loops, and omitting bulk register-file reset lets FPGA synthesis map `x1`–`x31` onto compact `RAM16SDP4` LUT-RAM.
+- **Latch-free combinational blocks**: Pre-assigning defaults ahead of `case` statements in `alu.sv` and `imm_gen.sv` ensures pure wire/MUX synthesis alongside `always_ff` non-blocking (`<=`) state updates.
 
 ## Check Your Understanding
 
@@ -412,12 +564,7 @@ Verify your grasp of each mechanism and tradeoff by answering these questions an
 
 1. Why does doubling CMOS gate fan-in from $k = 2$ to $k = 4$ increase delay by more than $2\times$ under the lumped $RC$ model? ([Fan-In Scaling and Critical Paths](#fan-in-scaling-and-critical-paths))
 2. Why does a dedicated FPGA carry chain outperform a switch-matrix-routed LUT4 carry-lookahead tree at 32 bits even though lookahead has $O(\log N)$ gate depth? ([Dedicated Carry Chains on FPGA Fabric](#dedicated-carry-chains-on-fpga-fabric))
-3. Why does testing unsigned `a < b` reduce to `~carry_out` on a 33-bit `a + ~b + 1` subtractor? ([Unsigned Comparison from Carry Out](#unsigned-comparison-from-carry-out))
-4. How does a single 5-stage right-shift cascade execute logical left shifts (`SLL`) without duplicating the 160 shift multiplexers? ([Shared Shifter with Bit Reversal](#shared-shifter-with-bit-reversal))
-5. Why can omitting a `default` assignment inside `always_comb` silently infer unwanted storage instead of combinational gates? ([Combinational Logic in SystemVerilog](#combinational-logic-in-systemverilog))
-6. How does `test_alu.py` prove unused 4-bit `op` encodings do not hold stale `ALU_ADD` results? ([Verilator Simulation and Oracle Lockstep](#verilator-simulation-and-oracle-lockstep))
-
-::: info Upcoming in Chapter 2
-The second part of this chapter adds **sequential logic** to complete `brain`'s core building blocks: clocked flip-flops, clock-period setup and hold timing windows, and a dual-port 32x32 register file with hardwired `x0`.
-It finishes with the SystemVerilog immediate bit-slice wiring for [Chapter 1](01_isa_and_binary_arithmetic.md#widening-narrow-signed-and-unsigned-integers)'s sign extension.
-:::
+3. How does a single 5-stage right-shift cascade execute logical left shifts (`SLL`) without duplicating the 160 shift multiplexers? ([Shared Shifter with Bit Reversal](#shared-shifter-with-bit-reversal))
+4. Why does slowing the system clock frequency fix a setup-time violation yet never fix a hold-time violation? ([Clock Period, Setup, and Hold Windows](#clock-period-setup-and-hold-windows))
+5. Why would adding combinational write-through forwarding from `wdata` to `rdata1` inside `regfile.sv` break a single-cycle `addi x1, x1, 1` instruction? ([Dual-Port Read, Clocked Write, and Hardwired Zero](#dual-port-read-clocked-write-and-hardwired-zero))
+6. Why does `regfile.sv` omit a bulk hardware `rst_n` signal, and how does that choice change FPGA synthesis? ([FPGA Lookup-Table RAM vs. Flip-Flop Arrays](#fpga-lookup-table-ram-vs-flip-flop-arrays))

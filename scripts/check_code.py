@@ -59,9 +59,16 @@ PRAGMA_RE = re.compile(r"#\s*(?:ruff:\s*noqa|noqa|type:\s*ignore)\b")
 NOQA_EXPLAINED_RE = re.compile(r"#\s*(?:ruff:\s*noqa|noqa|type:\s*ignore)\b[^\n]*?(?:—|--|-)\s+\S+")
 SH_FUNC_RE = re.compile(r"^\s*(?:function\s+)?([A-Za-z_]\w*)\s*\(\s*\)\s*\{")
 SHELLCHECK_RE = re.compile(r"#\s*shellcheck\s+([^\n]+)")
-CWD_SOURCE_RE = re.compile(r"(?:(?:^|[;&|])\s*)(?:source|\.)\s+\.(?!\.)")
+CWD_SOURCE_RE = re.compile(r"(?:(?:^|[;&|])\s*)(?:source|\.)\s+\.")
+ENV_FILE_VAR_TOKEN = '"${ENV_FILE}"'  # Generated runtime env script built dynamically by setup_tools.sh
 SV_PORT_DECL_RE = re.compile(r"\b(?:input|output|inout)\b")
 SV_ALWAYS_RE = re.compile(r"^\s*(always(?:_ff|_comb|_latch)?)\b")
+SV_STRIP_LINE_RE = re.compile(r'/\*.*?\*/|//.*$|"(?:\\.|[^"\\])*"')
+SV_BEGIN_RE = re.compile(r"\bbegin\b")
+SV_END_RE = re.compile(r"\bend\b")
+SV_CASE_RE = re.compile(r"\b(?:case|casex|casez)\b")
+SV_ENDCASE_RE = re.compile(r"\bendcase\b")
+C_HEADER_GUARD_RE = re.compile(r"#ifndef\s+\w+.*?#define\s+\w+", re.DOTALL)
 
 
 def collect_target_files(
@@ -89,29 +96,34 @@ def collect_target_files(
         for path in base.rglob("*"):
             if not path.is_file() or path.suffix.lower() not in SUPPORTED_EXTS:
                 continue
-            if any(part in IGNORED_PARTS for part in path.parts):
+            rel_parts = path.relative_to(root_dir).parts
+            if any(part in IGNORED_PARTS for part in rel_parts):
                 continue
             candidates.append(path.resolve())
     return sorted(candidates), []
+
+
+def _line_has_code_gate(line: str, gate_name: str) -> bool:
+    """Return True if `line` carries a reasoned `code-gate: <gate_name> (<reason>)` directive."""
+    return (
+        (m := CODE_GATE_RE.search(line)) is not None
+        and m.group(1) == gate_name
+        and bool(m.group(2).strip())
+    )
 
 
 def _has_code_gate_exemption(
     lines: list[str], start_lineno: int, gate_name: str, allow_inline: bool = False
 ) -> bool:
     """Return True if a `#`/`// code-gate: <gate_name> (<reason>)` precedes `start_lineno`."""
-    if (
-        allow_inline
-        and 1 <= start_lineno <= len(lines)
-        and (m := CODE_GATE_RE.search(lines[start_lineno - 1]))
-        and m.group(1) == gate_name
-        and m.group(2).strip()
-    ):
+    if allow_inline and 1 <= start_lineno <= len(lines) and _line_has_code_gate(lines[start_lineno - 1], gate_name):
         return True
+    # Convert 1-indexed `start_lineno` to the 0-indexed line immediately preceding it.
     idx = start_lineno - 2
     while idx >= 0 and not lines[idx].strip():
         idx -= 1
     while idx >= 0 and lines[idx].lstrip().startswith(("#", "//")):
-        if (m := CODE_GATE_RE.search(lines[idx])) and m.group(1) == gate_name and m.group(2).strip():
+        if _line_has_code_gate(lines[idx], gate_name):
             return True
         idx -= 1
     return False
@@ -135,9 +147,8 @@ def _has_preceding_comment(lines: list[str], zero_idx: int) -> bool:
     return stripped.startswith(("#", "//"))
 
 
-def _check_python_pragmas(text: str, lines: list[str], rel: Path) -> list[str]:
+def _check_python_pragmas(text: str, lines: list[str], rel: Path, errors: list[str]) -> None:
     """Scan Python `COMMENT` tokens so unexplained `# noqa` / `# type: ignore` fail fast."""
-    errors: list[str] = []
     for tok in tokenize.generate_tokens(io.StringIO(text).readline):
         if tok.type != tokenize.COMMENT:
             continue
@@ -150,7 +161,6 @@ def _check_python_pragmas(text: str, lines: list[str], rel: Path) -> list[str]:
             errors.append(
                 f"[{rel}:{ln_num}] Unexplained '# noqa'/'# type: ignore' pragma; add '— <reason>'"
             )
-    return errors
 
 
 def _large_return_tuple_arity(ret_node: ast.expr | None) -> int | None:
@@ -212,6 +222,7 @@ def _check_function_local_imports(
         if not isinstance(sub, (ast.Import, ast.ImportFrom)):
             continue
         key = (sub.lineno, sub.col_offset)
+        # `ast.walk(tree)` visits nested functions both inside enclosing functions and standalone.
         if key in seen_imports or _has_code_gate_exemption(lines, sub.lineno, "allow-local-import", allow_inline=True):
             continue
         seen_imports.add(key)
@@ -266,7 +277,7 @@ def check_python_file(path: Path, root_dir: Path) -> list[str]:
         elif is_test_file and isinstance(node, ast.Assert):
             _check_test_assert(node, lines, rel, errors)
 
-    errors.extend(_check_python_pragmas(text, lines, rel))
+    _check_python_pragmas(text, lines, rel, errors)
     return errors
 
 
@@ -290,7 +301,11 @@ def check_shell_file(path: Path, root_dir: Path) -> list[str]:
             _, _, inline_reason = sc_m.group(1).partition("#")
             if not inline_reason.strip() and not _has_preceding_comment(lines, idx - 1):
                 errors.append(f"[{rel}:{idx}] Unexplained '# shellcheck' directive; document why above it")
-        if CWD_SOURCE_RE.search(line) and "ENV_FILE" not in line and not line.lstrip().startswith("#"):
+        if (
+            CWD_SOURCE_RE.search(line)
+            and ENV_FILE_VAR_TOKEN not in line
+            and not line.lstrip().startswith("#")
+        ):
             errors.append(f"[{rel}:{idx}] CWD-fragile 'source .' hint/command; resolve path from BASH_SOURCE[0]")
 
     bash_chk = subprocess.run(["bash", "-n", str(path)], capture_output=True, text=True, check=False)
@@ -301,7 +316,13 @@ def check_shell_file(path: Path, root_dir: Path) -> list[str]:
     if not sc_bin:
         errors.append(f"[{rel}] Missing required linter 'shellcheck' on PATH")
     else:
-        sc = subprocess.run([sc_bin, "-x", str(path)], capture_output=True, text=True, check=False)
+        sc = subprocess.run(
+            [sc_bin, "-x", str(path)],
+            cwd=path.parent,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         if sc.returncode != 0:
             errors.append(f"[{rel}] shellcheck -x failed:\n{sc.stdout.strip() or sc.stderr.strip()}")
     return errors
@@ -314,38 +335,62 @@ def _rtl_search_dirs(path: Path) -> list[Path]:
         if parent.name == "rtl":
             rtl_root = parent
             break
+        if (candidate := parent / "rtl").is_dir():
+            rtl_root = candidate
+            break
     dirs = [path.parent]
+    if rtl_root not in dirs:
+        dirs.append(rtl_root)
     for candidate in sorted(rtl_root.rglob("*")):
         if candidate.is_dir() and candidate not in dirs:
             dirs.append(candidate)
-    if rtl_root not in dirs:
-        dirs.insert(0, rtl_root)
     return dirs
+
+
+def _strip_sv_comments_and_strings(line: str, in_block_comment: bool) -> tuple[str, bool]:
+    """Strip single-line/multi-line SystemVerilog comments and strings from `line`."""
+    cur = line
+    if in_block_comment:
+        if "*/" not in cur:
+            return "", True
+        _, _, cur = cur.partition("*/")
+        in_block_comment = False
+    cur = SV_STRIP_LINE_RE.sub("", cur)
+    if "/*" in cur:
+        cur, _, _ = cur.partition("/*")
+        in_block_comment = True
+    return cur, in_block_comment
 
 
 def _check_sv_always_blocks(lines: list[str], rel: Path, errors: list[str]) -> None:
     """Enforce `<= MAX_HDL_BLOCK_LINES` cap on SystemVerilog `always*` blocks."""
     idx = 0
+    in_block_comment = False
     while idx < len(lines):
-        if m := SV_ALWAYS_RE.match(lines[idx]):
+        top_code, in_block_comment = _strip_sv_comments_and_strings(lines[idx], in_block_comment)
+        if m := SV_ALWAYS_RE.match(top_code):
             start = idx + 1
             depth = 0
             paren_depth = 0
-            saw_begin = False
+            saw_block = False
             end = start
+            inner_comment = in_block_comment
             for j in range(idx, len(lines)):
-                code_part = re.sub(r'/\*.*?\*/|//.*$|"(?:\\.|[^"\\])*"', "", lines[j])
+                code_part, inner_comment = (
+                    (top_code, in_block_comment) if j == idx else _strip_sv_comments_and_strings(lines[j], inner_comment)
+                )
                 paren_depth += code_part.count("(") - code_part.count(")")
-                begins = len(re.findall(r"\bbegin\b", code_part))
-                ends = len(re.findall(r"\bend\b", code_part))
-                if begins:
-                    saw_begin = True
-                depth += begins - ends
+                opens = len(SV_BEGIN_RE.findall(code_part)) + len(SV_CASE_RE.findall(code_part))
+                closes = len(SV_END_RE.findall(code_part)) + len(SV_ENDCASE_RE.findall(code_part))
+                if opens:
+                    saw_block = True
+                depth += opens - closes
                 end = j + 1
-                if saw_begin and depth <= 0:
+                if saw_block and depth <= 0:
                     break
-                if not saw_begin and paren_depth <= 0 and ";" in code_part:
+                if not saw_block and paren_depth <= 0 and ";" in code_part:
                     break
+            in_block_comment = inner_comment
             length = end - start + 1
             if length > MAX_HDL_BLOCK_LINES and not (
                 _has_code_gate_exemption(lines, start, "allow-long-block")
@@ -364,7 +409,7 @@ def _check_c_functions_and_headers(path: Path, lines: list[str], rel: Path, erro
     """Check `.h` include guards, `<= 80`-line C functions, and `gcc`/`clang` syntax on `.c`."""
     head = "\n".join(lines[:C_GUARD_SCAN_LINES])
     if path.suffix.lower() == ".h":
-        has_guard = "#pragma once" in head or bool(re.search(r"#ifndef\s+\w+.*?#define\s+\w+", head, re.DOTALL))
+        has_guard = "#pragma once" in head or bool(C_HEADER_GUARD_RE.search(head))
         if not has_guard:
             errors.append(f"[{rel}:1] C header missing include guard ('#pragma once' or '#ifndef ... #define ...')")
         return
@@ -378,8 +423,10 @@ def _check_c_functions_and_headers(path: Path, lines: list[str], rel: Path, erro
         fn_name, brace_idx = hit
         try:
             end = find_matching_brace_end(lines, brace_idx, str(rel))
-        except AnchorError:
-            end = len(lines)
+        except AnchorError as exc:
+            errors.append(f"[{rel}:{idx + 1}] {exc}")
+            break
+        # `end` is 1-based inclusive and `idx` is 0-based start, so `end - idx` is exact LOC span.
         if end - idx > MAX_FUNC_LINES and not _has_code_gate_exemption(lines, idx + 1, "allow-long-dispatch"):
             errors.append(
                 f"[{rel}:{idx + 1}] C function '{fn_name}' is {end - idx} lines "
@@ -387,13 +434,7 @@ def _check_c_functions_and_headers(path: Path, lines: list[str], rel: Path, erro
             )
         idx = end
 
-    has_target_exempt = any(
-        (m := CODE_GATE_RE.search(ln)) is not None
-        and m.group(1) == "allow-target-compiler"
-        and bool(m.group(2).strip())
-        for ln in lines[:C_EXEMPT_SCAN_LINES]
-    )
-    if has_target_exempt:
+    if any(_line_has_code_gate(ln, "allow-target-compiler") for ln in lines[:C_EXEMPT_SCAN_LINES]):
         return
     c_bin = shutil.which("gcc") or shutil.which("clang")
     if not c_bin:

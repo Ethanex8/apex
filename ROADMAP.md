@@ -6,13 +6,13 @@ Generated from [`roadmap.yaml`](./roadmap.yaml). Tracks **6 integrated subsystem
 
 ## Overall Progress
 
-- **Total Completion**: `░░░░░░░░░░░░░░░░` **2 / 186 steps** (`1.1%`)
-- **Design & Simulation**: **2 / 154** · **Hardware Bench Sessions**: **0 / 32**
-- **Active Step**: **`brain-03`** (🛋️ Couch, ⬜ Pending) — 32x32 CPU Register File & Instruction Constant Sign-Extender
+- **Total Completion**: `░░░░░░░░░░░░░░░░` **3 / 186 steps** (`1.6%`)
+- **Design & Simulation**: **3 / 154** · **Hardware Bench Sessions**: **0 / 32**
+- **Active Step**: **`brain-04`** (🛋️ Couch, ⬜ Pending) — Cross-Clock Synchronizer, Clean Reset & 16x-Oversampled Serial Console (UART)
 
 | # | Subsystem | Role | Progress | Design / Bench | Est. Timeline | Workspace |
 | :---: | :--- | :--- | :--- | :---: | :---: | :--- |
-| **1** | [`brain`](#1-brain--custom-cpu-on-fpga-6-layer-circuit-board-c-compiler--real-time-os) — Custom CPU on FPGA, 6-Layer Circuit Board, C Compiler & Real-Time OS | Real-time spinal cord and locomotion processor (also operates standalone as a custom FPGA computer) | `░░░░░░░░░░` 2/42 (`5%`) | 36 / 6 | 10–12 weeks (8–12 hr/wk) | [./systems/brain/](./systems/brain/) |
+| **1** | [`brain`](#1-brain--custom-cpu-on-fpga-6-layer-circuit-board-c-compiler--real-time-os) — Custom CPU on FPGA, 6-Layer Circuit Board, C Compiler & Real-Time OS | Real-time spinal cord and locomotion processor (also operates standalone as a custom FPGA computer) | `█░░░░░░░░░` 3/42 (`7%`) | 36 / 6 | 10–12 weeks (8–12 hr/wk) | [./systems/brain/](./systems/brain/) |
 | **2** | [`drive`](#2-drive--force-controlled-brushless-motor-driver--81-gearbox) — Force-Controlled Brushless Motor Driver & 8:1 Gearbox | Backdrivable, finger-safe robotic joint actuator (< 2.5 N·m; 12x used in final quadruped) | `░░░░░░░░░░` 0/30 (`0%`) | 24 / 6 | 7–8 weeks | [./systems/drive/](./systems/drive/) |
 | **3** | [`power`](#3-power--smart-power-distribution-soft-startup--electronic-breaker-spine) — Smart Power Distribution, Soft Startup & Electronic Breaker Spine | Pre-charge limiter, microsecond electronic circuit breaker, and battery fuel gauge protecting all electronics | `░░░░░░░░░░` 0/24 (`0%`) | 19 / 5 | 5–6 weeks | [./systems/power/](./systems/power/) |
 | **4** | [`limb`](#4-limb--3-joint-force-controlled-leg--tabletop-hopping-stand) — 3-Joint Force-Controlled Leg & Tabletop Hopping Stand | 3D leg kinematics, Cartesian impedance, and soft impact landings on a linear rail; becomes Front-Left Leg #1 | `░░░░░░░░░░` 0/28 (`0%`) | 23 / 5 | 6–7 weeks | [./systems/limb/](./systems/limb/) |
@@ -25,7 +25,7 @@ Generated from [`roadmap.yaml`](./roadmap.yaml). Tracks **6 integrated subsystem
 
 ```mermaid
 flowchart LR
-    brain["1. brain<br/>2/42 steps"]
+    brain["1. brain<br/>3/42 steps"]
     drive["2. drive<br/>0/30 steps"]
     power["3. power<br/>0/24 steps"]
     limb["4. limb<br/>0/28 steps"]
@@ -68,11 +68,11 @@ flowchart LR
 - **Workspace**: [`./systems/brain/`](./systems/brain/)
 - **Builds On**: None (Entry Subsystem)
 - **Integration Milestone**: Boots from persistent QSPI Flash into 32 MB SDRAM on the custom 6-layer board running the custom SysC compiler and RTOS: interactive ash shell, deterministic 1,000 Hz tilt/PID loop (< 2 µs jitter), and < 0.6 ms neural locomotion inference via the custom mac instruction.
-- **Progress**: `█░░░░░░░░░░░` **2 / 42** (`36` design / `6` bench)
+- **Progress**: `█░░░░░░░░░░░` **3 / 42** (`36` design / `6` bench)
 
 | Phase | Steps Done | Design / Bench | Progress |
 | :--- | :---: | :---: | :--- |
-| **Phase 1: Simulator Tools, Reference CPU & Digital Building Blocks** | 2 / 5 | 4 / 1 | `████░░░░░░` `40%` |
+| **Phase 1: Simulator Tools, Reference CPU & Digital Building Blocks** | 3 / 5 | 4 / 1 | `██████░░░░` `60%` |
 | **Phase 2: Basic RISC-V CPU, AI Multiplier & Interrupt Handling** | 0 / 6 | 6 / 0 | `░░░░░░░░░░` `0%` |
 | **Phase 3: 5-Stage Pipelined Processor & FPGA Timing Closure** | 0 / 5 | 5 / 0 | `░░░░░░░░░░` `0%` |
 | **Phase 4: 6-Layer Circuit Board Design & Factory Launch** | 0 / 7 | 6 / 1 | `░░░░░░░░░░` `0%` |
@@ -94,7 +94,7 @@ flowchart LR
   - **Deliverables**: `systems/brain/rtl/core/alu.sv`; `systems/brain/tb/test_alu.py (Cocotb + Verilator exhaustive edge-case & randomized property testbench)`
   - **Verify**: `make -C systems/brain/tb MODULE=test_alu`
   - **First Principles**: Ripple-carry vs. carry-lookahead addition, arithmetic (sign-preserving) vs. logical right shifts, signed (SLT) vs. unsigned (SLTU) comparisons, and stateless always_comb logic-gate synthesis rules *(Harris & Harris (RISC-V Ed.), Ch. 1–2 & 5)*
-- [ ] **`brain-03`** — **32x32 CPU Register File & Instruction Constant Sign-Extender** *(🛋️ Couch · ⬜ Pending)*
+- [x] **`brain-03`** — **32x32 CPU Register File & Instruction Constant Sign-Extender** *(🛋️ Couch · ✅ Approved · approved `2026-12-01` · [PR](https://github.com/Ethanex8/apex/pull/29))*
   - **Deliverables**: `systems/brain/rtl/core/regfile.sv (dual-port read, clocked write, x0 hardwired zero register)`; `systems/brain/rtl/core/imm_gen.sv (extracts and sign-extends RISC-V I/S/B/U/J constant bit-fields)`; `systems/brain/tb/test_regfile_imm.py`
   - **Verify**: `make -C systems/brain/tb MODULE=test_regfile_imm`
   - **First Principles**: Clock-edge flip-flop storage, non-blocking (`<=`) synchronous assignment, why signal propagation must beat the clock period (`T_clk >= t_pcq + t_pd + t_setup`), FPGA lookup-table RAM vs. flip-flop synthesis, and referencing Chapter 1 sign-extension math while wiring imm_gen.sv bit slices without re-derivation *(Harris & Harris (RISC-V Ed.), Ch. 3–4)*

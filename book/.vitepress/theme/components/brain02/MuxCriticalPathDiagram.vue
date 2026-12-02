@@ -34,7 +34,7 @@ const isBranchA = computed(() => selVal.value === 0)
 
     <div class="hw-result-strip hw-mono">
       <span style="color: var(--hw-sig-active); font-weight: 700">y = {{ yVal }}</span>
-      <span style="color: var(--vp-c-text-2)">selected branch: {{ isBranchA ? 'a (3 stages)' : 'b (2 stages)' }}</span>
+      <span style="color: var(--vp-c-text-2)">selected branch: {{ isBranchA ? '~sel &amp; a (3 stages)' : 'sel &amp; b (2 stages)' }}</span>
       <span style="color: var(--hw-sig-critical)">structural critical path: ~sel &amp; a (3 stages, t_pd)</span>
     </div>
 

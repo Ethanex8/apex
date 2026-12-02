@@ -21,6 +21,7 @@ endif
 SIM                 ?= verilator
 TOPLEVEL_LANG       ?= verilog
 MODULE              ?= test_alu
+SIM_BUILD           ?= sim_build/$(MODULE)
 COCOTB_TEST_MODULES ?= $(MODULE)
 export COCOTB_TEST_MODULES
 
@@ -33,6 +34,9 @@ EXTRA_ARGS += -Wall
 ifeq ($(MODULE),test_alu)
     TOPLEVEL        := alu
     VERILOG_SOURCES := $(RTL_DIR)/core/alu.sv
+else ifeq ($(MODULE),test_regfile_imm)
+    TOPLEVEL        := regfile_imm_top
+    VERILOG_SOURCES := $(RTL_DIR)/core/regfile.sv $(RTL_DIR)/core/imm_gen.sv $(TB_DIR)/regfile_imm_top.sv
 else
     $(error Unknown Cocotb test module '$(MODULE)'; add its TOPLEVEL and VERILOG_SOURCES mapping in systems/brain/tb/Makefile)
 endif

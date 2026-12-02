@@ -29,6 +29,11 @@ symbols:
     meaning: Propagation delay of a gate stage, full adder, and dedicated FPGA carry slice
     introduced_in: ch-02
     avoid: []
+  - symbol: "T_{\\text{clk}},\\; t_{\\text{pcq}},\\; t_{\\text{ccq}},\\; t_{\\text{cd}},\\; t_{\\text{setup}},\\; t_{\\text{hold}}"
+    code_form: "CLK_PERIOD_NS"
+    meaning: Clock period, flip-flop propagation/contamination clock-to-Q delays, logic contamination delay, and setup/hold windows
+    introduced_in: ch-02
+    avoid: []
 prose_terms:
   - HDL
   - ISA

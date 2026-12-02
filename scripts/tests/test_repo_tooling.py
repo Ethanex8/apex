@@ -568,6 +568,22 @@ def test_check_code_rtl_c_header_and_asm_gates(tmp_path: Path, monkeypatch: pyte
         assert "SystemVerilog 'always_ff' block is" in sv_errs
         assert any("-y" in c and any("rtl" in arg for arg in c) for c in seen_cmds)
         assert check_code.check_rtl_or_c_file(tmp_path / "systems" / "demo" / "rtl" / "defs.svh", tmp_path) == []
+        tb_sv = write_text(
+            tmp_path / "systems" / "demo" / "tb" / "wrap.sv",
+            "// Purpose: tb wrap\n// Clock Domain: clk\nmodule wrap(input logic clk); endmodule\n",
+        )
+        seen_cmds.clear()
+        assert check_code.check_rtl_or_c_file(tb_sv, tmp_path) == []
+        assert any(str(tmp_path / "systems" / "demo" / "rtl" / "sub") in arg for c in seen_cmds for arg in c)
+        case_sv = write_text(
+            tmp_path / "systems" / "demo" / "rtl" / "case_long.sv",
+            "// Purpose: case\n// Clock Domain: none\nmodule c(input logic [1:0] s, output logic y);\n"
+            "  /* multi-line block comment\n     still inside comment\n     always_comb begin */\n"
+            "  always_comb case (s)\n"
+            + "\n".join("    2'd0: y = 1'b0;" for _ in range(82))
+            + "\n  endcase\nendmodule\n",
+        )
+        assert "always_comb" in "\n".join(check_code.check_rtl_or_c_file(case_sv, tmp_path))
 
     bad_h = write_text(tmp_path / "systems" / "demo" / "fw" / "bad.h", "// Purpose: hdr\ntypedef int word_t;\n")
     assert "missing include guard" in "\n".join(check_code.check_rtl_or_c_file(bad_h, tmp_path))
@@ -580,6 +596,11 @@ def test_check_code_rtl_c_header_and_asm_gates(tmp_path: Path, monkeypatch: pyte
     c_errs = check_code.check_rtl_or_c_file(c_file, tmp_path)
     assert len(c_errs) == 1
     assert "C function 'handle_irq' is" in c_errs[0]
+    unclosed_c = write_text(
+        tmp_path / "systems" / "demo" / "fw" / "unclosed.c",
+        "// Purpose: bad\n// code-gate: allow-target-compiler (test)\nint broken(void) {\n  return 1;\n",
+    )
+    assert "Unclosed '{' brace block" in "\n".join(check_code.check_rtl_or_c_file(unclosed_c, tmp_path))
     bad_exempt_c = write_text(
         tmp_path / "systems" / "demo" / "fw" / "bad_ex.c",
         "// Purpose: bad\n// code-gate: allow-target-compiler ()\nint ok(void) { return '{'; }\n",
