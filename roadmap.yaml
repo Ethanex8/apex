@@ -762,10 +762,10 @@ steps:
   first_principles: Why reading an asynchronous pin can leave a flip-flop undecided (metastability MTBF), serial
     start/stop byte framing, and sampling each bit 16x to tolerate clock drift
   reference_reading: Harris & Harris (RISC-V Ed.), Ch. 3.5 (Timing & Metastability)
-  status: pending
-  pr_url: null
+  status: approved
+  pr_url: https://github.com/Ethanex8/apex/pull/31
   commit: null
-  approved_date: null
+  approved_date: '2026-12-02'
 - id: brain-05
   system: brain
   phase: brain-P1

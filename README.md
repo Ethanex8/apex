@@ -10,10 +10,10 @@ A full-stack robotics platform engineered from first principles—comprising a c
 
 ## Active Milestone
 
-**Current Focus**: **`brain-04`** (🛋️ Couch · ⬜ Pending) — **Cross-Clock Synchronizer, Clean Reset & 16x-Oversampled Serial Console (UART)**
+**Current Focus**: **`brain-05`** (🔧 Bench · ⬜ Pending) — **Bench 1: Order Tang Primer 20K FPGA + Logic Analyzer & Flash Serial Echo**
 
-- **First Principles**: Why reading an asynchronous pin can leave a flip-flop undecided (metastability MTBF), serial start/stop byte framing, and sampling each bit 16x to tolerate clock drift
-- **Verification Gate**: `make -C systems/brain/tb MODULE=test_uart && yosys -p "read_verilog -sv systems/brain/rtl/periph/cdc_sync.sv systems/brain/rtl/periph/uart.sv systems/brain/rtl/uart_echo_top.sv; synth_gowin -top uart_echo_top"`
+- **First Principles**: Connecting simulated logic-gate waveforms to physical 3.3V copper pins and baud clock accuracy
+- **Verification Gate**: `Serial terminal echoes typed characters cleanly at 115200 baud and logic analyzer decodes valid 8N1 UART timing`
 
 ```bash
 uv run --with pyyaml python3 scripts/step.py status   # Progress across all 6 subsystems
@@ -28,7 +28,7 @@ uv run --with pyyaml python3 scripts/build.py --check # Validate roadmap invaria
 
 | # | Subsystem | Scope | Progress | Design / Bench | Timeline |
 | :---: | :--- | :--- | :---: | :---: | :---: |
-| **1** | [**`brain`**](./systems/brain/) | Custom CPU on FPGA, 6-Layer Circuit Board, C Compiler & Real-Time OS | `█░░░░░░░` **3 / 42** | 36 / 6 | 10–12 weeks (8–12 hr/wk) |
+| **1** | [**`brain`**](./systems/brain/) | Custom CPU on FPGA, 6-Layer Circuit Board, C Compiler & Real-Time OS | `█░░░░░░░` **4 / 42** | 36 / 6 | 10–12 weeks (8–12 hr/wk) |
 | **2** | [**`drive`**](./systems/drive/) | Force-Controlled Brushless Motor Driver & 8:1 Gearbox | `░░░░░░░░` **0 / 30** | 24 / 6 | 7–8 weeks |
 | **3** | [**`power`**](./systems/power/) | Smart Power Distribution, Soft Startup & Electronic Breaker Spine | `░░░░░░░░` **0 / 24** | 19 / 5 | 5–6 weeks |
 | **4** | [**`limb`**](./systems/limb/) | 3-Joint Force-Controlled Leg & Tabletop Hopping Stand | `░░░░░░░░` **0 / 28** | 23 / 5 | 6–7 weeks |
