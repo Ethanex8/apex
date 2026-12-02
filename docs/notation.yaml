@@ -34,6 +34,16 @@ symbols:
     meaning: Clock period, flip-flop propagation/contamination clock-to-Q delays, logic contamination delay, and setup/hold windows
     introduced_in: ch-02
     avoid: []
+  - symbol: "\\tau,\\; T_W,\\; t_{\\text{res}},\\; \\text{MTBF}"
+    code_form: ""
+    meaning: Flip-flop regeneration time constant, aperture window, metastability resolution margin, and Mean Time Between Failures
+    introduced_in: ch-03
+    avoid: []
+  - symbol: "f_{\\text{clk}},\\; f_{\\text{data}},\\; f_{\\text{baud}},\\; T_{\\text{bit}}"
+    code_form: "CLK_HZ, DEFAULT_BAUD"
+    meaning: System clock frequency, asynchronous transition rate, serial bit rate, and one-bit duration
+    introduced_in: ch-03
+    avoid: []
 prose_terms:
   - HDL
   - ISA
@@ -78,6 +88,14 @@ prose_terms:
   - GPIO
   - CLINT
   - UART
+  - CDC
+  - MTBF
+  - 8N1
+  - LSB
+  - MSB
+  - FSM
+  - PMOD
+  - USB
   - RISC-V
   - RV32
   - RV32I

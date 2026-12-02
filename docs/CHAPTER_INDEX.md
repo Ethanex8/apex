@@ -88,3 +88,26 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) in bo
 | ↳ `8.2` Clocked Testbench and Oracle Lockstep Verification | `L529..L547` (19, 3.3%) | pre-edge, post-edge, Hardwired Zero & Register Isolation, `Clock`, `x31`, `Oracle._jump_to`, `JAL` | Key Ideas, Check Your… | — |
 | **Key Ideas: Key Ideas** | `L548..L560` (13, 2.3%) | Lumped $RC$ fan-in limits, FPGA LUT4 vs. custom silicon, Why FPGAs ship carry spines | — | — |
 | **Check Your…: Check Your Understanding** | `L561..L570` (10, 1.8%) | — | — | — |
+
+## Chapter 3 Clock Domains and Serial Framing (`systems/brain/chapters/03_clock_domains_and_serial_framing.md`, 324 lines)
+
+| Section | Lines (% Ch.) | Newly Defined Terms & Symbols | First Later Consumers | Visuals |
+| :--- | :--- | :--- | :--- | :--- |
+| **Sec 1: 1. Metastability and Asynchronous Inputs** | `L21..L83` (63, 19.4%) | — | — | — |
+| ↳ `1.1` What Happens Inside an Undecided Flip-Flop | `L26..L54` (29, 9.0%) | metastability, decision threshold, regeneration time constant | 1.2, 2.1, Key Ideas | <MetastableHillDiagram /> |
+| ↳ `1.2` Quantifying Mean Time Between Failures | `L55..L83` (29, 9.0%) | Mean Time Between Failures, Takeaway | 2.2, 3.3, 4.2, 5.2 | <MetastabilityExplorer /> |
+| **Sec 2: 2. Two-Stage Synchronizers and Clean Reset Bridges** | `L84..L127` (44, 13.6%) | — | — | — |
+| ↳ `2.1` The Two-Flip-Flop Data Synchronizer | `L89..L106` (18, 5.6%) | Zero inter-stage combinational logic, Physical packing attributes, single-bit, `cdc_sync`, `STAGES`, `RESET_VAL`, `rx_pin` | 2.2, 5.1, 5.2, Key Ideas | <SynchronizerTopologyDiagram /> |
+| ↳ `2.2` Asynchronous Assert and Synchronous Reset Release | `L107..L127` (21, 6.5%) | reset assertion, reset recovery, `rst_n`, `sync_pipe`, `sync_rst_n`, `SYNCASYNCNET` | 5.2, Key Ideas, Check Your… | <ResetBridgeTimingDiagram /> |
+| **Sec 3: 3. Serial Framing and Fractional Oversampling** | `L128..L215` (88, 27.2%) | — | — | — |
+| ↳ `3.1` The 8N1 Serial Frame Contract | `L134..L150` (17, 5.2%) | — | 4.2 | <UartFrameExplorer /> |
+| ↳ `3.2` Why 16x Oversampling and Clock-Drift Bounds Matter | `L151..L180` (30, 9.3%) | 16x oversampling, Start-edge glitch rejection, Center-bit alignment | 3.3, 5.2, Key Ideas, Check Your… | <OversamplingDriftVisualizer /> |
+| ↳ `3.3` Exact Fractional Bresenham Oversampling | `L181..L215` (35, 10.8%) | zero cumulative bit-rate error, `UART0_BAUDDIV`, `CLK_HZ`, `BAUDDIV`, `rx_bresenham_tick` | 4.2, 5.1, 5.2, Key Ideas | — |
+| **Sec 4: 4. Circular Byte Queues and Serial Controller** | `L216..L266` (51, 15.7%) | — | — | — |
+| ↳ `4.1` Circular FIFO Pointers, Occupancy Count, and Synthesis | `L221..L241` (21, 6.5%) | `tx_mem`, `rx_mem`, `wr_ptr`, `rd_ptr` | 4.2, 5.2, Key Ideas | <CircularFifoVisualizer /> |
+| ↳ `4.2` Full-Duplex TX/RX State Machines and MMIO Contract | `L242..L266` (25, 7.7%) | `uart`, `TX_IDLE`, `TX_START`, `TX_DATA` | 5.2, Check Your… | <UartFsmDiagram /> |
+| **Sec 5: 5. Standalone FPGA Wrapper and Simulation Verification** | `L267..L299` (33, 10.2%) | — | — | — |
+| ↳ `5.1` The 27 MHz Tang Primer 20K Echo Wrapper | `L271..L281` (11, 3.4%) | `uart_echo_top`, `rst_n_async`, `echo_mmio_drive`, `uart_bus_addr` | 5.2, Check Your… | — |
+| ↳ `5.2` Cocotb Simulation and Gowin Synthesis Audit | `L282..L299` (18, 5.6%) | CDC and Reset Bridge, Oracle MMIO Parity, 115,200 and 2 Mbps Loopback, `Oracle`, `STATUS`, `RXDATA`, `rx_overrun` | Check Your… | — |
+| **Key Ideas: Key Ideas** | `L300..L310` (11, 3.4%) | Exponential metastability escape, Back-to-back 2-FF isolation, Async assert, sync reset release | — | — |
+| **Check Your…: Check Your Understanding** | `L311..L324` (14, 4.3%) | `RX_IDLE` | — | — |

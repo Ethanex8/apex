@@ -172,7 +172,7 @@ def test_check_book_editorial_typography_and_line_break_gates(tmp_path: Path) ->
     assert 'f"x_{i}"' not in errs
 
     chap.write_text(
-        "# Chapter 1: Instruction Set Architecture\n\nEvery processor begins with an instruction contract.\n\n"
+        "# Chapter 3 Clock Domains and Serial Framing\n\nEvery processor begins with an instruction contract.\n\n"
         "## 1. Why Chip Design Starts in Software\n\n"
         "Hardware selector switches (**multiplexers**) choose one input wire, e.g. `x0`.\n"
         "- **Hardware Cost**: Every 32-bit adder runs in parallel.\n"

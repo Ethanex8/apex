@@ -121,7 +121,7 @@ MATH_PAREN_TOKEN_RE = re.compile(r"\b(?:SE|SO|GL|SL|O|Theta|Omega)\([A-Za-z0-9,\
 EXAMPLE_SUBHEADING_RE = re.compile(r"^Examples?\b", re.IGNORECASE)
 DRILL_SUBHEADING_RE = re.compile(r"^(?:Exercises?|Problems?)\b", re.IGNORECASE)
 SECTION_NUM_PREFIX_RE = re.compile(r"^\d+(?:\.\d+)*\.?\s+")
-CHAPTER_PREFIX_RE = re.compile(r"^Chapter\s+\d+:\s*", re.IGNORECASE)
+CHAPTER_PREFIX_RE = re.compile(r"^Chapter\s+\d+:?\s+", re.IGNORECASE)
 CHAPTER_BANNER_NOISE_RE = re.compile(
     r"\b(?:Reading Time|Interactive Figures|Primary Modules)\b|\*\*Part\s+[IVX]+:",
     re.IGNORECASE,
