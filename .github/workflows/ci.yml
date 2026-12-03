@@ -84,9 +84,11 @@ jobs:
           make -C systems/brain/tb MODULE=test_alu
           make -C systems/brain/tb MODULE=test_regfile_imm
           make -C systems/brain/tb MODULE=test_uart
+          make -C systems/brain/tb MODULE=test_uart_echo_dock
           yosys -q -p "read_verilog -sv systems/brain/rtl/core/alu.sv; synth_gowin -top alu; check -assert"
           yosys -q -p "read_verilog -sv systems/brain/rtl/core/regfile.sv; synth_gowin -top regfile; check -assert"
           yosys -q -p "read_verilog -sv systems/brain/rtl/core/imm_gen.sv; synth_gowin -top imm_gen; check -assert"
           yosys -q -p "read_verilog -sv systems/brain/rtl/periph/cdc_sync.sv; synth_gowin -top cdc_sync; check -assert"
           yosys -q -p "read_verilog -sv systems/brain/rtl/periph/cdc_sync.sv systems/brain/rtl/periph/uart.sv; synth_gowin -top uart; check -assert"
           yosys -q -p "read_verilog -sv systems/brain/rtl/periph/cdc_sync.sv systems/brain/rtl/periph/uart.sv systems/brain/rtl/uart_echo_top.sv; synth_gowin -top uart_echo_top; check -assert"
+          bash systems/brain/scripts/build_bitstream.sh uart_echo

@@ -22,4 +22,5 @@ book/.vitepress/dist/
 .ruff_cache/
 .mypy_cache/
 .cache/
+systems/brain/fpga/build/
 
