@@ -41,6 +41,7 @@ Each subdirectory owns one layer of the stack:
 - `chapters/` — Parts I to III textbook chapters, starting with [Chapter 1 — Instruction Set Architecture](./chapters/01_isa_and_binary_arithmetic.md).
 - `reference/` — Compact ISA, CSR, and memory-map quick reference in [rv32_reference.md](./reference/rv32_reference.md).
 - `rtl/` — Clocked digital hardware descriptions written at the **Register-Transfer Level** (RTL) in SystemVerilog (`core/`, `mem/`, `periph/`, and `soc_top.sv`).
+- `fpga/` — Board-specific FPGA wrappers, Gowin pin constraints (`.cst`), and weekend bench execution cards (`tang_primer_20k/`).
 - `sim/` — Instruction-accurate Python reference processor (`oracle.py`) and machine-code assembler and linker.
 - `tb/` — Automated verification testbenches combining the open-source SystemVerilog simulator Verilator, the Cocotb Python hardware test runner, and `pytest` against `oracle.py`.
 - `scripts/` — Reproducible Linux toolchain bootstrap (`setup_tools.sh`) for Verilator, Yosys, nextpnr, and Python verification dependencies.

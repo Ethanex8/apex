@@ -40,6 +40,9 @@ else ifeq ($(MODULE),test_regfile_imm)
 else ifeq ($(MODULE),test_uart)
     TOPLEVEL        := uart_tb_top
     VERILOG_SOURCES := $(RTL_DIR)/periph/cdc_sync.sv $(RTL_DIR)/periph/uart.sv $(RTL_DIR)/uart_echo_top.sv $(TB_DIR)/uart_tb_top.sv
+else ifeq ($(MODULE),test_uart_echo_dock)
+    TOPLEVEL        := uart_echo_dock
+    VERILOG_SOURCES := $(RTL_DIR)/periph/cdc_sync.sv $(RTL_DIR)/periph/uart.sv $(RTL_DIR)/uart_echo_top.sv $(BRAIN_DIR)/fpga/tang_primer_20k/uart_echo_dock.sv
 else
     $(error Unknown Cocotb test module '$(MODULE)'; add its TOPLEVEL and VERILOG_SOURCES mapping in systems/brain/tb/Makefile)
 endif

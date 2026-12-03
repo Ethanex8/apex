@@ -1,0 +1,48 @@
+// =============================================================================
+// uart_echo.cst — Sipeed Tang Primer 20K Dock physical pin constraints
+// Target FPGA : Gowin GW2A-LV18PG256C8/I7 (Apicula family: GW2A-18)
+// Top Module  : uart_echo_dock
+//
+// Notes:
+//   - All constrained pins reside in 3.3 V I/O banks (LVCMOS33).
+//   - `rst_n_async` uses pushbutton S0 (`T10`, 3.3 V bank) rather than S1..S4
+//     (`T3`, `T2`, `D7`, `C7`), which sit on the 1.5 V DDR3 bank.
+//   - Status LEDs use `L16` (LED5) and `L14` (LED4), avoiding dual-purpose
+//     configuration pins (`C13` DONE / `A13` READY) that require special flags.
+//   - PMOD0 pins (`T6`, `P6`, `T7`, `R8`) expose 3.3 V logic-analyzer taps.
+// =============================================================================
+
+// 27 MHz onboard crystal oscillator
+IO_LOC  "clk" H11;
+IO_PORT "clk" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// Pushbutton S0 (active-low asynchronous reset)
+IO_LOC  "rst_n_async" T10;
+IO_PORT "rst_n_async" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+// Onboard BL702 USB-UART bridge (115,200 8N1)
+IO_LOC  "uart_rx" T13;
+IO_PORT "uart_rx" IO_TYPE=LVCMOS33 PULL_MODE=UP;
+
+IO_LOC  "uart_tx" M11;
+IO_PORT "uart_tx" IO_TYPE=LVCMOS33 PULL_MODE=UP DRIVE=8;
+
+// Onboard Dock LEDs (common-anode active-low: LED5 = TX active, LED4 = RX error)
+IO_LOC  "led_tx_active_n" L16;
+IO_PORT "led_tx_active_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+IO_LOC  "led_rx_err_n" L14;
+IO_PORT "led_rx_err_n" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+// PMOD0 3.3 V probe mirrors for 24 MHz FX2LP logic analyzer (GND + CH0..CH3)
+IO_LOC  "probe_rx" T6;
+IO_PORT "probe_rx" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+IO_LOC  "probe_tx" P6;
+IO_PORT "probe_tx" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+IO_LOC  "probe_tx_active" T7;
+IO_PORT "probe_tx_active" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
+
+IO_LOC  "probe_rx_err" R8;
+IO_PORT "probe_rx_err" IO_TYPE=LVCMOS33 PULL_MODE=NONE DRIVE=8;
