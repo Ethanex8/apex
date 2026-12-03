@@ -36,18 +36,22 @@ module alu (
 );  // ALU module port list
 
     // -------------------------------------------------------------------------
-    // Operation Selectors: op = {alt, funct3[2:0]}
+    // Architectural Width & Operation Selectors: op = {alt, funct3[2:0]}
     // -------------------------------------------------------------------------
-    localparam logic [3:0] ALU_ADD  = 4'b0000;
-    localparam logic [3:0] ALU_SUB  = 4'b1000;
-    localparam logic [3:0] ALU_SLL  = 4'b0001;
-    localparam logic [3:0] ALU_SLT  = 4'b0010;
-    localparam logic [3:0] ALU_SLTU = 4'b0011;
-    localparam logic [3:0] ALU_XOR  = 4'b0100;
-    localparam logic [3:0] ALU_SRL  = 4'b0101;
-    localparam logic [3:0] ALU_SRA  = 4'b1101;
-    localparam logic [3:0] ALU_OR   = 4'b0110;
-    localparam logic [3:0] ALU_AND  = 4'b0111;
+    localparam int XLEN = 32;
+
+    typedef enum logic [3:0] {
+        ALU_ADD  = 4'b0000,
+        ALU_SUB  = 4'b1000,
+        ALU_SLL  = 4'b0001,
+        ALU_SLT  = 4'b0010,
+        ALU_SLTU = 4'b0011,
+        ALU_XOR  = 4'b0100,
+        ALU_SRL  = 4'b0101,
+        ALU_SRA  = 4'b1101,
+        ALU_OR   = 4'b0110,
+        ALU_AND  = 4'b0111
+    } alu_op_t;
 
     // -------------------------------------------------------------------------
     // Shared 33-Bit Adder / Subtractor & Signed/Unsigned Comparison Flags
@@ -94,8 +98,8 @@ module alu (
         fill_bit = (op == ALU_SRA) ? a[31] : 1'b0;
         shamt    = b[4:0];
 
-        for (int i = 0; i < 32; i++) begin
-            shift_in[i] = is_left ? a[31 - i] : a[i];
+        for (int i = 0; i < XLEN; i++) begin
+            shift_in[i] = is_left ? a[XLEN - 1 - i] : a[i];
         end
 
         // Five cascaded shift-by-1/2/4/8/16 stages cost 160 2:1 MUXes total.
@@ -105,8 +109,8 @@ module alu (
         s3 = shamt[3] ? {{8{fill_bit}},  s2[31:8]}       : s2;
         s4 = shamt[4] ? {{16{fill_bit}}, s3[31:16]}      : s3;
 
-        for (int i = 0; i < 32; i++) begin
-            shift_out[i] = is_left ? s4[31 - i] : s4[i];
+        for (int i = 0; i < XLEN; i++) begin
+            shift_out[i] = is_left ? s4[XLEN - 1 - i] : s4[i];
         end
     end
 

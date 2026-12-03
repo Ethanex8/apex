@@ -291,10 +291,10 @@ Select `0 vs INT32_MIN` in the comparator flag diagram to watch $V = 1$ cancel t
 
 <AluComparatorDiagram />
 
-Together, [`adder_subtractor`](../rtl/core/alu.sv#L63-L76) produces `sum`, `lt_signed`, and `lt_unsigned` in 14 lines of combinational SystemVerilog:
+Together, [`adder_subtractor`](../rtl/core/alu.sv#L67-L80) produces `sum`, `lt_signed`, and `lt_unsigned` in 14 lines of combinational SystemVerilog:
 
 <!-- book-sync: adder_subtractor -->
-<<< @/systems/brain/rtl/core/alu.sv#L63-L76
+<<< @/systems/brain/rtl/core/alu.sv#L67-L80
 
 **Takeaway**: One 33-bit adder/subtractor spine handles `ADD`, `SUB`, unsigned `SLTU` (via inverted carry-out), and signed `SLT` (via overflow-corrected sign bit) with only a few extra gates.
 
@@ -334,10 +334,10 @@ Trace the 8-lane `SLL` mode in the reversible shifter schematic to see outer bit
 
 <BarrelShifterVisualizer />
 
-The [`barrel_shifter`](../rtl/core/alu.sv#L92-L111) block in [`alu.sv`](../rtl/core/alu.sv) implements all three shift instructions in 20 lines:
+The [`barrel_shifter`](../rtl/core/alu.sv#L96-L115) block in [`alu.sv`](../rtl/core/alu.sv) implements all three shift instructions in 20 lines:
 
 <!-- book-sync: barrel_shifter -->
-<<< @/systems/brain/rtl/core/alu.sv#L92-L111
+<<< @/systems/brain/rtl/core/alu.sv#L96-L115
 
 **Takeaway**: Binary decomposition shrinks variable shifts from $O(N^2)$ to $O(N \log N)$ switches in $\log_2 N$ stages, and bit-reversal input/output crossovers reuse that same cascade for left shifts.
 
@@ -373,10 +373,10 @@ Step across operations and operand presets in the ALU datapath explorer to watch
 
 <AluDatapathExplorer />
 
-Pre-assigning `result = 32'd0` ahead of `case (op)` inside [`result_mux`](../rtl/core/alu.sv#L116-L131) guarantees zero inferred latches across all 16 encodings, including the six unused selector values:
+Pre-assigning `result = 32'd0` ahead of `case (op)` inside [`result_mux`](../rtl/core/alu.sv#L120-L135) guarantees zero inferred latches across all 16 encodings, including the six unused selector values:
 
 <!-- book-sync: result_mux -->
-<<< @/systems/brain/rtl/core/alu.sv#L116-L131
+<<< @/systems/brain/rtl/core/alu.sv#L120-L135
 
 ### Verilator Simulation and Oracle Lockstep
 
@@ -386,12 +386,12 @@ It checks `result` and `zero` against pure Python math (`expected_alu`), and cro
 Because Verilator checks zero-delay functional equivalence, physical clock-period timing is verified separately after FPGA placement and routing.
 
 <!-- book-sync: oracle_alu_eval -->
-<<< @/systems/brain/tb/test_alu.py#L172-L187
+<<< @/systems/brain/tb/test_alu.py#L130-L138
 
-Inside [`oracle_alu_eval`](../tb/test_alu.py#L172-L187), each check packs an authentic `Opcode.OP` instruction word and steps [`Oracle.step()`](../sim/oracle.py#L761-L801) to confirm bit-exact wire equality.
+Inside [`oracle_alu_eval`](../tb/test_alu.py#L130-L138), each check packs an authentic `Opcode.OP` instruction word and steps [`Oracle.step()`](../sim/oracle.py#L761-L801) to confirm bit-exact wire equality.
 Running `make -C systems/brain/tb MODULE=test_alu` tests carry/overflow corners (`0xFFFF_FFFF + 1`, `INT32_MIN - 1`), all 81 `SLT`/`SLTU` boundary pairs, shift distances 0..31, and bitwise truth tables.
 It also drives randomized `Oracle` lockstep vectors and a reserved-opcode latch guard that places non-zero `ALU_ADD` output right before every unused `op` code.
-Synthesis with Yosys (`synth_gowin -top alu`) maps [`adder_subtractor`](../rtl/core/alu.sv#L63-L76) onto the FPGA's dedicated carry-slice chain and compiles [`barrel_shifter`](../rtl/core/alu.sv#L92-L111) plus [`result_mux`](../rtl/core/alu.sv#L116-L131) onto LUT4 and local MUX tiles.
+Synthesis with Yosys (`synth_gowin -top alu`) maps [`adder_subtractor`](../rtl/core/alu.sv#L67-L80) onto the FPGA's dedicated carry-slice chain and compiles [`barrel_shifter`](../rtl/core/alu.sv#L96-L115) plus [`result_mux`](../rtl/core/alu.sv#L120-L135) onto LUT4 and local MUX tiles.
 That netlist audit also confirms zero inferred latches and zero unintended clocked registers.
 
 **Takeaway**: Encoding `op = {alt, funct3}` lets one stateless SystemVerilog module cover all ten RV32I ALU operations while Cocotb + Verilator lockstep and Yosys synthesis confirm functional equivalence and latch-free hardware mapping.
@@ -519,10 +519,10 @@ Switch between I, S, B, U, and J formats and toggle sign `Bit 31` in the wire ro
 
 <ImmediateWireRouter />
 
-Inside [`imm_decode`](../rtl/core/imm_gen.sv#L50-L72), pre-assigning `imm = 32'd0;` ahead of `case (opcode)` ensures non-immediate and reserved opcodes synthesize purely combinational multiplexers without inferred latches:
+Inside [`imm_decode`](../rtl/core/imm_gen.sv#L52-L74), pre-assigning `imm = 32'd0;` ahead of `case (opcode)` ensures non-immediate and reserved opcodes synthesize purely combinational multiplexers without inferred latches:
 
 <!-- book-sync: imm_decode -->
-<<< @/systems/brain/rtl/core/imm_gen.sv#L50-L72
+<<< @/systems/brain/rtl/core/imm_gen.sv#L52-L74
 
 Because the sign wire sits uniformly at `insn[31]` across every immediate format, hardware drives all five slice buses simultaneously in copper and selects among them with one shallow lookup mux.
 
@@ -532,7 +532,7 @@ To verify [`regfile.sv`](../rtl/core/regfile.sv) and [`imm_gen.sv`](../rtl/core/
 Extending Section 5's combinational testbench into clocked time, [`test_regfile_imm.py`](../tb/test_regfile_imm.py) launches a 20 ns (50 MHz) Cocotb `Clock` coroutine (`CLK_PERIOD_NS = 20`) and checks both **pre-edge** stability and **post-edge** capture:
 
 <!-- book-sync: test_regfile_write_enable_and_edge_timing['dut.rf_rs1.value = WRITE_TEST_REG'..'assert post_edge == PAT_X5_NEW'] -->
-<<< @/systems/brain/tb/test_regfile_imm.py#L316-L329
+<<< @/systems/brain/tb/test_regfile_imm.py#L286-L299
 
 Seven automated test suites in `make -C systems/brain/tb MODULE=test_regfile_imm` exercise every invariant:
 1. **Hardwired Zero & Register Isolation**: Confirms `x0` ignores `we = 1` writes, `x1`–`x31` retain distinct patterns without address aliasing, and dual read ports handle matching or distinct indices.

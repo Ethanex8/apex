@@ -7,7 +7,9 @@
 //   the Sipeed Tang Primer 20K Dock (27 MHz onboard oscillator, 115,200 baud).
 //
 // Usage:
-//   Synthesize via `yosys -p "read_verilog -sv systems/brain/rtl/periph/cdc_sync.sv \
+//   Synthesize via `yosys -p "read_verilog -sv -Isystems/brain/rtl/periph \
+//     systems/brain/rtl/periph/cdc_sync.sv systems/brain/rtl/periph/sync_fifo.sv \
+//     systems/brain/rtl/periph/uart_tx.sv systems/brain/rtl/periph/uart_rx.sv \
 //     systems/brain/rtl/periph/uart.sv systems/brain/rtl/uart_echo_top.sv; synth_gowin -top uart_echo_top"`
 //   or simulate via `make -C systems/brain/tb MODULE=test_uart`.
 //
@@ -43,13 +45,7 @@ module uart_echo_top #(
     output logic led_rx_err
 );  // Standalone 27 MHz FPGA UART echo wrapper for Tang Primer 20K
 
-    localparam logic [3:0] REG_TXDATA = 4'h0;
-    localparam logic [3:0] REG_RXDATA = 4'h4;
-    localparam logic [3:0] REG_STATUS = 4'h8;
-
-    localparam int unsigned STATUS_TX_READY_BIT = 0;
-    localparam int unsigned STATUS_TX_EMPTY_BIT = 1;
-    localparam int unsigned STATUS_RX_VALID_BIT = 2;
+    `include "uart_defs.svh"
 
     typedef enum logic [1:0] {
         ECHO_POLL  = 2'd0,
@@ -105,18 +101,18 @@ module uart_echo_top #(
     always_comb begin : echo_mmio_drive
         uart_bus_valid = 1'b1;
         uart_bus_we    = 1'b0;
-        uart_bus_addr  = REG_STATUS;
+        uart_bus_addr  = UART_REG_STATUS;
         uart_bus_wdata = 32'd0;
         case (echo_state)
             ECHO_POLL: begin
-                uart_bus_addr = REG_STATUS;
+                uart_bus_addr = UART_REG_STATUS;
             end
             ECHO_READ: begin
-                uart_bus_addr = REG_RXDATA;
+                uart_bus_addr = UART_REG_RXDATA;
             end
             ECHO_WRITE: begin
                 uart_bus_we    = 1'b1;
-                uart_bus_addr  = REG_TXDATA;
+                uart_bus_addr  = UART_REG_TXDATA;
                 uart_bus_wdata = {24'd0, echo_byte};
             end
             default: begin
@@ -138,22 +134,26 @@ module uart_echo_top #(
             end
             case (echo_state)
                 ECHO_POLL: begin
-                    tx_idle_status <= uart_bus_rdata[STATUS_TX_EMPTY_BIT];
-                    if (uart_bus_ready && uart_bus_rdata[STATUS_RX_VALID_BIT]
-                        && uart_bus_rdata[STATUS_TX_READY_BIT]) begin
+                    tx_idle_status <= uart_bus_rdata[UART_STATUS_TX_EMPTY_BIT];
+                    if (uart_bus_ready && uart_bus_rdata[UART_STATUS_RX_VALID_BIT]
+                        && uart_bus_rdata[UART_STATUS_TX_READY_BIT]) begin
                         echo_state <= ECHO_READ;
                     end
                 end
                 ECHO_READ: begin
-                    // Pop RXDATA for 1 cycle only and mark TX active while echoing.
-                    echo_byte      <= uart_bus_rdata[7:0];
-                    tx_idle_status <= 1'b0;
-                    echo_state     <= ECHO_WRITE;
+                    // Pop RXDATA when `uart_bus_ready` asserts and mark TX active.
+                    if (uart_bus_ready) begin
+                        echo_byte      <= uart_bus_rdata[7:0];
+                        tx_idle_status <= 1'b0;
+                        echo_state     <= ECHO_WRITE;
+                    end
                 end
                 ECHO_WRITE: begin
-                    // Zero-wait TXDATA write commits on this edge; return to poll.
+                    // TXDATA write commits when `uart_bus_ready` asserts; return to poll.
                     tx_idle_status <= 1'b0;
-                    echo_state     <= ECHO_POLL;
+                    if (uart_bus_ready) begin
+                        echo_state <= ECHO_POLL;
+                    end
                 end
                 default: echo_state <= ECHO_POLL;
             endcase

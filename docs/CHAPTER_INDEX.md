@@ -104,8 +104,8 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) in bo
 | ↳ `3.2` Why 16x Oversampling and Clock-Drift Bounds Matter | `L151..L180` (30, 9.3%) | 16x oversampling, Start-edge glitch rejection, Center-bit alignment | 3.3, 5.2, Key Ideas, Check Your… | <OversamplingDriftVisualizer /> |
 | ↳ `3.3` Exact Fractional Bresenham Oversampling | `L181..L215` (35, 10.8%) | zero cumulative bit-rate error, `CLK_HZ`, `BAUDDIV`, `rx_bresenham_tick`, `rx_os_acc` | 4.2, 5.1, 5.2, Key Ideas | — |
 | **Sec 4: 4. Circular Byte Queues and Serial Controller** | `L216..L266` (51, 15.7%) | — | — | — |
-| ↳ `4.1` Circular FIFO Pointers, Occupancy Count, and Synthesis | `L221..L241` (21, 6.5%) | `tx_mem`, `rx_mem`, `wr_ptr`, `rd_ptr` | 4.2, 5.2, Key Ideas | <CircularFifoVisualizer /> |
-| ↳ `4.2` Full-Duplex TX/RX State Machines and MMIO Contract | `L242..L266` (25, 7.7%) | `uart`, `TX_IDLE`, `TX_START`, `TX_DATA` | 5.2, Check Your… | <UartFsmDiagram /> |
+| ↳ `4.1` Circular FIFO Pointers, Occupancy Count, and Synthesis | `L221..L241` (21, 6.5%) | `mem`, `wr_ptr`, `rd_ptr`, `count` | 4.2, 5.2, Key Ideas | <CircularFifoVisualizer /> |
+| ↳ `4.2` Full-Duplex TX/RX State Machines and MMIO Contract | `L242..L266` (25, 7.7%) | `uart_tx`, `uart_rx`, `uart`, `TX_IDLE` | 5.2, Check Your… | <UartFsmDiagram /> |
 | **Sec 5: 5. Standalone FPGA Wrapper and Simulation Verification** | `L267..L299` (33, 10.2%) | — | — | — |
 | ↳ `5.1` The 27 MHz Tang Primer 20K Echo Wrapper | `L271..L281` (11, 3.4%) | `uart_echo_top`, `rst_n_async`, `echo_mmio_drive`, `uart_bus_addr` | 5.2, Check Your… | — |
 | ↳ `5.2` Cocotb Simulation and Gowin Synthesis Audit | `L282..L299` (18, 5.6%) | CDC and Reset Bridge, Oracle MMIO Parity, 115,200 and 2 Mbps Loopback, `Oracle`, `STATUS`, `RXDATA`, `rx_overrun` | Check Your… | — |

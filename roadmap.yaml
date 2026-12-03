@@ -700,10 +700,11 @@ steps:
     and pytest/cocotb in .tools/)
   - systems/brain/sim/oracle.py (instruction-by-instruction Python reference CPU emulator supporting RV32IM integer/multiply,
     machine-mode control registers Zicsr, CLINT timer, UART console & custom mac instruction)
-  - systems/brain/tb/test_oracle.py (unit tests covering arithmetic, branches, memory loads/stores, interrupt traps
-    & custom mac)
+  - systems/brain/tb/test_oracle.py (plus test_isa.py, test_bus.py, test_csrs.py covering arithmetic, branches,
+    memory loads/stores, interrupt traps & custom mac)
   verification: uv run --with pytest --with pytest-cov pytest --cov=systems/brain/sim --cov-report=term-missing
-    --cov-fail-under=95 systems/brain/tb/test_oracle.py && which verilator yosys nextpnr-himbaechel
+    --cov-fail-under=95 systems/brain/tb/test_isa.py systems/brain/tb/test_bus.py systems/brain/tb/test_csrs.py
+    systems/brain/tb/test_oracle.py && which verilator yosys nextpnr-himbaechel
   first_principles: Instruction bit-field decoding, architectural CPU state (Program Counter + 32 registers + Control/Status
     Registers), two's complement arithmetic & comparing real hardware against a golden software oracle
   reference_reading: Harris & Harris (RISC-V Ed.), Ch. 6
@@ -754,11 +755,13 @@ steps:
   - systems/brain/rtl/periph/cdc_sync.sv (two-flip-flop synchronizer preventing half-voltage glitches across unsynchronized
     wires + clean reset bridge)
   - systems/brain/rtl/periph/uart.sv (115200/2M baud serial transmitter/receiver with 16x oversampling & small byte
-    FIFO buffers)
+    FIFO buffers via sync_fifo.sv, uart_tx.sv, uart_rx.sv)
   - systems/brain/rtl/uart_echo_top.sv (standalone FPGA bitstream wrapper for Tang Primer 20K)
   - systems/brain/tb/test_uart.py
-  verification: make -C systems/brain/tb MODULE=test_uart && yosys -p "read_verilog -sv systems/brain/rtl/periph/cdc_sync.sv
-    systems/brain/rtl/periph/uart.sv systems/brain/rtl/uart_echo_top.sv; synth_gowin -top uart_echo_top"
+  verification: make -C systems/brain/tb MODULE=test_uart && yosys -p "read_verilog -sv -I systems/brain/rtl/periph
+    systems/brain/rtl/periph/cdc_sync.sv systems/brain/rtl/periph/sync_fifo.sv systems/brain/rtl/periph/uart_tx.sv
+    systems/brain/rtl/periph/uart_rx.sv systems/brain/rtl/periph/uart.sv systems/brain/rtl/uart_echo_top.sv; synth_gowin
+    -top uart_echo_top"
   first_principles: Why reading an asynchronous pin can leave a flip-flop undecided (metastability MTBF), serial
     start/stop byte framing, and sampling each bit 16x to tolerate clock drift
   reference_reading: Harris & Harris (RISC-V Ed.), Ch. 3.5 (Timing & Metastability)
