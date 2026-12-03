@@ -9,14 +9,15 @@ Purpose:
   Quad Serial Peripheral Interface (QSPI) Execute-in-Place (XIP) flash,
   Memory-Mapped Input/Output (MMIO) peripheral windows,
   dual-16-bit saturating Multiply-Accumulate (Xapex MAC) accumulator,
-  and alignment or memory-access fault traps in `systems/brain/sim/oracle.py`.
+  declarative bitfield/immediate codecs (`BitField`, `ImmFormat`, `decode_imm`),
+  and alignment or memory-access fault traps in `systems/brain/sim/`.
 
 Usage:
   uv run --with pytest --with pytest-cov pytest -v \\
     --cov=systems/brain/sim --cov-fail-under=95 systems/brain/tb/test_oracle.py
 
 Invariants:
-  - Achieves >=95% line and branch coverage across `systems/brain/sim/oracle.py`.
+  - Achieves >=95% line and branch coverage across `systems/brain/sim/`.
   - Validates exact RISC-V trap causes, priority ordering (Machine External >
     Machine Software > Machine Timer, or MEIP > MSIP > MTIP), and peripheral bounds.
 """
@@ -37,83 +38,13 @@ from oracle import (  # noqa: E402 — sys.path adjusted for repo-local sim pack
     BOOT_ROM_SIZE,
     BRAM_BASE,
     BRAM_SIZE,
-    CAUSE_BREAKPOINT,
-    CAUSE_ECALL_M,
-    CAUSE_ILLEGAL_INSN,
-    CAUSE_INSN_ACCESS_FAULT,
-    CAUSE_INSN_MISALIGNED,
-    CAUSE_INT_M_EXT,
-    CAUSE_INT_M_SW,
-    CAUSE_INT_M_TIMER,
-    CAUSE_LOAD_ACCESS_FAULT,
-    CAUSE_LOAD_MISALIGNED,
-    CAUSE_STORE_ACCESS_FAULT,
-    CAUSE_STORE_MISALIGNED,
     CLINT_BASE,
-    CLINT_MTIME_HI,
-    CLINT_MTIME_LO,
-    CLINT_MTIMECMP_HI,
-    CLINT_MTIMECMP_LO,
     CLINT_SIZE,
-    CSR_MARCHID,
-    CSR_MCAUSE,
-    CSR_MCYCLE,
-    CSR_MCYCLEH,
-    CSR_MEPC,
-    CSR_MHARTID,
-    CSR_MIE,
-    CSR_MIMPID,
-    CSR_MINSTRET,
-    CSR_MINSTRETH,
-    CSR_MIP,
-    CSR_MISA,
-    CSR_MSCRATCH,
-    CSR_MSTATUS,
-    CSR_MTVAL,
-    CSR_MTVEC,
-    CSR_MVENDORID,
-    F3_ADD_SUB,
-    F3_AND,
-    F3_BEQ,
-    F3_BGE,
-    F3_BGEU,
-    F3_BLT,
-    F3_BLTU,
-    F3_BNE,
-    F3_CSRRC,
-    F3_CSRRCI,
-    F3_CSRRS,
-    F3_CSRRSI,
-    F3_CSRRW,
-    F3_CSRRWI,
-    F3_DIV,
-    F3_DIVU,
-    F3_JALR,
-    F3_LB,
-    F3_LBU,
-    F3_LH,
-    F3_LHU,
-    F3_LW,
-    F3_MUL,
-    F3_MULH,
-    F3_MULHSU,
-    F3_MULHU,
-    F3_OR,
-    F3_PRIV,
-    F3_REM,
-    F3_REMU,
-    F3_SB,
-    F3_SH,
-    F3_SLL,
-    F3_SLT,
-    F3_SLTU,
-    F3_SRL_SRA,
-    F3_SW,
-    F3_XOR,
-    F7_ALT,
-    F7_BASE,
-    F7_MULDIV,
-    FUNCT7_MASK,
+    IMM_B,
+    IMM_I,
+    IMM_J,
+    IMM_S,
+    IMM_U,
     INSN_EBREAK,
     INSN_ECALL,
     INSN_FENCE,
@@ -123,58 +54,48 @@ from oracle import (  # noqa: E402 — sys.path adjusted for repo-local sim pack
     INSN_WFI,
     INT32_MAX,
     INT32_MIN,
-    MAC_F3_ACC,
-    MAC_F3_CLR,
-    MAC_F3_GET,
-    MAC_F3_SET,
     MASK64,
     MCAUSE_CODE_MASK,
-    MIE_MEIE_BIT,
-    MIE_MSIE_BIT,
-    MIE_MTIE_BIT,
     MISA_RV32IMX,
     MMIO_STUB_BASE,
     MMIO_STUB_END,
-    MSTATUS_MIE_BIT,
-    MSTATUS_MPIE_BIT,
-    MSTATUS_MPP_M,
-    MTVEC_MODE_DIRECT,
     MTVEC_MODE_MASK,
-    MTVEC_MODE_VECTORED,
-    OPCODE_AUIPC,
-    OPCODE_BRANCH,
-    OPCODE_CUSTOM0,
-    OPCODE_JAL,
-    OPCODE_JALR,
-    OPCODE_LOAD,
-    OPCODE_LUI,
-    OPCODE_MISC_MEM,
-    OPCODE_OP,
-    OPCODE_OP_IMM,
-    OPCODE_STORE,
-    OPCODE_SYSTEM,
     QSPI_BASE,
     QSPI_SIZE,
     SDRAM_BASE,
     SDRAM_SIZE,
-    SHAMT_MASK,
     SYS_CLK_HZ,
     UART0_BASE,
-    UART0_BAUDDIV,
-    UART0_RXDATA,
     UART0_SIZE,
-    UART0_STATUS,
-    UART0_STATUS_RX_VALID,
-    UART0_STATUS_TX_EMPTY,
-    UART0_STATUS_TX_READY,
-    UART0_TXDATA,
     UART_DEFAULT_BAUD,
     UINT32_MAX,
     UINT64_MAX,
     WORD_ALIGN_MASK,
+    AluFunct3,
+    AluOp,
+    BitField,
+    BranchFunct3,
+    ClintReg,
+    Counter64,
+    CsrAddr,
+    Funct7,
+    IrqBit,
+    LoadFunct3,
+    MacFunct3,
     MemoryAccessFault,
+    MstatusBit,
+    MtvecMode,
+    MulDivFunct3,
+    Opcode,
     Oracle,
     SparseMemory,
+    StoreFunct3,
+    SystemFunct3,
+    TrapCause,
+    UartReg,
+    UartStatus,
+    asm,
+    decode_imm,
     enc_b,
     enc_i,
     enc_j,
@@ -182,7 +103,9 @@ from oracle import (  # noqa: E402 — sys.path adjusted for repo-local sim pack
     enc_r,
     enc_s,
     enc_u,
+    pack_i16,
     u32,
+    unpack_i16_pair,
 )
 
 UNIMPLEMENTED_CSR = 0x999
@@ -199,79 +122,7 @@ RESERVED_MTVEC_MODE_2 = 2
 RESERVED_MTVEC_MODE_3 = 3
 INVALID_FUNCT7 = 0x7F
 MSTATUS_RESERVED_UIE_BIT = 1 << 0
-SHAMT_WIDTH = 5
-SYSTEM_UNKNOWN_PRIV = enc_i(0x7FF, 0, F3_PRIV, 0, OPCODE_SYSTEM)
-
-
-def pack_i16(lo: int, hi: int) -> int:
-    """Pack `lo` (Bits 15..0) and `hi` (Bits 31..16) signed 16-bit lanes into a 32-bit word."""
-    return ((hi & 0xFFFF) << 16) | (lo & 0xFFFF)
-
-
-def _alu_i(funct3: int, rd: int, rs1: int, imm: int) -> int:
-    """Encode an `OPCODE_OP_IMM` instruction (`addi`, `slti`, `sltiu`, `xori`, `ori`, `andi`)."""
-    return enc_i(imm, rs1, funct3, rd, OPCODE_OP_IMM)
-
-
-def _shift_i(funct3: int, rd: int, rs1: int, shamt: int, funct7: int = F7_BASE) -> int:
-    """Encode a shift-immediate instruction (`slli`, `srli`, `srai`) with `funct7` mode bits."""
-    imm12 = ((funct7 & FUNCT7_MASK) << SHAMT_WIDTH) | (shamt & SHAMT_MASK)
-    return enc_i(imm12, rs1, funct3, rd, OPCODE_OP_IMM)
-
-
-def _alu_r(funct3: int, rd: int, rs1: int, rs2: int, funct7: int = F7_BASE) -> int:
-    """Encode an RV32I register-register arithmetic instruction (`add`, `sub`, `sll`, etc.)."""
-    return enc_r(funct7, rs2, rs1, funct3, rd, OPCODE_OP)
-
-
-def _muldiv(funct3: int, rd: int, rs1: int, rs2: int) -> int:
-    """Encode an RV32M op (`mul`, `mulh`, `mulhsu`, `mulhu`, `div`, `divu`, `rem`, `remu`)."""
-    return enc_r(F7_MULDIV, rs2, rs1, funct3, rd, OPCODE_OP)
-
-
-def _load(funct3: int, rd: int, rs1: int, offset: int) -> int:
-    """Encode a memory load instruction (`lb`, `lh`, `lw`, `lbu`, `lhu`)."""
-    return enc_i(offset, rs1, funct3, rd, OPCODE_LOAD)
-
-
-def _store(funct3: int, rs2: int, rs1: int, offset: int) -> int:
-    """Encode a memory store instruction (`sb`, `sh`, `sw`)."""
-    return enc_s(offset, rs2, rs1, funct3, OPCODE_STORE)
-
-
-def _branch(funct3: int, rs1: int, rs2: int, offset: int) -> int:
-    """Encode a B-type conditional branch (`beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`)."""
-    return enc_b(offset, rs2, rs1, funct3, OPCODE_BRANCH)
-
-
-def _jal(rd: int, offset: int) -> int:
-    """Encode a J-type direct jump-and-link (`jal`) instruction."""
-    return enc_j(offset, rd, OPCODE_JAL)
-
-
-def _jalr(rd: int, rs1: int, offset: int) -> int:
-    """Encode an I-type indirect jump-and-link (`jalr`) instruction."""
-    return enc_i(offset, rs1, F3_JALR, rd, OPCODE_JALR)
-
-
-def _lui(rd: int, upper_bits: int) -> int:
-    """Encode a `lui` instruction with `upper_bits` pre-aligned in Bits 31..12."""
-    return enc_u(upper_bits, rd, OPCODE_LUI)
-
-
-def _auipc(rd: int, upper_bits: int) -> int:
-    """Encode an `auipc` instruction with `upper_bits` pre-aligned in Bits 31..12."""
-    return enc_u(upper_bits, rd, OPCODE_AUIPC)
-
-
-def _csr_reg(funct3: int, rd: int, csr_addr: int, rs1: int) -> int:
-    """Encode a register-operand Zicsr instruction (`csrrw`, `csrrs`, `csrrc`)."""
-    return enc_i(csr_addr, rs1, funct3, rd, OPCODE_SYSTEM)
-
-
-def _csr_imm(funct3: int, rd: int, csr_addr: int, uimm: int) -> int:
-    """Encode an immediate-operand Zicsr instruction (`csrrwi`, `csrrsi`, `csrrci`)."""
-    return enc_i(csr_addr, uimm, funct3, rd, OPCODE_SYSTEM)
+SYSTEM_UNKNOWN_PRIV = enc_i(0x7FF, 0, SystemFunct3.PRIV, 0, Opcode.SYSTEM)
 
 
 def _assert_insn_trap(
@@ -309,21 +160,21 @@ def test_rv32i_alu_and_x0() -> None:
     cpu.regs[r_mask] = 0x0000_00FF
 
     prog = [
-        _alu_i(F3_ADD_SUB, rd=0, rs1=0, imm=10),
-        _alu_i(F3_ADD_SUB, rd=r_neg5, rs1=0, imm=-5),
-        _alu_i(F3_ADD_SUB, rd=r_three, rs1=0, imm=3),
-        _alu_r(F3_ADD_SUB, rd=r_add, rs1=r_neg5, rs2=r_three),
-        _alu_r(F3_ADD_SUB, rd=r_sub, rs1=r_neg5, rs2=r_three, funct7=F7_ALT),
-        _alu_r(F3_SLT, rd=r_slt, rs1=r_neg5, rs2=r_three),
-        _alu_r(F3_SLTU, rd=r_sltu, rs1=r_neg5, rs2=r_three),
-        _alu_i(F3_SLT, rd=r_slti, rs1=r_neg5, imm=-1),
-        _alu_i(F3_SLTU, rd=r_sltiu, rs1=r_neg5, imm=1),
-        _alu_i(F3_XOR, rd=r_xori, rs1=r_mask, imm=0x0F),
-        _alu_i(F3_OR, rd=r_ori, rs1=r_mask, imm=0x100),
-        _alu_i(F3_AND, rd=r_andi, rs1=r_mask, imm=0x0F),
-        _alu_r(F3_XOR, rd=r_xor, rs1=r_mask, rs2=r_three),
-        _alu_r(F3_OR, rd=r_or, rs1=r_mask, rs2=r_three),
-        _alu_r(F3_AND, rd=r_and, rs1=r_mask, rs2=r_three),
+        asm.alu_i(AluFunct3.ADD_SUB, rd=0, rs1=0, imm=10),
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_neg5, rs1=0, imm=-5),
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_three, rs1=0, imm=3),
+        asm.alu_r(AluFunct3.ADD_SUB, rd=r_add, rs1=r_neg5, rs2=r_three),
+        asm.alu_r(AluFunct3.ADD_SUB, rd=r_sub, rs1=r_neg5, rs2=r_three, funct7=Funct7.ALT),
+        asm.alu_r(AluFunct3.SLT, rd=r_slt, rs1=r_neg5, rs2=r_three),
+        asm.alu_r(AluFunct3.SLTU, rd=r_sltu, rs1=r_neg5, rs2=r_three),
+        asm.alu_i(AluFunct3.SLT, rd=r_slti, rs1=r_neg5, imm=-1),
+        asm.alu_i(AluFunct3.SLTU, rd=r_sltiu, rs1=r_neg5, imm=1),
+        asm.alu_i(AluFunct3.XOR, rd=r_xori, rs1=r_mask, imm=0x0F),
+        asm.alu_i(AluFunct3.OR, rd=r_ori, rs1=r_mask, imm=0x100),
+        asm.alu_i(AluFunct3.AND, rd=r_andi, rs1=r_mask, imm=0x0F),
+        asm.alu_r(AluFunct3.XOR, rd=r_xor, rs1=r_mask, rs2=r_three),
+        asm.alu_r(AluFunct3.OR, rd=r_or, rs1=r_mask, rs2=r_three),
+        asm.alu_r(AluFunct3.AND, rd=r_and, rs1=r_mask, rs2=r_three),
         INSN_EBREAK,
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
@@ -349,17 +200,17 @@ def test_rv32i_shifts_and_upper_immediates() -> None:
     cpu = Oracle()
     r_neg5, r_three = 1, 2
     r_srai, r_srli, r_slli, r_sll, r_srl, r_sra, r_lui, r_auipc = 8, 9, 10, 16, 18, 21, 22, 23
-    auipc_insn = _auipc(rd=r_auipc, upper_bits=0x0000_1000)
+    auipc_insn = asm.auipc(rd=r_auipc, upper_bits=0x0000_1000)
     prog = [
-        _alu_i(F3_ADD_SUB, rd=r_neg5, rs1=0, imm=-5),
-        _alu_i(F3_ADD_SUB, rd=r_three, rs1=0, imm=3),
-        _shift_i(F3_SRL_SRA, rd=r_srai, rs1=r_neg5, shamt=1, funct7=F7_ALT),
-        _shift_i(F3_SRL_SRA, rd=r_srli, rs1=r_neg5, shamt=1),
-        _shift_i(F3_SLL, rd=r_slli, rs1=r_three, shamt=2),
-        _alu_r(F3_SLL, rd=r_sll, rs1=r_slli, rs2=r_three),
-        _alu_r(F3_SRL_SRA, rd=r_srl, rs1=r_slli, rs2=r_three),
-        _alu_r(F3_SRL_SRA, rd=r_sra, rs1=r_neg5, rs2=r_three, funct7=F7_ALT),
-        _lui(rd=r_lui, upper_bits=0x1234_5000),
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_neg5, rs1=0, imm=-5),
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_three, rs1=0, imm=3),
+        asm.shift_i(AluFunct3.SRL_SRA, rd=r_srai, rs1=r_neg5, shamt=1, funct7=Funct7.ALT),
+        asm.shift_i(AluFunct3.SRL_SRA, rd=r_srli, rs1=r_neg5, shamt=1),
+        asm.shift_i(AluFunct3.SLL, rd=r_slli, rs1=r_three, shamt=2),
+        asm.alu_r(AluFunct3.SLL, rd=r_sll, rs1=r_slli, rs2=r_three),
+        asm.alu_r(AluFunct3.SRL_SRA, rd=r_srl, rs1=r_slli, rs2=r_three),
+        asm.alu_r(AluFunct3.SRL_SRA, rd=r_sra, rs1=r_neg5, rs2=r_three, funct7=Funct7.ALT),
+        asm.lui(rd=r_lui, upper_bits=0x1234_5000),
         auipc_insn,
         INSN_EBREAK,
     ]
@@ -390,13 +241,13 @@ def test_alu_wraparound_large_shifts_and_sltiu_sign_extend() -> None:
     cpu.load_words(
         BOOT_ROM_BASE,
         [
-            _alu_i(F3_ADD_SUB, rd=r_addi_w, rs1=r_max, imm=1),
-            _alu_r(F3_ADD_SUB, rd=r_add_w, rs1=r_max, rs2=r_seven),
-            _alu_r(F3_ADD_SUB, rd=r_sub_w, rs1=0, rs2=r_seven, funct7=F7_ALT),
-            _alu_r(F3_SLL, rd=r_sll, rs1=r_seven, rs2=r_sh35),
-            _alu_r(F3_SRL_SRA, rd=r_srl, rs1=r_msb, rs2=r_sh35),
-            _alu_r(F3_SRL_SRA, rd=r_sra, rs1=r_neg16, rs2=r_sh35, funct7=F7_ALT),
-            _alu_i(F3_SLTU, rd=r_sltiu, rs1=r_seven, imm=-1),  # 7 < u32(-1) -> 1
+            asm.alu_i(AluFunct3.ADD_SUB, rd=r_addi_w, rs1=r_max, imm=1),
+            asm.alu_r(AluFunct3.ADD_SUB, rd=r_add_w, rs1=r_max, rs2=r_seven),
+            asm.alu_r(AluFunct3.ADD_SUB, rd=r_sub_w, rs1=0, rs2=r_seven, funct7=Funct7.ALT),
+            asm.alu_r(AluFunct3.SLL, rd=r_sll, rs1=r_seven, rs2=r_sh35),
+            asm.alu_r(AluFunct3.SRL_SRA, rd=r_srl, rs1=r_msb, rs2=r_sh35),
+            asm.alu_r(AluFunct3.SRL_SRA, rd=r_sra, rs1=r_neg16, rs2=r_sh35, funct7=Funct7.ALT),
+            asm.alu_i(AluFunct3.SLTU, rd=r_sltiu, rs1=r_seven, imm=-1),  # 7 < u32(-1) -> 1
             INSN_EBREAK,
         ],
     )
@@ -412,7 +263,7 @@ def test_alu_wraparound_large_shifts_and_sltiu_sign_extend() -> None:
 
     # `auipc` wraps cleanly modulo 2^32 when upper_bits pushes past 0xFFFF_FFFF
     cpu.reset(reset_pc=BRAM_BASE)
-    cpu.load_words(BRAM_BASE, [_auipc(rd=r_auipc_wrap, upper_bits=0xF000_1000)])
+    cpu.load_words(BRAM_BASE, [asm.auipc(rd=r_auipc_wrap, upper_bits=0xF000_1000)])
     cpu.step()
     assert cpu.regs[r_auipc_wrap] == 0x0000_1000
 
@@ -445,15 +296,15 @@ def test_rv32m_multiplication_variants_and_truncation() -> None:
     cpu.load_words(
         BOOT_ROM_BASE,
         [
-            _muldiv(F3_MUL, rd=r_mul_lo, rs1=r_neg7, rs2=r_three),          # -7 * 3 -> -21
-            _muldiv(F3_MUL, rd=r_mul_wrap, rs1=r_pow16, rs2=r_pow16),       # 2^16 * 2^16 low = 0
-            _muldiv(F3_MULHU, rd=r_mulhu_carry, rs1=r_pow16, rs2=r_pow16),  # 2^16 * 2^16 high = 1
-            _muldiv(F3_MULH, rd=r_mulh_7, rs1=r_neg7, rs2=r_three),         # -1
-            _muldiv(F3_MULHSU, rd=r_mulhsu_7, rs1=r_neg7, rs2=r_three),     # -1
-            _muldiv(F3_MULHU, rd=r_mulhu_7, rs1=r_neg7, rs2=r_three),       # 2
-            _muldiv(F3_MULH, rd=r_mulh_edge, rs1=r_neg1, rs2=r_msb),        # (-1)*(-2^31) -> hi 0
-            _muldiv(F3_MULHSU, rd=r_mulhsu_edge, rs1=r_neg1, rs2=r_msb),    # (-1)*(+2^31) -> hi -1
-            _muldiv(F3_MULHU, rd=r_mulhu_edge, rs1=r_neg1, rs2=r_msb),      # -> 0x7FFF_FFFF
+            asm.muldiv(MulDivFunct3.MUL, rd=r_mul_lo, rs1=r_neg7, rs2=r_three),          # -7 * 3 -> -21
+            asm.muldiv(MulDivFunct3.MUL, rd=r_mul_wrap, rs1=r_pow16, rs2=r_pow16),       # 2^16 * 2^16 low = 0
+            asm.muldiv(MulDivFunct3.MULHU, rd=r_mulhu_carry, rs1=r_pow16, rs2=r_pow16),  # 2^16 * 2^16 high = 1
+            asm.muldiv(MulDivFunct3.MULH, rd=r_mulh_7, rs1=r_neg7, rs2=r_three),         # -1
+            asm.muldiv(MulDivFunct3.MULHSU, rd=r_mulhsu_7, rs1=r_neg7, rs2=r_three),     # -1
+            asm.muldiv(MulDivFunct3.MULHU, rd=r_mulhu_7, rs1=r_neg7, rs2=r_three),       # 2
+            asm.muldiv(MulDivFunct3.MULH, rd=r_mulh_edge, rs1=r_neg1, rs2=r_msb),        # (-1)*(-2^31) -> hi 0
+            asm.muldiv(MulDivFunct3.MULHSU, rd=r_mulhsu_edge, rs1=r_neg1, rs2=r_msb),    # (-1)*(+2^31) -> hi -1
+            asm.muldiv(MulDivFunct3.MULHU, rd=r_mulhu_edge, rs1=r_neg1, rs2=r_msb),      # -> 0x7FFF_FFFF
             INSN_EBREAK,
         ],
     )
@@ -491,20 +342,20 @@ def test_rv32m_division_truncation_overflow_and_div_by_zero() -> None:
     cpu.load_words(
         BOOT_ROM_BASE,
         [
-            _muldiv(F3_DIV, rd=r_div_np, rs1=r_neg7, rs2=r_pos3),   # -7 / 3 -> -2
-            _muldiv(F3_REM, rd=r_rem_np, rs1=r_neg7, rs2=r_pos3),   # -7 % 3 -> -1
-            _muldiv(F3_DIV, rd=r_div_pn, rs1=r_pos7, rs2=r_neg3),   # +7 / -3 -> -2
-            _muldiv(F3_REM, rd=r_rem_pn, rs1=r_pos7, rs2=r_neg3),   # +7 % -3 -> +1
-            _muldiv(F3_DIV, rd=r_div_nn, rs1=r_neg7, rs2=r_neg3),   # -7 / -3 -> +2
-            _muldiv(F3_REM, rd=r_rem_nn, rs1=r_neg7, rs2=r_neg3),   # -7 % -3 -> -1
-            _muldiv(F3_DIV, rd=r_div_ovf, rs1=r_imin, rs2=r_neg1),  # INT32_MIN / -1 -> INT32_MIN
-            _muldiv(F3_REM, rd=r_rem_ovf, rs1=r_imin, rs2=r_neg1),  # INT32_MIN % -1 -> 0
-            _muldiv(F3_DIV, rd=r_div0, rs1=r_neg7, rs2=r_zero),     # -7 / 0 -> -1
-            _muldiv(F3_DIVU, rd=r_divu0, rs1=r_neg7, rs2=r_zero),   # u32(-7) / 0 -> UINT32_MAX
-            _muldiv(F3_REM, rd=r_rem0, rs1=r_neg7, rs2=r_zero),     # -7 % 0 -> -7
-            _muldiv(F3_REMU, rd=r_remu0, rs1=r_neg7, rs2=r_zero),   # u32(-7) % 0 -> u32(-7)
-            _muldiv(F3_DIVU, rd=r_divu_hi, rs1=r_big_u, rs2=r_pos3),
-            _muldiv(F3_REMU, rd=r_remu_hi, rs1=r_big_u, rs2=r_pos3),
+            asm.muldiv(MulDivFunct3.DIV, rd=r_div_np, rs1=r_neg7, rs2=r_pos3),   # -7 / 3 -> -2
+            asm.muldiv(MulDivFunct3.REM, rd=r_rem_np, rs1=r_neg7, rs2=r_pos3),   # -7 % 3 -> -1
+            asm.muldiv(MulDivFunct3.DIV, rd=r_div_pn, rs1=r_pos7, rs2=r_neg3),   # +7 / -3 -> -2
+            asm.muldiv(MulDivFunct3.REM, rd=r_rem_pn, rs1=r_pos7, rs2=r_neg3),   # +7 % -3 -> +1
+            asm.muldiv(MulDivFunct3.DIV, rd=r_div_nn, rs1=r_neg7, rs2=r_neg3),   # -7 / -3 -> +2
+            asm.muldiv(MulDivFunct3.REM, rd=r_rem_nn, rs1=r_neg7, rs2=r_neg3),   # -7 % -3 -> -1
+            asm.muldiv(MulDivFunct3.DIV, rd=r_div_ovf, rs1=r_imin, rs2=r_neg1),  # INT32_MIN / -1 -> INT32_MIN
+            asm.muldiv(MulDivFunct3.REM, rd=r_rem_ovf, rs1=r_imin, rs2=r_neg1),  # INT32_MIN % -1 -> 0
+            asm.muldiv(MulDivFunct3.DIV, rd=r_div0, rs1=r_neg7, rs2=r_zero),     # -7 / 0 -> -1
+            asm.muldiv(MulDivFunct3.DIVU, rd=r_divu0, rs1=r_neg7, rs2=r_zero),   # u32(-7) / 0 -> UINT32_MAX
+            asm.muldiv(MulDivFunct3.REM, rd=r_rem0, rs1=r_neg7, rs2=r_zero),     # -7 % 0 -> -7
+            asm.muldiv(MulDivFunct3.REMU, rd=r_remu0, rs1=r_neg7, rs2=r_zero),   # u32(-7) % 0 -> u32(-7)
+            asm.muldiv(MulDivFunct3.DIVU, rd=r_divu_hi, rs1=r_big_u, rs2=r_pos3),
+            asm.muldiv(MulDivFunct3.REMU, rd=r_remu_hi, rs1=r_big_u, rs2=r_pos3),
             INSN_EBREAK,
         ],
     )
@@ -534,28 +385,28 @@ def test_conditional_branches_and_subroutine_calls() -> None:
     cpu.regs[r_neg1] = u32(-1)
     cpu.regs[r_pos1] = 1
     prog = [
-        _alu_i(F3_ADD_SUB, rd=r_sum, rs1=0, imm=0),      # 0x00: sum = 0
-        _alu_i(F3_ADD_SUB, rd=r_i, rs1=0, imm=1),        # 0x04: i = 1
-        _alu_i(F3_ADD_SUB, rd=r_limit, rs1=0, imm=6),    # 0x08: limit = 6
-        _alu_r(F3_ADD_SUB, rd=r_sum, rs1=r_sum, rs2=r_i),  # 0x0C: sum += i
-        _alu_i(F3_ADD_SUB, rd=r_i, rs1=r_i, imm=1),      # 0x10: i += 1
-        _branch(F3_BLT, rs1=r_i, rs2=r_limit, offset=-8),  # 0x14: loop -> 0x0C while i < 6
-        _branch(F3_BEQ, rs1=r_i, rs2=r_limit, offset=8),   # 0x18: `beq` 6, 6 (taken -> 0x20)
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_sum, rs1=0, imm=0),      # 0x00: sum = 0
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_i, rs1=0, imm=1),        # 0x04: i = 1
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_limit, rs1=0, imm=6),    # 0x08: limit = 6
+        asm.alu_r(AluFunct3.ADD_SUB, rd=r_sum, rs1=r_sum, rs2=r_i),  # 0x0C: sum += i
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_i, rs1=r_i, imm=1),      # 0x10: i += 1
+        asm.branch(BranchFunct3.BLT, rs1=r_i, rs2=r_limit, offset=-8),  # 0x14: loop -> 0x0C while i < 6
+        asm.branch(BranchFunct3.BEQ, rs1=r_i, rs2=r_limit, offset=8),   # 0x18: `beq` 6, 6 (taken -> 0x20)
         INSN_EBREAK,                                     # 0x1C: skipped
-        _branch(F3_BNE, rs1=r_i, rs2=r_limit, offset=8),   # 0x20: `bne` 6, 6 (untaken -> 0x24)
-        _branch(F3_BGE, rs1=r_neg1, rs2=r_pos1, offset=8),   # 0x24: untaken
-        _branch(F3_BLTU, rs1=r_neg1, rs2=r_pos1, offset=8),  # 0x28: untaken
-        _branch(F3_BGEU, rs1=r_pos1, rs2=r_neg1, offset=8),  # 0x2C: untaken
-        _branch(F3_BGE, rs1=r_pos1, rs2=r_neg1, offset=8),   # 0x30: taken -> 0x38
+        asm.branch(BranchFunct3.BNE, rs1=r_i, rs2=r_limit, offset=8),   # 0x20: `bne` 6, 6 (untaken -> 0x24)
+        asm.branch(BranchFunct3.BGE, rs1=r_neg1, rs2=r_pos1, offset=8),   # 0x24: untaken
+        asm.branch(BranchFunct3.BLTU, rs1=r_neg1, rs2=r_pos1, offset=8),  # 0x28: untaken
+        asm.branch(BranchFunct3.BGEU, rs1=r_pos1, rs2=r_neg1, offset=8),  # 0x2C: untaken
+        asm.branch(BranchFunct3.BGE, rs1=r_pos1, rs2=r_neg1, offset=8),   # 0x30: taken -> 0x38
         INSN_EBREAK,                                     # 0x34: skipped
-        _branch(F3_BLTU, rs1=r_pos1, rs2=r_neg1, offset=8),  # 0x38: taken -> 0x40
+        asm.branch(BranchFunct3.BLTU, rs1=r_pos1, rs2=r_neg1, offset=8),  # 0x38: taken -> 0x40
         INSN_EBREAK,                                     # 0x3C: skipped
-        _branch(F3_BGEU, rs1=r_neg1, rs2=r_pos1, offset=8),  # 0x40: taken -> 0x48
+        asm.branch(BranchFunct3.BGEU, rs1=r_neg1, rs2=r_pos1, offset=8),  # 0x40: taken -> 0x48
         INSN_EBREAK,                                     # 0x44: skipped
-        _jal(rd=r_link, offset=8),                       # 0x48: call 0x50 (r_link = 0x4C)
+        asm.jal(rd=r_link, offset=8),                       # 0x48: call 0x50 (r_link = 0x4C)
         INSN_EBREAK,                                     # 0x4C: halt after return
-        _alu_i(F3_ADD_SUB, rd=r_sum, rs1=r_sum, imm=100),  # 0x50: sum += 100
-        _jalr(rd=0, rs1=r_link, offset=0),               # 0x54: return -> 0x4C
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_sum, rs1=r_sum, imm=100),  # 0x50: sum += 100
+        asm.jalr(rd=0, rs1=r_link, offset=0),               # 0x54: return -> 0x4C
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
     cpu.run()
@@ -573,8 +424,8 @@ def test_large_branch_and_jal_immediate_encodings() -> None:
     branch_target_pc = branch_fwd_pc + 2052               # +0x804 -> Bit 11 = 1
     back_landing_pc = branch_target_pc - 2048             # BRAM+4 -> Bit 12 = 1 (-4096 + 2048)
     cpu.reset(reset_pc=branch_fwd_pc)
-    cpu.load_words(branch_fwd_pc, [_branch(F3_BEQ, rs1=0, rs2=0, offset=2052)])
-    cpu.load_words(branch_target_pc, [_branch(F3_BEQ, rs1=0, rs2=0, offset=-2048)])
+    cpu.load_words(branch_fwd_pc, [asm.branch(BranchFunct3.BEQ, rs1=0, rs2=0, offset=2052)])
+    cpu.load_words(branch_target_pc, [asm.branch(BranchFunct3.BEQ, rs1=0, rs2=0, offset=-2048)])
     cpu.load_words(back_landing_pc, [INSN_EBREAK])
     cpu.run(max_steps=3)
     assert cpu.halted
@@ -584,11 +435,11 @@ def test_large_branch_and_jal_immediate_encodings() -> None:
     sdram_start = SDRAM_BASE + 0x0010_0000
     jal_target = sdram_start + 0x0002_2800
     cpu.reset(reset_pc=sdram_start)
-    cpu.load_words(sdram_start, [_jal(rd=r_link_fwd, offset=0x0002_2800)])
-    cpu.load_words(jal_target, [_jal(rd=r_link_back, offset=INSN_SIZE_BYTES - 0x0002_2800)])
+    cpu.load_words(sdram_start, [asm.jal(rd=r_link_fwd, offset=0x0002_2800)])
+    cpu.load_words(jal_target, [asm.jal(rd=r_link_back, offset=INSN_SIZE_BYTES - 0x0002_2800)])
     cpu.load_words(
         sdram_start + INSN_SIZE_BYTES,
-        [_alu_i(F3_ADD_SUB, rd=r_ok, rs1=0, imm=99), INSN_EBREAK],
+        [asm.alu_i(AluFunct3.ADD_SUB, rd=r_ok, rs1=0, imm=99), INSN_EBREAK],
     )
     cpu.run(max_steps=4)
     assert cpu.halted
@@ -606,9 +457,9 @@ def test_negative_jal_jalr_offsets() -> None:
     cpu.load_words(
         BRAM_BASE,
         [
-            _jal(rd=r_fwd, offset=8),                    # step 1: 0x00 -> 0x08 (r_fwd = BRAM+4)
-            _jalr(rd=r_back, rs1=r_fwd, offset=-4),      # step 3: 0x04 -> 0x00 (r_back = BRAM+8)
-            _jal(rd=0, offset=-4),                       # step 2: 0x08 -> 0x04
+            asm.jal(rd=r_fwd, offset=8),                    # step 1: 0x00 -> 0x08 (r_fwd = BRAM+4)
+            asm.jalr(rd=r_back, rs1=r_fwd, offset=-4),      # step 3: 0x04 -> 0x00 (r_back = BRAM+8)
+            asm.jal(rd=0, offset=-4),                       # step 2: 0x08 -> 0x04
         ],
     )
     cpu.run(max_steps=3, stop_on_ebreak=False)
@@ -622,7 +473,7 @@ def test_load_bytes_and_stop_on_pc() -> None:
     cpu = Oracle()
     r_out = 10
     cpu.reset(reset_pc=BRAM_BASE)
-    insn_bytes = _alu_i(F3_ADD_SUB, rd=r_out, rs1=0, imm=37).to_bytes(4, "little")
+    insn_bytes = asm.alu_i(AluFunct3.ADD_SUB, rd=r_out, rs1=0, imm=37).to_bytes(4, "little")
     cpu.load_bytes(BRAM_BASE, insn_bytes)
     cpu.run(stop_on_pc=BRAM_BASE + INSN_SIZE_BYTES)
     assert cpu.regs[r_out] == 37
@@ -643,22 +494,22 @@ def test_memory_loads_stores_and_mmio_stub() -> None:
 
     # Little-endian bytes at SDRAM+0x1000: `sw` 0 -> `sh` 0x80FF at +2 -> `sb` 0xFF at +1
     prog = [
-        _store(F3_SW, rs2=r_val, rs1=r_bram, offset=-8),
-        _load(F3_LB, rd=r_lb, rs1=r_bram, offset=-8),
-        _load(F3_LBU, rd=r_lbu, rs1=r_bram, offset=-8),
-        _load(F3_LH, rd=r_lh, rs1=r_bram, offset=-8),
-        _load(F3_LHU, rd=r_lhu, rs1=r_bram, offset=-8),
-        _store(F3_SW, rs2=0, rs1=r_sdram, offset=0),
-        _store(F3_SH, rs2=r_val, rs1=r_sdram, offset=2),
-        _load(F3_LHU, rd=r_sh_lhu, rs1=r_sdram, offset=2),
-        _store(F3_SB, rs2=r_val, rs1=r_sdram, offset=1),
-        _load(F3_LW, rd=r_mixed_lw, rs1=r_sdram, offset=0),
-        _store(F3_SW, rs2=r_val, rs1=r_stub, offset=0),
-        _load(F3_LW, rd=r_stub_lw, rs1=r_stub, offset=0),
-        _store(F3_SB, rs2=r_val, rs1=r_stub_hi, offset=0),
-        _load(F3_LB, rd=r_stub_lb, rs1=r_stub_hi, offset=0),
-        _store(F3_SH, rs2=r_val, rs1=r_stub_hi, offset=2),
-        _load(F3_LH, rd=r_stub_lh, rs1=r_stub_hi, offset=2),
+        asm.store(StoreFunct3.SW, rs2=r_val, rs1=r_bram, offset=-8),
+        asm.load(LoadFunct3.LB, rd=r_lb, rs1=r_bram, offset=-8),
+        asm.load(LoadFunct3.LBU, rd=r_lbu, rs1=r_bram, offset=-8),
+        asm.load(LoadFunct3.LH, rd=r_lh, rs1=r_bram, offset=-8),
+        asm.load(LoadFunct3.LHU, rd=r_lhu, rs1=r_bram, offset=-8),
+        asm.store(StoreFunct3.SW, rs2=0, rs1=r_sdram, offset=0),
+        asm.store(StoreFunct3.SH, rs2=r_val, rs1=r_sdram, offset=2),
+        asm.load(LoadFunct3.LHU, rd=r_sh_lhu, rs1=r_sdram, offset=2),
+        asm.store(StoreFunct3.SB, rs2=r_val, rs1=r_sdram, offset=1),
+        asm.load(LoadFunct3.LW, rd=r_mixed_lw, rs1=r_sdram, offset=0),
+        asm.store(StoreFunct3.SW, rs2=r_val, rs1=r_stub, offset=0),
+        asm.load(LoadFunct3.LW, rd=r_stub_lw, rs1=r_stub, offset=0),
+        asm.store(StoreFunct3.SB, rs2=r_val, rs1=r_stub_hi, offset=0),
+        asm.load(LoadFunct3.LB, rd=r_stub_lb, rs1=r_stub_hi, offset=0),
+        asm.store(StoreFunct3.SH, rs2=r_val, rs1=r_stub_hi, offset=2),
+        asm.load(LoadFunct3.LH, rd=r_stub_lh, rs1=r_stub_hi, offset=2),
         INSN_EBREAK,
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
@@ -713,7 +564,7 @@ def test_memory_region_bounds_and_qspi_xip_exec() -> None:
     # Read and execute directly from the external QSPI XIP flash window at its last valid word
     qspi_last_word = QSPI_BASE + QSPI_SIZE - INSN_SIZE_BYTES
     cpu.reset(reset_pc=qspi_last_word)
-    cpu.load_words(qspi_last_word, [_alu_i(F3_ADD_SUB, rd=r_qspi, rs1=0, imm=77)])
+    cpu.load_words(qspi_last_word, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_qspi, rs1=0, imm=77)])
     assert cpu.step().trap_cause is None
     assert cpu.regs[r_qspi] == 77
 
@@ -726,14 +577,14 @@ def test_memory_region_bounds_and_qspi_xip_exec() -> None:
 @pytest.mark.parametrize(
     ("insn", "base_addr", "expected_mtval", "expected_cause"),
     [
-        pytest.param(_load(F3_LW, rd=2, rs1=1, offset=0), BRAM_BASE + 1, BRAM_BASE + 1, CAUSE_LOAD_MISALIGNED, id="lw-misalign"),
-        pytest.param(_load(F3_LH, rd=2, rs1=1, offset=1), BRAM_BASE, BRAM_BASE + 1, CAUSE_LOAD_MISALIGNED, id="lh-offset1-misalign"),
-        pytest.param(_store(F3_SH, rs2=2, rs1=1, offset=1), BRAM_BASE, BRAM_BASE + 1, CAUSE_STORE_MISALIGNED, id="sh-offset1-misalign"),
-        pytest.param(_store(F3_SW, rs2=2, rs1=1, offset=0), BRAM_BASE + 2, BRAM_BASE + 2, CAUSE_STORE_MISALIGNED, id="sw-misalign"),
-        pytest.param(_load(F3_LW, rd=2, rs1=1, offset=0), UNMAPPED_BUS_ADDR, UNMAPPED_BUS_ADDR, CAUSE_LOAD_ACCESS_FAULT, id="lw-unmapped"),
-        pytest.param(_store(F3_SW, rs2=2, rs1=1, offset=0), BOOT_ROM_BASE, BOOT_ROM_BASE, CAUSE_STORE_ACCESS_FAULT, id="sw-rom-ro"),
-        pytest.param(_store(F3_SW, rs2=2, rs1=1, offset=0), QSPI_BASE, QSPI_BASE, CAUSE_STORE_ACCESS_FAULT, id="sw-qspi-ro"),
-        pytest.param(_store(F3_SW, rs2=2, rs1=1, offset=0), UNMAPPED_BUS_ADDR, UNMAPPED_BUS_ADDR, CAUSE_STORE_ACCESS_FAULT, id="sw-unmapped"),
+        pytest.param(asm.load(LoadFunct3.LW, rd=2, rs1=1, offset=0), BRAM_BASE + 1, BRAM_BASE + 1, TrapCause.LOAD_MISALIGNED, id="lw-misalign"),
+        pytest.param(asm.load(LoadFunct3.LH, rd=2, rs1=1, offset=1), BRAM_BASE, BRAM_BASE + 1, TrapCause.LOAD_MISALIGNED, id="lh-offset1-misalign"),
+        pytest.param(asm.store(StoreFunct3.SH, rs2=2, rs1=1, offset=1), BRAM_BASE, BRAM_BASE + 1, TrapCause.STORE_MISALIGNED, id="sh-offset1-misalign"),
+        pytest.param(asm.store(StoreFunct3.SW, rs2=2, rs1=1, offset=0), BRAM_BASE + 2, BRAM_BASE + 2, TrapCause.STORE_MISALIGNED, id="sw-misalign"),
+        pytest.param(asm.load(LoadFunct3.LW, rd=2, rs1=1, offset=0), UNMAPPED_BUS_ADDR, UNMAPPED_BUS_ADDR, TrapCause.LOAD_ACCESS_FAULT, id="lw-unmapped"),
+        pytest.param(asm.store(StoreFunct3.SW, rs2=2, rs1=1, offset=0), BOOT_ROM_BASE, BOOT_ROM_BASE, TrapCause.STORE_ACCESS_FAULT, id="sw-rom-ro"),
+        pytest.param(asm.store(StoreFunct3.SW, rs2=2, rs1=1, offset=0), QSPI_BASE, QSPI_BASE, TrapCause.STORE_ACCESS_FAULT, id="sw-qspi-ro"),
+        pytest.param(asm.store(StoreFunct3.SW, rs2=2, rs1=1, offset=0), UNMAPPED_BUS_ADDR, UNMAPPED_BUS_ADDR, TrapCause.STORE_ACCESS_FAULT, id="sw-unmapped"),
     ],
 )
 def test_load_store_alignment_and_ro_traps(
@@ -757,9 +608,9 @@ def test_step_trace_store_load_and_misalign_payloads() -> None:
     r_base, r_val, r_lb, r_lh = 1, 2, 3, 4
     cpu.regs[r_base] = BRAM_BASE
     cpu.regs[r_val] = 0x1234_80FF
-    sb_insn = _store(F3_SB, rs2=r_val, rs1=r_base, offset=0)
-    lb_insn = _load(F3_LB, rd=r_lb, rs1=r_base, offset=0)
-    lh_insn = _load(F3_LH, rd=r_lh, rs1=r_base, offset=1)
+    sb_insn = asm.store(StoreFunct3.SB, rs2=r_val, rs1=r_base, offset=0)
+    lb_insn = asm.load(LoadFunct3.LB, rd=r_lb, rs1=r_base, offset=0)
+    lh_insn = asm.load(LoadFunct3.LH, rd=r_lh, rs1=r_base, offset=1)
     cpu.load_words(BOOT_ROM_BASE, [sb_insn, lb_insn, lh_insn])
 
     t_sb, t_lb, t_lh = cpu.step(), cpu.step(), cpu.step()
@@ -772,7 +623,7 @@ def test_step_trace_store_load_and_misalign_payloads() -> None:
     assert t_lb.rd_val == UINT32_MAX
     assert t_lb.mem_val == UINT32_MAX
     assert not t_lb.mem_write
-    assert t_lh.trap_cause == CAUSE_LOAD_MISALIGNED
+    assert t_lh.trap_cause == TrapCause.LOAD_MISALIGNED
     assert cpu.mtval == BRAM_BASE + 1
 
 
@@ -781,9 +632,9 @@ def test_jalr_bit0_snap_and_untaken_misaligned_branch() -> None:
     cpu = Oracle()
     r_link_ptr = 2
     cpu.regs[r_link_ptr] = BRAM_BASE
-    cpu.load_words(BOOT_ROM_BASE, [_jalr(rd=r_link_ptr, rs1=r_link_ptr, offset=1)])
+    cpu.load_words(BOOT_ROM_BASE, [asm.jalr(rd=r_link_ptr, rs1=r_link_ptr, offset=1)])
     # Untaken branch with misaligned offset=2 must not trap because alignment applies when taken
-    cpu.load_words(BRAM_BASE, [_branch(F3_BNE, rs1=0, rs2=0, offset=2), INSN_EBREAK])
+    cpu.load_words(BRAM_BASE, [asm.branch(BranchFunct3.BNE, rs1=0, rs2=0, offset=2), INSN_EBREAK])
     traces = cpu.run(max_steps=2, stop_on_ebreak=False)
     assert len(traces) == 2
     assert traces[1].trap_cause is None
@@ -801,8 +652,8 @@ def test_sparse_memory_4kb_page_crossing() -> None:
     cpu.load_words(
         BOOT_ROM_BASE,
         [
-            _load(F3_LHU, rd=r_lo, rs1=r_ptr, offset=0),
-            _load(F3_LHU, rd=r_hi, rs1=r_ptr, offset=2),
+            asm.load(LoadFunct3.LHU, rd=r_lo, rs1=r_ptr, offset=0),
+            asm.load(LoadFunct3.LHU, rd=r_hi, rs1=r_ptr, offset=2),
             INSN_EBREAK,
         ],
     )
@@ -817,18 +668,18 @@ def _clint_ecall_handler() -> list[int]:
     r_timer_cause, r_clint, r_clint_max, r_cause, r_scratch, r_done = 21, 22, 23, 25, 26, 20
     # Timer branch skips 7 synchronous ecall instructions (8 * 4 = 32 bytes)
     return [
-        _csr_reg(F3_CSRRS, rd=r_cause, csr_addr=CSR_MCAUSE, rs1=0),
-        _branch(F3_BEQ, rs1=r_cause, rs2=r_timer_cause, offset=8 * INSN_SIZE_BYTES),
-        _csr_reg(F3_CSRRS, rd=r_scratch, csr_addr=CSR_MSCRATCH, rs1=0),
-        _alu_i(F3_ADD_SUB, rd=r_scratch, rs1=r_scratch, imm=1),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MSCRATCH, rs1=r_scratch),
-        _csr_reg(F3_CSRRS, rd=r_scratch, csr_addr=CSR_MEPC, rs1=0),
-        _alu_i(F3_ADD_SUB, rd=r_scratch, rs1=r_scratch, imm=INSN_SIZE_BYTES),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MEPC, rs1=r_scratch),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_cause, csr_addr=CsrAddr.MCAUSE, rs1=0),
+        asm.branch(BranchFunct3.BEQ, rs1=r_cause, rs2=r_timer_cause, offset=8 * INSN_SIZE_BYTES),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_scratch, csr_addr=CsrAddr.MSCRATCH, rs1=0),
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_scratch, rs1=r_scratch, imm=1),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MSCRATCH, rs1=r_scratch),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_scratch, csr_addr=CsrAddr.MEPC, rs1=0),
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_scratch, rs1=r_scratch, imm=INSN_SIZE_BYTES),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MEPC, rs1=r_scratch),
         INSN_MRET,
-        _store(F3_SW, rs2=r_clint_max, rs1=r_clint, offset=CLINT_MTIMECMP_LO),
-        _store(F3_SW, rs2=r_clint_max, rs1=r_clint, offset=CLINT_MTIMECMP_HI),
-        _alu_i(F3_ADD_SUB, rd=r_done, rs1=0, imm=0x123),
+        asm.store(StoreFunct3.SW, rs2=r_clint_max, rs1=r_clint, offset=ClintReg.MTIMECMP_LO),
+        asm.store(StoreFunct3.SW, rs2=r_clint_max, rs1=r_clint, offset=ClintReg.MTIMECMP_HI),
+        asm.alu_i(AluFunct3.ADD_SUB, rd=r_done, rs1=0, imm=0x123),
         INSN_MRET,
     ]
 
@@ -838,7 +689,7 @@ def test_clint_timer_interrupt_and_ecall_handler() -> None:
     cpu = Oracle()
     handler_addr = BRAM_BASE
     r_done, r_timer_cause, r_clint, r_clint_max = 20, 21, 22, 23
-    cpu.regs[r_timer_cause] = CAUSE_INT_M_TIMER
+    cpu.regs[r_timer_cause] = TrapCause.INT_M_TIMER
     cpu.regs[r_clint] = CLINT_BASE
     cpu.regs[r_clint_max] = UINT32_MAX
     cpu.load_words(handler_addr, _clint_ecall_handler())
@@ -847,21 +698,21 @@ def test_clint_timer_interrupt_and_ecall_handler() -> None:
     cpu.regs[r_mtvec] = handler_addr
     cpu.regs[r_main_clint] = CLINT_BASE
     cpu.regs[r_alarm] = 30
-    cpu.regs[r_mie] = MIE_MTIE_BIT
-    cpu.regs[r_mstatus] = MSTATUS_MIE_BIT
+    cpu.regs[r_mie] = IrqBit.MTIE
+    cpu.regs[r_mstatus] = MstatusBit.MIE
     cpu.regs[r_target] = 0x123
 
     cpu.load_words(
         BOOT_ROM_BASE,
         [
-            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MTVEC, rs1=r_mtvec),
-            _store(F3_SW, rs2=0, rs1=r_main_clint, offset=CLINT_MTIMECMP_HI),
-            _store(F3_SW, rs2=r_alarm, rs1=r_main_clint, offset=CLINT_MTIMECMP_LO),
-            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIE, rs1=r_mie),
-            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MSTATUS, rs1=r_mstatus),
+            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MTVEC, rs1=r_mtvec),
+            asm.store(StoreFunct3.SW, rs2=0, rs1=r_main_clint, offset=ClintReg.MTIMECMP_HI),
+            asm.store(StoreFunct3.SW, rs2=r_alarm, rs1=r_main_clint, offset=ClintReg.MTIMECMP_LO),
+            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIE, rs1=r_mie),
+            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MSTATUS, rs1=r_mstatus),
             INSN_ECALL,
-            _alu_i(F3_ADD_SUB, rd=r_spins, rs1=r_spins, imm=1),
-            _branch(F3_BNE, rs1=r_done, rs2=r_target, offset=-INSN_SIZE_BYTES),
+            asm.alu_i(AluFunct3.ADD_SUB, rd=r_spins, rs1=r_spins, imm=1),
+            asm.branch(BranchFunct3.BNE, rs1=r_done, rs2=r_target, offset=-INSN_SIZE_BYTES),
             INSN_EBREAK,
         ],
     )
@@ -871,29 +722,30 @@ def test_clint_timer_interrupt_and_ecall_handler() -> None:
     assert cpu.mscratch == 1
     assert cpu.regs[r_spins] == 8
     assert cpu.regs[r_done] == 0x123
-    assert any(t.trap_cause == CAUSE_ECALL_M for t in traces)
-    assert any(t.interrupt and t.trap_cause == CAUSE_INT_M_TIMER for t in traces)
+    assert any(t.trap_cause == TrapCause.ECALL_M for t in traces)
+    assert any(t.interrupt and t.trap_cause == TrapCause.INT_M_TIMER for t in traces)
     assert cpu.mcycle > cpu.minstret
 
 
 @pytest.mark.parametrize(
     ("irq_bit", "cause"),
     [
-        (MIE_MTIE_BIT, CAUSE_INT_M_TIMER),
-        (MIE_MSIE_BIT, CAUSE_INT_M_SW),
-        (MIE_MEIE_BIT, CAUSE_INT_M_EXT),
+        (IrqBit.MTIE, TrapCause.INT_M_TIMER),
+        (IrqBit.MSIE, TrapCause.INT_M_SW),
+        (IrqBit.MEIE, TrapCause.INT_M_EXT),
     ],
 )
 def test_vectored_mtvec_dispatch(irq_bit: int, cause: int) -> None:
     """Verify vectored `mtvec` interrupt slot jump addresses and saved trap CSRs."""
     cpu = Oracle()
-    cpu.mtvec = BRAM_BASE | MTVEC_MODE_VECTORED
+    cpu.mtvec = BRAM_BASE | MtvecMode.VECTORED
     cpu.mie = irq_bit
-    cpu.mstatus = MSTATUS_MIE_BIT
-    if irq_bit == MIE_MTIE_BIT:
+    cpu.mstatus = MstatusBit.MIE
+    if irq_bit == IrqBit.MTIE:
         cpu.mtimecmp = 0
     else:
         cpu.mip_sw_ext = irq_bit
+        assert cpu.mip_sw_ext == irq_bit
     tr_irq = cpu.step()
     assert tr_irq.interrupt
     assert tr_irq.insn == 0
@@ -901,32 +753,32 @@ def test_vectored_mtvec_dispatch(irq_bit: int, cause: int) -> None:
     assert cpu.mcause == cause
     assert cpu.mepc == BOOT_ROM_BASE
     assert cpu.mtval == 0
-    assert cpu.mstatus == (MSTATUS_MPIE_BIT | MSTATUS_MPP_M)
+    assert cpu.mstatus == (MstatusBit.MPIE | MstatusBit.MPP_M)
 
 
 def test_vectored_mtvec_sync_ecall_fallback() -> None:
     """Verify synchronous `ecall` still jumps to `mtvec` base when vectored mode is enabled."""
     cpu = Oracle()
-    cpu.mtvec = BRAM_BASE | MTVEC_MODE_VECTORED
+    cpu.mtvec = BRAM_BASE | MtvecMode.VECTORED
     cpu.load_words(BOOT_ROM_BASE, [INSN_ECALL])
     tr_ecall = cpu.step()
     assert not tr_ecall.interrupt
-    assert tr_ecall.trap_cause == CAUSE_ECALL_M
+    assert tr_ecall.trap_cause == TrapCause.ECALL_M
     assert tr_ecall.next_pc == BRAM_BASE
-    assert cpu.mcause == CAUSE_ECALL_M
+    assert cpu.mcause == TrapCause.ECALL_M
     assert cpu.mepc == BOOT_ROM_BASE
 
 
 def test_interrupt_masking_and_64bit_timer_threshold() -> None:
-    """Verify `MSTATUS_MIE_BIT`/`mie` masking, 64-bit threshold, and `ebreak` + `mret`."""
+    """Verify `MstatusBit.MIE`/`mie` masking, 64-bit threshold, and `ebreak` + `mret`."""
     cpu = Oracle()
     r_out, r_ok = 10, 1
-    for mstatus_val, mie_val in [(0, MIE_MTIE_BIT), (MSTATUS_MIE_BIT, 0)]:
+    for mstatus_val, mie_val in [(0, IrqBit.MTIE), (MstatusBit.MIE, 0)]:
         cpu.reset(reset_pc=BOOT_ROM_BASE)
         cpu.mstatus = mstatus_val
         cpu.mie = mie_val
         cpu.mtimecmp = 0
-        cpu.load_words(BOOT_ROM_BASE, [_alu_i(F3_ADD_SUB, rd=r_out, rs1=0, imm=42)])
+        cpu.load_words(BOOT_ROM_BASE, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_out, rs1=0, imm=42)])
         tr_suppressed = cpu.step()
         assert tr_suppressed.trap_cause is None
         assert cpu.regs[r_out] == 42
@@ -934,50 +786,50 @@ def test_interrupt_masking_and_64bit_timer_threshold() -> None:
     # Exact 64-bit Bit-63 threshold: timer preempts `ebreak` pre-fetch, handler runs `mret` back
     cpu.reset(reset_pc=BOOT_ROM_BASE)
     cpu.mtvec = BRAM_BASE
-    cpu.mstatus = MSTATUS_MIE_BIT
-    cpu.mie = MIE_MTIE_BIT
+    cpu.mstatus = MstatusBit.MIE
+    cpu.mie = IrqBit.MTIE
     cpu.mtimecmp = 0x8000_0000_0000_0005
     cpu.mtime = cpu.mtimecmp - 2
     r_clint, r_max = 2, 3
     cpu.regs[r_clint] = CLINT_BASE
     cpu.regs[r_max] = UINT32_MAX
-    cpu.load_words(BOOT_ROM_BASE, [_alu_i(F3_ADD_SUB, rd=r_ok, rs1=0, imm=7), INSN_EBREAK])
+    cpu.load_words(BOOT_ROM_BASE, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_ok, rs1=0, imm=7), INSN_EBREAK])
     cpu.load_words(
         BRAM_BASE,
-        [_store(F3_SW, rs2=r_max, rs1=r_clint, offset=CLINT_MTIMECMP_HI), INSN_MRET],
+        [asm.store(StoreFunct3.SW, rs2=r_max, rs1=r_clint, offset=ClintReg.MTIMECMP_HI), INSN_MRET],
     )
     assert cpu.step().trap_cause is None
     assert cpu.regs[r_ok] == 7
     tr_irq = cpu.step()
-    assert tr_irq.trap_cause == CAUSE_INT_M_TIMER
+    assert tr_irq.trap_cause == TrapCause.INT_M_TIMER
     assert not cpu.halted
     assert cpu.mepc == BOOT_ROM_BASE + INSN_SIZE_BYTES
     cpu.run(max_steps=5)
     assert cpu.halted
-    assert cpu.mcause == CAUSE_BREAKPOINT
+    assert cpu.mcause == TrapCause.BREAKPOINT
 
 
 @pytest.mark.parametrize(
     ("mie_mask", "expected_cause"),
     [
-        (MIE_MEIE_BIT | MIE_MSIE_BIT | MIE_MTIE_BIT, CAUSE_INT_M_EXT),
-        (MIE_MSIE_BIT | MIE_MTIE_BIT, CAUSE_INT_M_SW),
+        (IrqBit.MEIE | IrqBit.MSIE | IrqBit.MTIE, TrapCause.INT_M_EXT),
+        (IrqBit.MSIE | IrqBit.MTIE, TrapCause.INT_M_SW),
     ],
 )
 def test_interrupt_priority_and_masked_fallthrough(mie_mask: int, expected_cause: int) -> None:
-    """Verify External > Software > Timer priority and masked fallthrough via `CSR_MIP`."""
+    """Verify External > Software > Timer priority and masked fallthrough via `CsrAddr.MIP`."""
     r_mip, r_mie, r_mstatus = 1, 2, 3
     cpu = Oracle()
-    cpu.regs[r_mip] = MIE_MEIE_BIT | MIE_MSIE_BIT
+    cpu.regs[r_mip] = IrqBit.MEIE | IrqBit.MSIE
     cpu.regs[r_mie] = mie_mask
-    cpu.regs[r_mstatus] = MSTATUS_MIE_BIT
+    cpu.regs[r_mstatus] = MstatusBit.MIE
     cpu.mtimecmp = 0
     cpu.load_words(
         BOOT_ROM_BASE,
         [
-            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIP, rs1=r_mip),
-            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIE, rs1=r_mie),
-            _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MSTATUS, rs1=r_mstatus),
+            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIP, rs1=r_mip),
+            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIE, rs1=r_mie),
+            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MSTATUS, rs1=r_mstatus),
         ],
     )
     cpu.run(max_steps=3, stop_on_ebreak=False)
@@ -987,7 +839,7 @@ def test_interrupt_priority_and_masked_fallthrough(mie_mask: int, expected_cause
     assert cpu.mcause == expected_cause
     assert cpu.mtval == 0
     assert cpu.mepc == BOOT_ROM_BASE + 3 * INSN_SIZE_BYTES
-    assert cpu.mstatus == (MSTATUS_MPIE_BIT | MSTATUS_MPP_M)
+    assert cpu.mstatus == (MstatusBit.MPIE | MstatusBit.MPP_M)
 
 
 def test_zicsr_immediate_variants_and_rd_eq_rs1_swap() -> None:
@@ -997,14 +849,14 @@ def test_zicsr_immediate_variants_and_rd_eq_rs1_swap() -> None:
     cpu.regs[r_swap] = 0xAA
     cpu.regs[r_pat] = 0x55
     prog = [
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MCAUSE, rs1=r_pat),
-        _csr_reg(F3_CSRRS, rd=r_cause, csr_addr=CSR_MCAUSE, rs1=0),
-        _csr_reg(F3_CSRRW, rd=r_swap, csr_addr=CSR_MSCRATCH, rs1=r_swap),  # preserves pre-write x1
-        _csr_imm(F3_CSRRWI, rd=r_cwr, csr_addr=CSR_MSCRATCH, uimm=0x0A),
-        _csr_imm(F3_CSRRSI, rd=r_csi, csr_addr=CSR_MSCRATCH, uimm=0x05),
-        _csr_imm(F3_CSRRCI, rd=r_cci, csr_addr=CSR_MSCRATCH, uimm=0x03),
-        _csr_imm(F3_CSRRSI, rd=r_ro_i, csr_addr=CSR_MISA, uimm=0),         # uimm=0 reads `misa`
-        _csr_imm(F3_CSRRCI, rd=r_ro_c, csr_addr=CSR_MISA, uimm=0),         # `csrrci` uimm=0 safe
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MCAUSE, rs1=r_pat),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_cause, csr_addr=CsrAddr.MCAUSE, rs1=0),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=r_swap, csr_addr=CsrAddr.MSCRATCH, rs1=r_swap),  # preserves pre-write x1
+        asm.csr_imm(SystemFunct3.CSRRWI, rd=r_cwr, csr_addr=CsrAddr.MSCRATCH, uimm=0x0A),
+        asm.csr_imm(SystemFunct3.CSRRSI, rd=r_csi, csr_addr=CsrAddr.MSCRATCH, uimm=0x05),
+        asm.csr_imm(SystemFunct3.CSRRCI, rd=r_cci, csr_addr=CsrAddr.MSCRATCH, uimm=0x03),
+        asm.csr_imm(SystemFunct3.CSRRSI, rd=r_ro_i, csr_addr=CsrAddr.MISA, uimm=0),         # uimm=0 reads `misa`
+        asm.csr_imm(SystemFunct3.CSRRCI, rd=r_ro_c, csr_addr=CsrAddr.MISA, uimm=0),         # `csrrci` uimm=0 safe
         INSN_EBREAK,
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
@@ -1030,21 +882,21 @@ def test_zicsr_csrrc_mtval_mip_and_counters() -> None:
     cpu.regs[r_03] = 0x03
     # Index 6 sets `mcycle=0x0F`; index 7 ticks to 0x10; index 8 reads pre-retire `mcycle` (0x11)
     prog = [
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MSCRATCH, rs1=r_0f),
-        _csr_reg(F3_CSRRC, rd=r_csrrc, csr_addr=CSR_MSCRATCH, rs1=r_03),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MTVAL, rs1=r_0f),
-        _csr_reg(F3_CSRRS, rd=r_mtval, csr_addr=CSR_MTVAL, rs1=0),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIP, rs1=0),
-        _csr_reg(F3_CSRRS, rd=r_mip, csr_addr=CSR_MIP, rs1=0),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MCYCLE, rs1=r_0f),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MCYCLEH, rs1=r_03),
-        _csr_reg(F3_CSRRS, rd=r_cyc_lo, csr_addr=CSR_MCYCLE, rs1=0),
-        _csr_reg(F3_CSRRS, rd=r_cyc_hi, csr_addr=CSR_MCYCLEH, rs1=0),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MINSTRET, rs1=r_0f),        # suppresses +1 this step
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MINSTRETH, rs1=r_03),       # suppresses +1 this step
-        _csr_reg(F3_CSRRS, rd=r_ret_lo, csr_addr=CSR_MINSTRET, rs1=0),
-        _csr_reg(F3_CSRRS, rd=r_ret_hi, csr_addr=CSR_MINSTRETH, rs1=0),
-        _csr_imm(F3_CSRRWI, rd=r_ret_wi, csr_addr=CSR_MINSTRET, uimm=5),  # uimm write suppresses +1
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MSCRATCH, rs1=r_0f),
+        asm.csr_reg(SystemFunct3.CSRRC, rd=r_csrrc, csr_addr=CsrAddr.MSCRATCH, rs1=r_03),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MTVAL, rs1=r_0f),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_mtval, csr_addr=CsrAddr.MTVAL, rs1=0),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIP, rs1=0),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_mip, csr_addr=CsrAddr.MIP, rs1=0),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MCYCLE, rs1=r_0f),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MCYCLEH, rs1=r_03),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_cyc_lo, csr_addr=CsrAddr.MCYCLE, rs1=0),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_cyc_hi, csr_addr=CsrAddr.MCYCLEH, rs1=0),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MINSTRET, rs1=r_0f),        # suppresses +1 this step
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MINSTRETH, rs1=r_03),       # suppresses +1 this step
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_ret_lo, csr_addr=CsrAddr.MINSTRET, rs1=0),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_ret_hi, csr_addr=CsrAddr.MINSTRETH, rs1=0),
+        asm.csr_imm(SystemFunct3.CSRRWI, rd=r_ret_wi, csr_addr=CsrAddr.MINSTRET, uimm=5),  # uimm write suppresses +1
         INSN_EBREAK,
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
@@ -1070,14 +922,14 @@ def test_clint_lo_hi_register_reads_and_writes() -> None:
     cpu.regs[r_03] = 0x03
     cpu.regs[r_clint] = CLINT_BASE
     cpu.mtimecmp = 0x1122_3344_5566_7788
-    # Store `CLINT_MTIME_LO=0x0F`, store `CLINT_MTIME_HI` ticks to 0x10, load ticks to 0x11
+    # Store `ClintReg.MTIME_LO=0x0F`, store `ClintReg.MTIME_HI` ticks to 0x10, load ticks to 0x11
     prog = [
-        _store(F3_SW, rs2=r_0f, rs1=r_clint, offset=CLINT_MTIME_LO),
-        _store(F3_SW, rs2=r_03, rs1=r_clint, offset=CLINT_MTIME_HI),
-        _load(F3_LW, rd=r_mt_lo, rs1=r_clint, offset=CLINT_MTIME_LO),
-        _load(F3_LW, rd=r_mt_hi, rs1=r_clint, offset=CLINT_MTIME_HI),
-        _load(F3_LW, rd=r_cmp_lo, rs1=r_clint, offset=CLINT_MTIMECMP_LO),
-        _load(F3_LW, rd=r_cmp_hi, rs1=r_clint, offset=CLINT_MTIMECMP_HI),
+        asm.store(StoreFunct3.SW, rs2=r_0f, rs1=r_clint, offset=ClintReg.MTIME_LO),
+        asm.store(StoreFunct3.SW, rs2=r_03, rs1=r_clint, offset=ClintReg.MTIME_HI),
+        asm.load(LoadFunct3.LW, rd=r_mt_lo, rs1=r_clint, offset=ClintReg.MTIME_LO),
+        asm.load(LoadFunct3.LW, rd=r_mt_hi, rs1=r_clint, offset=ClintReg.MTIME_HI),
+        asm.load(LoadFunct3.LW, rd=r_cmp_lo, rs1=r_clint, offset=ClintReg.MTIMECMP_LO),
+        asm.load(LoadFunct3.LW, rd=r_cmp_hi, rs1=r_clint, offset=ClintReg.MTIMECMP_HI),
         INSN_EBREAK,
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
@@ -1101,19 +953,19 @@ def test_counter_carry_and_64bit_rollover() -> None:
     cpu.mtime = UINT32_MAX
     cpu.mcycle = UINT32_MAX
     cpu.minstret = UINT32_MAX
-    cpu.load_words(BOOT_ROM_BASE, [_alu_i(F3_ADD_SUB, rd=r_tmp, rs1=0, imm=1)])
+    cpu.load_words(BOOT_ROM_BASE, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_tmp, rs1=0, imm=1)])
     cpu.step()
     assert cpu.mtime == 0x1_0000_0000
     assert cpu.mcycle == 0x1_0000_0000
     assert cpu.minstret == 0x1_0000_0000
-    assert cpu.read_u32(CLINT_BASE + CLINT_MTIME_LO) == 0
-    assert cpu.read_u32(CLINT_BASE + CLINT_MTIME_HI) == 1
+    assert cpu.read_u32(CLINT_BASE + ClintReg.MTIME_LO) == 0
+    assert cpu.read_u32(CLINT_BASE + ClintReg.MTIME_HI) == 1
 
     cpu.reset(reset_pc=BOOT_ROM_BASE)
     cpu.mtime = MASK64
     cpu.mcycle = MASK64
     cpu.minstret = MASK64
-    cpu.load_words(BOOT_ROM_BASE, [_alu_i(F3_ADD_SUB, rd=r_tmp, rs1=0, imm=1)])
+    cpu.load_words(BOOT_ROM_BASE, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_tmp, rs1=0, imm=1)])
     cpu.step()
     assert cpu.mtime == 0
     assert cpu.mcycle == 0
@@ -1128,40 +980,40 @@ def test_csr_warl_masks_and_mret_stack() -> None:
     cpu.regs[r_mode2] = BRAM_BASE | RESERVED_MTVEC_MODE_2
     cpu.regs[r_mode3] = BRAM_BASE | RESERVED_MTVEC_MODE_3
     prog = [
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MSTATUS, rs1=r_all1),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIE, rs1=r_all1),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MEPC, rs1=r_all1),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MSTATUS, rs1=r_all1),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIE, rs1=r_all1),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MEPC, rs1=r_all1),
         INSN_EBREAK,                                     # index 3: stops `run()`, pushes MIE->MPIE
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MIP, rs1=r_all1),
-        _csr_reg(F3_CSRRS, rd=r_mip_rd, csr_addr=CSR_MIP, rs1=0),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MTVEC, rs1=r_mode2),
-        _csr_reg(F3_CSRRW, rd=0, csr_addr=CSR_MTVEC, rs1=r_mode3),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIP, rs1=r_all1),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_mip_rd, csr_addr=CsrAddr.MIP, rs1=0),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MTVEC, rs1=r_mode2),
+        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MTVEC, rs1=r_mode3),
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
     ebreak_pc = BOOT_ROM_BASE + 3 * INSN_SIZE_BYTES
     post_ebreak_pc = ebreak_pc + INSN_SIZE_BYTES
     cpu.run(stop_on_pc=ebreak_pc)
 
-    assert cpu.mstatus == (MSTATUS_MIE_BIT | MSTATUS_MPIE_BIT | MSTATUS_MPP_M)
-    assert cpu.mie == (MIE_MSIE_BIT | MIE_MTIE_BIT | MIE_MEIE_BIT)
+    assert cpu.mstatus == (MstatusBit.MIE | MstatusBit.MPIE | MstatusBit.MPP_M)
+    assert cpu.mie == (IrqBit.MSIE | IrqBit.MTIE | IrqBit.MEIE)
     assert cpu.mepc == WORD_ALIGN_MASK
 
-    assert cpu.step().trap_cause == CAUSE_BREAKPOINT
-    assert cpu.mstatus == (MSTATUS_MPIE_BIT | MSTATUS_MPP_M)
+    assert cpu.step().trap_cause == TrapCause.BREAKPOINT
+    assert cpu.mstatus == (MstatusBit.MPIE | MstatusBit.MPP_M)
     cpu.pc = post_ebreak_pc
     cpu.run(max_steps=3, stop_on_ebreak=False)
-    assert cpu.regs[r_mip_rd] == (MIE_MSIE_BIT | MIE_MEIE_BIT)
-    assert (cpu.mtvec & MTVEC_MODE_MASK) == MTVEC_MODE_DIRECT
+    assert cpu.regs[r_mip_rd] == (IrqBit.MSIE | IrqBit.MEIE)
+    assert (cpu.mtvec & MTVEC_MODE_MASK) == MtvecMode.DIRECT
     cpu.step()
-    assert (cpu.mtvec & MTVEC_MODE_MASK) == MTVEC_MODE_DIRECT
+    assert (cpu.mtvec & MTVEC_MODE_MASK) == MtvecMode.DIRECT
 
     cpu.reset(reset_pc=BOOT_ROM_BASE)
     # Set unimplemented Bit 0 (UIE) to confirm WARL scrubbing clears stray bits across `mret`
-    cpu.mstatus = MSTATUS_MIE_BIT | MSTATUS_MPP_M | MSTATUS_RESERVED_UIE_BIT
+    cpu.mstatus = MstatusBit.MIE | MstatusBit.MPP_M | MSTATUS_RESERVED_UIE_BIT
     cpu.mepc = BRAM_BASE
     cpu.load_words(BOOT_ROM_BASE, [INSN_MRET])
     cpu.step()
-    assert cpu.mstatus == (MSTATUS_MPIE_BIT | MSTATUS_MPP_M)
+    assert cpu.mstatus == (MstatusBit.MPIE | MstatusBit.MPP_M)
     assert cpu.pc == BRAM_BASE
 
 
@@ -1169,28 +1021,28 @@ def test_ro_and_unimplemented_csr_trap_rules() -> None:
     """Verify read-only CSRs allow `rs1=0` reads and trap on non-zero `rs1` writes."""
     cpu = Oracle()
     r_wr_src, r_zero_reg, r_ro_dst = 1, 2, 10
-    for ro_csr in (CSR_MISA, CSR_MVENDORID, CSR_MARCHID, CSR_MIMPID, CSR_MHARTID):
+    for ro_csr in (CsrAddr.MISA, CsrAddr.MVENDORID, CsrAddr.MARCHID, CsrAddr.MIMPID, CsrAddr.MHARTID):
         cpu.reset(reset_pc=BOOT_ROM_BASE)
         cpu.load_words(
             BOOT_ROM_BASE,
             [
-                _csr_reg(F3_CSRRS, rd=r_ro_dst, csr_addr=ro_csr, rs1=0),
-                _csr_reg(F3_CSRRC, rd=r_ro_dst, csr_addr=ro_csr, rs1=0),
-                _csr_reg(F3_CSRRW, rd=0, csr_addr=ro_csr, rs1=r_wr_src),
+                asm.csr_reg(SystemFunct3.CSRRS, rd=r_ro_dst, csr_addr=ro_csr, rs1=0),
+                asm.csr_reg(SystemFunct3.CSRRC, rd=r_ro_dst, csr_addr=ro_csr, rs1=0),
+                asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=ro_csr, rs1=r_wr_src),
             ],
         )
         assert cpu.step().trap_cause is None
-        assert cpu.regs[r_ro_dst] == (MISA_RV32IMX if ro_csr == CSR_MISA else 0)
+        assert cpu.regs[r_ro_dst] == (MISA_RV32IMX if ro_csr == CsrAddr.MISA else 0)
         assert cpu.step().trap_cause is None
-        assert cpu.step().trap_cause == CAUSE_ILLEGAL_INSN
+        assert cpu.step().trap_cause == TrapCause.ILLEGAL_INSN
 
     for trap_insn in [
-        _csr_reg(F3_CSRRS, rd=r_ro_dst, csr_addr=CSR_MISA, rs1=r_zero_reg),
-        _csr_reg(F3_CSRRC, rd=r_ro_dst, csr_addr=CSR_MISA, rs1=r_zero_reg),
-        _csr_imm(F3_CSRRWI, rd=r_ro_dst, csr_addr=CSR_MISA, uimm=0),
-        _csr_reg(F3_CSRRS, rd=r_ro_dst, csr_addr=UNIMPLEMENTED_CSR, rs1=0),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_ro_dst, csr_addr=CsrAddr.MISA, rs1=r_zero_reg),
+        asm.csr_reg(SystemFunct3.CSRRC, rd=r_ro_dst, csr_addr=CsrAddr.MISA, rs1=r_zero_reg),
+        asm.csr_imm(SystemFunct3.CSRRWI, rd=r_ro_dst, csr_addr=CsrAddr.MISA, uimm=0),
+        asm.csr_reg(SystemFunct3.CSRRS, rd=r_ro_dst, csr_addr=UNIMPLEMENTED_CSR, rs1=0),
     ]:
-        _assert_insn_trap(cpu, trap_insn, CAUSE_ILLEGAL_INSN, regs={r_ro_dst: 0xBEEF_1234})
+        _assert_insn_trap(cpu, trap_insn, TrapCause.ILLEGAL_INSN, regs={r_ro_dst: 0xBEEF_1234})
 
 
 def test_uart0_console_tx_rx_queues_and_baud() -> None:
@@ -1210,20 +1062,20 @@ def test_uart0_console_tx_rx_queues_and_baud() -> None:
     cpu.regs[r_baud_set] = 25
 
     prog = [
-        _store(F3_SB, rs2=r_h, rs1=r_uart, offset=UART0_TXDATA),
-        _store(F3_SB, rs2=r_i, rs1=r_uart, offset=UART0_TXDATA),
-        _store(F3_SW, rs2=r_sw_a, rs1=r_uart, offset=UART0_TXDATA),
-        _store(F3_SW, rs2=r_baud_set, rs1=r_uart, offset=UART0_BAUDDIV),
-        _load(F3_LW, rd=r_baud_rd, rs1=r_uart, offset=UART0_BAUDDIV),
-        _store(F3_SW, rs2=r_baud_set, rs1=r_uart, offset=UART0_STATUS),
-        _load(F3_LW, rd=r_stat_pre, rs1=r_uart, offset=UART0_STATUS),
-        _load(F3_LW, rd=r_rx1, rs1=r_uart, offset=UART0_RXDATA),
-        _load(F3_LW, rd=r_rx2, rs1=r_uart, offset=UART0_RXDATA),
-        _load(F3_LBU, rd=r_rx3, rs1=r_uart, offset=UART0_RXDATA),
-        _load(F3_LB, rd=r_rx_lb, rs1=r_uart, offset=UART0_RXDATA),
-        _load(F3_LW, rd=0, rs1=r_uart, offset=UART0_RXDATA),
-        _load(F3_LW, rd=r_tx_rd, rs1=r_uart, offset=UART0_TXDATA),
-        _load(F3_LW, rd=r_stat_post, rs1=r_uart, offset=UART0_STATUS),
+        asm.store(StoreFunct3.SB, rs2=r_h, rs1=r_uart, offset=UartReg.TXDATA),
+        asm.store(StoreFunct3.SB, rs2=r_i, rs1=r_uart, offset=UartReg.TXDATA),
+        asm.store(StoreFunct3.SW, rs2=r_sw_a, rs1=r_uart, offset=UartReg.TXDATA),
+        asm.store(StoreFunct3.SW, rs2=r_baud_set, rs1=r_uart, offset=UartReg.BAUDDIV),
+        asm.load(LoadFunct3.LW, rd=r_baud_rd, rs1=r_uart, offset=UartReg.BAUDDIV),
+        asm.store(StoreFunct3.SW, rs2=r_baud_set, rs1=r_uart, offset=UartReg.STATUS),
+        asm.load(LoadFunct3.LW, rd=r_stat_pre, rs1=r_uart, offset=UartReg.STATUS),
+        asm.load(LoadFunct3.LW, rd=r_rx1, rs1=r_uart, offset=UartReg.RXDATA),
+        asm.load(LoadFunct3.LW, rd=r_rx2, rs1=r_uart, offset=UartReg.RXDATA),
+        asm.load(LoadFunct3.LBU, rd=r_rx3, rs1=r_uart, offset=UartReg.RXDATA),
+        asm.load(LoadFunct3.LB, rd=r_rx_lb, rs1=r_uart, offset=UartReg.RXDATA),
+        asm.load(LoadFunct3.LW, rd=0, rs1=r_uart, offset=UartReg.RXDATA),
+        asm.load(LoadFunct3.LW, rd=r_tx_rd, rs1=r_uart, offset=UartReg.TXDATA),
+        asm.load(LoadFunct3.LW, rd=r_stat_post, rs1=r_uart, offset=UartReg.STATUS),
         INSN_EBREAK,
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
@@ -1233,43 +1085,43 @@ def test_uart0_console_tx_rx_queues_and_baud() -> None:
     assert cpu.read_uart_tx() == b""
     assert bytes(tx_seen) == b"Hi!"
     assert cpu.regs[r_baud_rd] == 25
-    assert (cpu.regs[r_stat_pre] & UART0_STATUS_RX_VALID) == UART0_STATUS_RX_VALID
-    assert (cpu.regs[r_stat_pre] & UART0_STATUS_TX_READY) == UART0_STATUS_TX_READY
-    assert (cpu.regs[r_stat_pre] & UART0_STATUS_TX_EMPTY) == UART0_STATUS_TX_EMPTY
+    assert (cpu.regs[r_stat_pre] & UartStatus.RX_VALID) == UartStatus.RX_VALID
+    assert (cpu.regs[r_stat_pre] & UartStatus.TX_READY) == UartStatus.TX_READY
+    assert (cpu.regs[r_stat_pre] & UartStatus.TX_EMPTY) == UartStatus.TX_EMPTY
     assert cpu.regs[r_rx1] == ord("O")
     assert cpu.regs[r_rx2] == ord("K")
     assert cpu.regs[r_rx3] == ord("Z")
     assert cpu.regs[r_rx_lb] == u32(-128)
     assert cpu.regs[0] == 0
     assert cpu.regs[r_tx_rd] == 0
-    assert (cpu.regs[r_stat_post] & UART0_STATUS_RX_VALID) == 0
+    assert (cpu.regs[r_stat_post] & UartStatus.RX_VALID) == 0
 
 
 def test_uart0_reset_unmapped_offsets_and_no_callback() -> None:
     """Verify UART0 baud clamping, unmapped register reads/writes, `reset()`, and no-callback mode."""
     cpu = Oracle()
-    cpu.write_u32(UART0_BASE + UART0_BAUDDIV, 0)
-    assert cpu.read_u32(UART0_BASE + UART0_BAUDDIV) == 1
+    cpu.write_u32(UART0_BASE + UartReg.BAUDDIV, 0)
+    assert cpu.read_u32(UART0_BASE + UartReg.BAUDDIV) == 1
     assert cpu.read_u32(UART0_BASE + UNMAPPED_MMIO_OFFSET) == 0
     cpu.write_u32(UART0_BASE + UNMAPPED_MMIO_OFFSET, 0x1234)
     assert cpu.read_u32(UART0_BASE + UNMAPPED_MMIO_OFFSET) == 0
-    assert cpu.read_u32(UART0_BASE + UART0_RXDATA) == 0
+    assert cpu.read_u32(UART0_BASE + UartReg.RXDATA) == 0
 
-    cpu.write_u32(UART0_BASE + UART0_TXDATA, ord("X"))
+    cpu.write_u32(UART0_BASE + UartReg.TXDATA, ord("X"))
     cpu.push_uart_rx("Y")
     cpu.mtime = 50
     cpu.mtimecmp = 10
     assert cpu.clint.timer_irq_pending()
     cpu.reset()
     assert cpu.read_uart_tx() == b""
-    assert (cpu.read_u32(UART0_BASE + UART0_STATUS) & UART0_STATUS_RX_VALID) == 0
-    assert cpu.read_u32(UART0_BASE + UART0_BAUDDIV) == SYS_CLK_HZ // UART_DEFAULT_BAUD
+    assert (cpu.read_u32(UART0_BASE + UartReg.STATUS) & UartStatus.RX_VALID) == 0
+    assert cpu.read_u32(UART0_BASE + UartReg.BAUDDIV) == SYS_CLK_HZ // UART_DEFAULT_BAUD
     assert cpu.mtime == 0
     assert cpu.mtimecmp == UINT64_MAX
     assert not cpu.clint.timer_irq_pending()
 
     no_cb_cpu = Oracle()
-    no_cb_cpu.write_u32(UART0_BASE + UART0_TXDATA, ord("!"))
+    no_cb_cpu.write_u32(UART0_BASE + UartReg.TXDATA, ord("!"))
     assert no_cb_cpu.read_uart_tx() == b"!"
 
 
@@ -1281,8 +1133,8 @@ def test_bus_invalid_widths_and_sparse_region_faults() -> None:
         (CLINT_BASE, 1),
         (UART0_BASE + 1, 1),
         (UART0_BASE, 2),
-        (UART0_BASE + UART0_STATUS, 1),
-        (UART0_BASE + UART0_BAUDDIV, 1),
+        (UART0_BASE + UartReg.STATUS, 1),
+        (UART0_BASE + UartReg.BAUDDIV, 1),
         (BRAM_BASE, 3),
     ]:
         with pytest.raises(MemoryAccessFault):
@@ -1309,33 +1161,33 @@ def test_cpu_mmio_width_traps_and_non_executable_fetches() -> None:
     cpu = Oracle()
     r_ptr, r_dst = 1, 2
     bad_mmio_cases = [
-        (_load(F3_LB, rd=r_dst, rs1=r_ptr, offset=0), CLINT_BASE, CLINT_BASE, CAUSE_LOAD_ACCESS_FAULT),
-        (_load(F3_LH, rd=r_dst, rs1=r_ptr, offset=0), UART0_BASE, UART0_BASE, CAUSE_LOAD_ACCESS_FAULT),
+        (asm.load(LoadFunct3.LB, rd=r_dst, rs1=r_ptr, offset=0), CLINT_BASE, CLINT_BASE, TrapCause.LOAD_ACCESS_FAULT),
+        (asm.load(LoadFunct3.LH, rd=r_dst, rs1=r_ptr, offset=0), UART0_BASE, UART0_BASE, TrapCause.LOAD_ACCESS_FAULT),
         (
-            _store(F3_SB, rs2=0, rs1=r_ptr, offset=UART0_STATUS),
+            asm.store(StoreFunct3.SB, rs2=0, rs1=r_ptr, offset=UartReg.STATUS),
             UART0_BASE,
-            UART0_BASE + UART0_STATUS,
-            CAUSE_STORE_ACCESS_FAULT,
+            UART0_BASE + UartReg.STATUS,
+            TrapCause.STORE_ACCESS_FAULT,
         ),
         (
-            _store(F3_SB, rs2=0, rs1=r_ptr, offset=UART0_BAUDDIV),
+            asm.store(StoreFunct3.SB, rs2=0, rs1=r_ptr, offset=UartReg.BAUDDIV),
             UART0_BASE,
-            UART0_BASE + UART0_BAUDDIV,
-            CAUSE_STORE_ACCESS_FAULT,
+            UART0_BASE + UartReg.BAUDDIV,
+            TrapCause.STORE_ACCESS_FAULT,
         ),
     ]
     for bad_insn, ptr, fault_addr, expected_cause in bad_mmio_cases:
         _assert_insn_trap(cpu, bad_insn, expected_cause, regs={r_ptr: ptr}, expected_mtval=fault_addr)
 
-    # Fetching from `UART0_RXDATA` must trap WITHOUT popping queued RX FIFO
-    cpu.reset(reset_pc=UART0_BASE + UART0_RXDATA)
+    # Fetching from `UartReg.RXDATA` must trap WITHOUT popping queued RX FIFO
+    cpu.reset(reset_pc=UART0_BASE + UartReg.RXDATA)
     cpu.push_uart_rx("A")
-    assert cpu.step().trap_cause == CAUSE_INSN_ACCESS_FAULT
-    assert cpu.read_u32(UART0_BASE + UART0_RXDATA) == ord("A")
+    assert cpu.step().trap_cause == TrapCause.INSN_ACCESS_FAULT
+    assert cpu.read_u32(UART0_BASE + UartReg.RXDATA) == ord("A")
 
     for non_exec_pc in (CLINT_BASE, MMIO_STUB_BASE, UNMAPPED_BUS_ADDR):
         cpu.reset(reset_pc=non_exec_pc)
-        assert cpu.step().trap_cause == CAUSE_INSN_ACCESS_FAULT
+        assert cpu.step().trap_cause == TrapCause.INSN_ACCESS_FAULT
 
 
 def test_xapex_custom_mac_dot_product_and_saturation() -> None:
@@ -1354,16 +1206,16 @@ def test_xapex_custom_mac_dot_product_and_saturation() -> None:
     cpu.regs[r_min] = pack_i16(-32768, -32768)
 
     prog = [
-        enc_mac(rd=r_set, rs1=r_bias, funct3=MAC_F3_SET),
-        enc_mac(rd=r_acc1, rs1=r_p1_a, rs2=r_p1_b, funct3=MAC_F3_ACC),
-        enc_mac(rd=r_acc2, rs1=r_p2_a, rs2=r_p2_b, funct3=MAC_F3_ACC),
-        enc_mac(rd=r_get, funct3=MAC_F3_GET),
-        enc_mac(rd=r_hi, rs1=r_max, rs2=r_max, funct3=MAC_F3_CLR),
-        enc_mac(rd=r_pos_sat, rs1=r_max, rs2=r_max, funct3=MAC_F3_ACC),
-        enc_mac(rd=0, rs1=r_min, rs2=r_min, funct3=MAC_F3_CLR),
-        enc_mac(rd=r_neg_sat, rs1=r_max, rs2=r_min, funct3=MAC_F3_CLR),
-        enc_mac(rd=r_neg_sat, rs1=r_max, rs2=r_min, funct3=MAC_F3_ACC),
-        enc_mac(rd=r_neg_stay, rs1=r_max, rs2=r_min, funct3=MAC_F3_ACC),
+        enc_mac(rd=r_set, rs1=r_bias, funct3=MacFunct3.SET),
+        enc_mac(rd=r_acc1, rs1=r_p1_a, rs2=r_p1_b, funct3=MacFunct3.ACC),
+        enc_mac(rd=r_acc2, rs1=r_p2_a, rs2=r_p2_b, funct3=MacFunct3.ACC),
+        enc_mac(rd=r_get, funct3=MacFunct3.GET),
+        enc_mac(rd=r_hi, rs1=r_max, rs2=r_max, funct3=MacFunct3.CLR),
+        enc_mac(rd=r_pos_sat, rs1=r_max, rs2=r_max, funct3=MacFunct3.ACC),
+        enc_mac(rd=0, rs1=r_min, rs2=r_min, funct3=MacFunct3.CLR),
+        enc_mac(rd=r_neg_sat, rs1=r_max, rs2=r_min, funct3=MacFunct3.CLR),
+        enc_mac(rd=r_neg_sat, rs1=r_max, rs2=r_min, funct3=MacFunct3.ACC),
+        enc_mac(rd=r_neg_stay, rs1=r_max, rs2=r_min, funct3=MacFunct3.ACC),
         INSN_EBREAK,
     ]
     cpu.load_words(BOOT_ROM_BASE, prog)
@@ -1391,8 +1243,8 @@ def test_xapex_mac_set_sign_extension() -> None:
     cpu.load_words(
         BOOT_ROM_BASE,
         [
-            enc_mac(rd=r_set, rs1=r_bias, funct3=MAC_F3_SET),
-            enc_mac(rd=r_acc, rs1=r_p1_a, rs2=r_p1_b, funct3=MAC_F3_ACC),
+            enc_mac(rd=r_set, rs1=r_bias, funct3=MacFunct3.SET),
+            enc_mac(rd=r_acc, rs1=r_p1_a, rs2=r_p1_b, funct3=MacFunct3.ACC),
             INSN_EBREAK,
         ],
     )
@@ -1407,32 +1259,32 @@ def test_illegal_instructions_and_misaligned_pc_traps() -> None:
     cpu = Oracle()
     r_base, r_dst = 1, 2
     cpu.reset(reset_pc=BOOT_ROM_BASE + 2)
-    assert cpu.step().trap_cause == CAUSE_INSN_MISALIGNED
+    assert cpu.step().trap_cause == TrapCause.INSN_MISALIGNED
     assert cpu.mepc == BOOT_ROM_BASE
     assert cpu.mtval == BOOT_ROM_BASE + 2
     assert cpu.minstret == 0
 
-    bad_jalr_f3 = enc_i(0, r_base, INVALID_JALR_FUNCT3, r_dst, OPCODE_JALR)
-    bad_alu_f7 = _alu_r(F3_ADD_SUB, rd=r_dst, rs1=0, rs2=0, funct7=INVALID_FUNCT7)
-    bad_mac_f3 = enc_r(F7_BASE, 0, 0, INVALID_MAC_FUNCT3, r_dst, OPCODE_CUSTOM0)
-    bad_mac_f7 = enc_r(F7_MULDIV, 0, 0, MAC_F3_ACC, r_dst, OPCODE_CUSTOM0)
-    bad_misc_f3 = enc_i(0, 0, INVALID_MISC_MEM_FUNCT3, r_dst, OPCODE_MISC_MEM)
-    bad_zicsr_f3 = _csr_reg(RESERVED_ZICSR_FUNCT3, rd=r_dst, csr_addr=CSR_MISA, rs1=0)
-    ill = CAUSE_ILLEGAL_INSN
+    bad_jalr_f3 = enc_i(0, r_base, INVALID_JALR_FUNCT3, r_dst, Opcode.JALR)
+    bad_alu_f7 = asm.alu_r(AluFunct3.ADD_SUB, rd=r_dst, rs1=0, rs2=0, funct7=INVALID_FUNCT7)
+    bad_mac_f3 = enc_r(Funct7.BASE, 0, 0, INVALID_MAC_FUNCT3, r_dst, Opcode.CUSTOM0)
+    bad_mac_f7 = enc_r(Funct7.MULDIV, 0, 0, MacFunct3.ACC, r_dst, Opcode.CUSTOM0)
+    bad_misc_f3 = enc_i(0, 0, INVALID_MISC_MEM_FUNCT3, r_dst, Opcode.MISC_MEM)
+    bad_zicsr_f3 = asm.csr_reg(RESERVED_ZICSR_FUNCT3, rd=r_dst, csr_addr=CsrAddr.MISA, rs1=0)
+    ill = TrapCause.ILLEGAL_INSN
     trap_cases = [
-        (_branch(F3_BEQ, rs1=0, rs2=0, offset=2), 0, CAUSE_INSN_MISALIGNED, BOOT_ROM_BASE + 2),
-        (_jal(rd=r_dst, offset=2), 0, CAUSE_INSN_MISALIGNED, BOOT_ROM_BASE + 2),
-        (_jalr(rd=r_dst, rs1=r_base, offset=2), BRAM_BASE, CAUSE_INSN_MISALIGNED, BRAM_BASE + 2),
+        (asm.branch(BranchFunct3.BEQ, rs1=0, rs2=0, offset=2), 0, TrapCause.INSN_MISALIGNED, BOOT_ROM_BASE + 2),
+        (asm.jal(rd=r_dst, offset=2), 0, TrapCause.INSN_MISALIGNED, BOOT_ROM_BASE + 2),
+        (asm.jalr(rd=r_dst, rs1=r_base, offset=2), BRAM_BASE, TrapCause.INSN_MISALIGNED, BRAM_BASE + 2),
         (bad_jalr_f3, BRAM_BASE, ill, None),
         (bad_alu_f7, 0, ill, None),
         (bad_mac_f3, 0, ill, None),
         (bad_mac_f7, 0, ill, None),
-        (_branch(INVALID_BRANCH_FUNCT3, rs1=0, rs2=0, offset=4), 0, ill, None),
-        (_load(INVALID_FUNCT3, rd=r_dst, rs1=r_base, offset=0), BRAM_BASE, ill, None),
-        (_store(INVALID_FUNCT3, rs2=r_dst, rs1=r_base, offset=0), BRAM_BASE, ill, None),
-        (_shift_i(F3_SLL, rd=r_dst, rs1=0, shamt=0, funct7=F7_MULDIV), 0, ill, None),
-        (_shift_i(F3_SRL_SRA, rd=r_dst, rs1=0, shamt=0, funct7=F7_MULDIV), 0, ill, None),
-        (_alu_r(F3_SLL, rd=r_dst, rs1=0, rs2=0, funct7=F7_ALT), 0, ill, None),
+        (asm.branch(INVALID_BRANCH_FUNCT3, rs1=0, rs2=0, offset=4), 0, ill, None),
+        (asm.load(INVALID_FUNCT3, rd=r_dst, rs1=r_base, offset=0), BRAM_BASE, ill, None),
+        (asm.store(INVALID_FUNCT3, rs2=r_dst, rs1=r_base, offset=0), BRAM_BASE, ill, None),
+        (asm.shift_i(AluFunct3.SLL, rd=r_dst, rs1=0, shamt=0, funct7=Funct7.MULDIV), 0, ill, None),
+        (asm.shift_i(AluFunct3.SRL_SRA, rd=r_dst, rs1=0, shamt=0, funct7=Funct7.MULDIV), 0, ill, None),
+        (asm.alu_r(AluFunct3.SLL, rd=r_dst, rs1=0, rs2=0, funct7=Funct7.ALT), 0, ill, None),
         (bad_misc_f3, 0, ill, None),
         (SYSTEM_UNKNOWN_PRIV, 0, ill, None),
         (bad_zicsr_f3, 0, ill, None),
@@ -1454,7 +1306,7 @@ def test_run_after_ebreak_trap_dispatch() -> None:
     r_handler_ran = 10
     cpu.mtvec = BRAM_BASE
     cpu.load_words(BOOT_ROM_BASE, [INSN_EBREAK])
-    cpu.load_words(BRAM_BASE, [_alu_i(F3_ADD_SUB, rd=r_handler_ran, rs1=0, imm=99)])
+    cpu.load_words(BRAM_BASE, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_handler_ran, rs1=0, imm=99)])
     cpu.run(max_steps=2, stop_on_ebreak=False)
     assert cpu.halted
     assert cpu.regs[r_handler_ran] == 99
@@ -1473,15 +1325,15 @@ def test_independent_golden_riscv_machine_code() -> None:
     raw_jal_x5_p2804 = 0x0050_22EF  # jal x5, +0x2804 (bits19..12=2, bit11=1, bits10..1=2)
     raw_mac_clr_x6 = 0x0020_930B   # mac.clr x6, x1, x2
 
-    assert enc_u(0x1234_5000, rd=1, opcode=OPCODE_LUI) == raw_lui_x1
-    assert enc_i(-1, rs1=1, funct3=F3_ADD_SUB, rd=2, opcode=OPCODE_OP_IMM) == raw_addi_x2_m1
-    assert enc_r(F7_ALT, rs2=2, rs1=1, funct3=F3_ADD_SUB, rd=3, opcode=OPCODE_OP) == raw_sub_x3
-    assert enc_s(-4, rs2=3, rs1=4, funct3=F3_SW) == raw_sw_x3_m4_x4
-    assert enc_b(-16, rs2=2, rs1=1, funct3=F3_BNE) == raw_bne_m16
-    assert enc_b(2052, rs2=0, rs1=0, funct3=F3_BEQ) == raw_beq_p2052
+    assert enc_u(0x1234_5000, rd=1, opcode=Opcode.LUI) == raw_lui_x1
+    assert enc_i(-1, rs1=1, funct3=AluFunct3.ADD_SUB, rd=2, opcode=Opcode.OP_IMM) == raw_addi_x2_m1
+    assert enc_r(Funct7.ALT, rs2=2, rs1=1, funct3=AluFunct3.ADD_SUB, rd=3, opcode=Opcode.OP) == raw_sub_x3
+    assert enc_s(-4, rs2=3, rs1=4, funct3=StoreFunct3.SW) == raw_sw_x3_m4_x4
+    assert enc_b(-16, rs2=2, rs1=1, funct3=BranchFunct3.BNE) == raw_bne_m16
+    assert enc_b(2052, rs2=0, rs1=0, funct3=BranchFunct3.BEQ) == raw_beq_p2052
     assert enc_j(-4100, rd=1) == raw_jal_x1_m4100
     assert enc_j(0x2804, rd=5) == raw_jal_x5_p2804
-    assert enc_mac(rd=6, rs1=1, rs2=2, funct3=MAC_F3_CLR) == raw_mac_clr_x6
+    assert enc_mac(rd=6, rs1=1, rs2=2, funct3=MacFunct3.CLR) == raw_mac_clr_x6
 
     # Execute raw hardcoded machine words directly without using any enc_* helper
     cpu = Oracle(reset_pc=BRAM_BASE)
@@ -1500,3 +1352,49 @@ def test_independent_golden_riscv_machine_code() -> None:
     assert cpu.halted
     assert cpu.mepc == BRAM_BASE + 0x10 + 0x2804 + 2052
 
+def test_bitfield_immformat_and_isa_codec_helpers() -> None:
+    """Verify `BitField` validation, `ImmFormat`/`decode_imm` round-trips, `Counter64`, `AluOp`, and `asm.mac`."""
+    with pytest.raises(ValueError):
+        BitField(3, 5)
+    with pytest.raises(ValueError):
+        BitField(32, 0)
+    with pytest.raises(ValueError):
+        BitField(5, -1)
+
+    f_hi = BitField(31, 24)
+    assert f_hi.width == 8
+    assert f_hi.mask == 0xFF
+    assert f_hi.extract(0xAB00_0000) == 0xAB
+    assert f_hi.place(0xAB) == 0xAB00_0000
+
+    i_word = asm.alu_i(AluFunct3.ADD_SUB, rd=1, rs1=2, imm=-123)
+    s_word = asm.store(StoreFunct3.SW, rs2=3, rs1=4, offset=-16)
+    b_word = asm.branch(BranchFunct3.BNE, rs1=1, rs2=2, offset=-2052)
+    u_word = asm.lui(rd=5, upper_bits=0x8000_1000)
+    j_word = asm.jal(rd=1, offset=-4100)
+    assert decode_imm(i_word) == -123
+    assert IMM_I.decode(i_word) == -123
+    assert decode_imm(s_word) == -16
+    assert IMM_S.decode(s_word) == -16
+    assert decode_imm(b_word) == -2052
+    assert IMM_B.decode(b_word) == -2052
+    assert decode_imm(u_word) == 0x8000_1000
+    assert IMM_U.decode(u_word) == 0x8000_1000
+    assert decode_imm(j_word) == -4100
+    assert IMM_J.decode(j_word) == -4100
+    assert decode_imm(asm.alu_r(AluFunct3.ADD_SUB, rd=1, rs1=2, rs2=3)) == 0
+
+    assert AluOp.from_fields(AluFunct3.ADD_SUB, alt=True) == AluOp.SUB
+    assert TrapCause.INT_M_TIMER.code == 7
+    assert unpack_i16_pair(pack_i16(-12, 34)) == (-12, 34)
+    assert asm.mac(rd=6, rs1=1, rs2=2, funct3=MacFunct3.CLR) == enc_mac(rd=6, rs1=1, rs2=2, funct3=MacFunct3.CLR)
+
+    ctr = Counter64(0x1122_3344_5566_7788)
+    assert ctr.read_half(hi=False) == 0x5566_7788
+    assert ctr.read_half(hi=True) == 0x1122_3344
+    ctr.write_half(0xDEAD_BEEF, hi=False)
+    ctr.write_half(0xCAFE_BABE, hi=True)
+    assert ctr.value == 0xCAFE_BABE_DEAD_BEEF
+    ctr.reset(MASK64)
+    ctr.tick()
+    assert ctr.value == 0

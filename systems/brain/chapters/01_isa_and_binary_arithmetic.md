@@ -57,7 +57,7 @@ The contract separating compiled programs from physical chip wiring is the **Ins
 An ISA exposes only what machine code observes between completed instructions:
 1. **Architectural State**: Fast on-chip **registers** (`x0`–`x31`), current `PC`, memory bytes, and peripheral device registers preserved across instructions.
 2. **Binary Instruction Encoding**: Fixed 32-bit **words** packing operation codes, register numbers, and constants across 32 parallel wires.
-3. **Atomic Step Outcomes**: From any architectural state $S_t$, [`Oracle.step()`](../sim/oracle.py#L1289-L1329) produces the next state $S_{t+1} = \texttt{step}(S_t)$ as one indivisible transition:
+3. **Atomic Step Outcomes**: From any architectural state $S_t$, [`Oracle.step()`](../sim/oracle.py#L761-L801) produces the next state $S_{t+1} = \texttt{step}(S_t)$ as one indivisible transition:
    - **Normal Retirement**: One instruction finishes, advancing `PC` and committing at most one register write and one memory write.
    - **Precise Trap**: A fault or timer/external interrupt (**trap**) aborts partial writes of the active instruction and jumps to a trap handler address.
 
@@ -163,10 +163,10 @@ A naive sign flag (**sign-magnitude**) creates two zeros (`0000`, `1000`) and br
 $$S_N(b) = -b_{N-1} \cdot 2^{N-1} + \sum_{i=0}^{N-2} b_i \cdot 2^i$$
 
 This mapping forms a bijection onto $[-2^{N-1}, 2^{N-1} - 1]$ (`INT32_MIN = -(1 << 31)` to `INT32_MAX = (1 << 31) - 1` in [`oracle.py`](../sim/oracle.py)).
-Because Python integers extend arbitrarily past Bit 31, [`u32`](../sim/oracle.py#L296-L298) strips upper bits with `val & MASK32` (`0xFFFF_FFFF`) to return the exact register residue in $[0, 2^{32} - 1]$:
+Because Python integers extend arbitrarily past Bit 31, [`u32`](../sim/isa.py#L64-L66) strips upper bits with `val & MASK32` (`0xFFFF_FFFF`) to return the exact register residue in $[0, 2^{32} - 1]$:
 
 <!-- book-sync: u32 -->
-<<< @/systems/brain/sim/oracle.py#L296-L298
+<<< @/systems/brain/sim/isa.py#L64-L66
 
 Toggle operands `A` and `B` (or click a preset) on this dual-ring clock to trace unsigned `U4` and signed `S4` landing on the same slot (even across `+7 -> -8` wraparound):
 
@@ -211,10 +211,10 @@ Now we map abstract registers and 32-bit numbers onto real RISC-V storage, calli
 
 Because main memory stores individual bytes and every instruction spans 4 bytes (32 bits), consecutive instructions sit 4 byte addresses apart.
 Core integer state inside `Oracle` holds `PC` (byte address of the next instruction) plus 32 integer registers `x0` through `x31` (128 bytes total, addressed with $\log_2 32 = 5$ bits per selector `rs1`, `rs2`, `rd`).
-By ISA contract, reading `x0` returns `0` and any write targeting `rd == 0` is discarded inside [`Oracle._set_reg`](../sim/oracle.py#L1049-L1055):
+By ISA contract, reading `x0` returns `0` and any write targeting `rd == 0` is discarded inside [`Oracle._set_reg`](../sim/oracle.py#L585-L591):
 
 <!-- book-sync: Oracle._set_reg -->
-<<< @/systems/brain/sim/oracle.py#L1049-L1055
+<<< @/systems/brain/sim/oracle.py#L585-L591
 
 While hardware sees only indices `x0`–`x31`, the RISC-V **Application Binary Interface** (**ABI**) assigns standard software roles so compiled functions can call one another safely without corrupting shared state:
 - **`zero` (`x0`)**: Hardwired zero constant (powers aliases like `mv rd, rs1` $\to$ `addi rd, rs1, 0`).
@@ -249,10 +249,10 @@ Inspect how pinned register columns (`rd`, `rs1`, `rs2`), Bit 31's sign wire (`S
 <RiscvFormatMatrix />
 
 Encoding `addi x5, x0, -5` (`opcode = 0x13`, `funct3 = 0`, `rs1 = 0`, `rd = 5`, 12-bit `-5 = 0xFFB`) packs `(0xFFB << 20) | (5 << 7) | 0x13 = 0xFFB0_0293`.
-Inside [`DecodedInsn.decode()`](../sim/oracle.py#L684-L705 "anchor: DecodedInsn.decode"), shifting right and masking extracts every standard field uniformly before sign extension widens constants:
+Inside [`DecodedInsn.decode()`](../sim/isa.py#L601-L624 "anchor: DecodedInsn.decode"), [`BitField.extract()`](../sim/isa.py#L170-L172) slices every standard field uniformly before [`decode_imm()`](../sim/isa.py#L562-L565) widens constants:
 
-<!-- book-sync: DecodedInsn.decode['opcode = insn & OPCODE_MASK'..'funct7 = (insn >> FUNCT7_SHIFT) & FUNCT7_MASK'] -->
-<<< @/systems/brain/sim/oracle.py#L687-L692
+<!-- book-sync: DecodedInsn.decode['opcode = FIELD_OPCODE.extract'..'funct7 = FIELD_FUNCT7.extract'] -->
+<<< @/systems/brain/sim/isa.py#L604-L609
 
 ### Widening Narrow Signed and Unsigned Integers
 
@@ -269,10 +269,10 @@ Toggle the 4-bit input bits or presets to contrast `0` padding in the zero-exten
 
 Extending by one bit replaces $-b_{k-1} 2^{k-1}$ with $-b_{k-1} 2^k + b_{k-1} 2^{k-1} = -b_{k-1} 2^{k-1}$.
 Repeating this copy step preserves exact signed value $S_M = S_k$ across any wider register $M > k$.
-In Python, however, integers grow past Bit 31 without negative MSB weighting, so [`sign_extend`](../sim/oracle.py#L301-L308) and 32-bit helper [`s32`](../sim/oracle.py#L311-L313) recover exact signed integers using `(v ^ s) - s` with $s = 2^{k-1}$ ([Derivations](#correctness-of-bitwise-sign-extension)).
+In Python, however, integers grow past Bit 31 without negative MSB weighting, so [`sign_extend`](../sim/isa.py#L69-L76) and 32-bit helper [`s32`](../sim/isa.py#L79-L81) recover exact signed integers using `(v ^ s) - s` with $s = 2^{k-1}$ ([Derivations](#correctness-of-bitwise-sign-extension)):
 
 <!-- book-sync: sign_extend..s32 -->
-<<< @/systems/brain/sim/oracle.py#L301-L313
+<<< @/systems/brain/sim/isa.py#L69-L81
 
 Testing `k = 12` ($s = \texttt{0x800} = 2{,}048$) maps `0x005` (`0x005 ^ 0x800 = 2053`, minus `2048` = `+5`) and `0xFFB` (`0xFFB ^ 0x800 = 2043`, minus `2048` = `-5`).
 
@@ -363,13 +363,13 @@ For dividend $a$ and nonzero divisor $d$, truncating quotient $q$ toward zero ke
 RV32M writes `0xFFFF_FFFF` on divide-by-zero (`-1` for `div`, `UINT32_MAX` for `divu`), returns the dividend in `rem`/`remu`, and wraps `INT32_MIN / -1` ($+2^{31}$) to `INT32_MIN` (`0x8000_0000`) with remainder `0` (corner table in [Appendix A](../reference/rv32_reference.md#rv32m-multiply-and-divide-corner-semantics)).
 Returning all ones (`0xFFFF_FFFF`) and keeping dividend $a$ as the remainder preserves $q \cdot 0 + a = a$ across real-time control loops without stalling or raising divide-by-zero traps.
 
-In [`oracle.py`](../sim/oracle.py), [`trunc_div_s32`](../sim/oracle.py#L330-L338) divides magnitudes and flips sign via `(dividend < 0) ^ (divisor < 0)`, while [`Oracle._exec_muldiv`](../sim/oracle.py#L1171-L1196) dispatches `div`/`divu`/`rem`/`remu` and enforces the divide-by-zero and overflow rules, tested in [`test_rv32m_division_truncation_overflow_and_div_by_zero`](../tb/test_oracle.py#L473-L526):
+In [`isa.py`](../sim/isa.py), [`trunc_div_s32`](../sim/isa.py#L98-L106) divides magnitudes and flips sign via `(dividend < 0) ^ (divisor < 0)`, while [`_MULDIV_OPS`](../sim/oracle.py#L333-L344) dispatches `div`/`divu`/`rem`/`remu` and enforces the divide-by-zero and overflow rules via [`_rem_s32`](../sim/oracle.py#L313-L317), tested in [`test_rv32m_division_truncation_overflow_and_div_by_zero`](../tb/test_oracle.py#L324-L377):
 
 <!-- book-sync: trunc_div_s32 -->
-<<< @/systems/brain/sim/oracle.py#L330-L338
+<<< @/systems/brain/sim/isa.py#L98-L106
 
-<!-- book-sync: Oracle._exec_muldiv['elif funct3 == F3_DIV:'..'res = rs1_u if rs2_u == 0'] -->
-<<< @/systems/brain/sim/oracle.py#L1183-L1195
+<!-- book-sync: _MULDIV_OPS['MulDivFunct3.DIV:'..'MulDivFunct3.REMU:'] -->
+<<< @/systems/brain/sim/oracle.py#L338-L343
 
 Across integer operations, unsigned and signed interpretations yield identical bits whenever modulo-$2^{32}$ arithmetic suffices, diverging only when upper bits or sign weights matter:
 
@@ -403,7 +403,7 @@ Explore each region's base prefix, capacity, and fault gaps across the 4 GB SoC 
 ### Natural Alignment and Little-Endian Storage
 
 Transfers of width $w = 2^k$ ($k \in \{0, 1, 2\}$) enforce **natural alignment** (`addr & (w - 1) == 0`): 4-byte `lw`/`sw` and instruction fetches require 4-byte boundaries, and 2-byte `lh`/`lhu`/`sh` require even addresses.
-[`Oracle._exec_load`](../sim/oracle.py#L1125-L1142) and [`_exec_store`](../sim/oracle.py#L1144-L1159) check alignment *before* calling [`bus_read`](../sim/oracle.py#L977-L980) or [`bus_write`](../sim/oracle.py#L982-L985).
+[`Oracle._exec_load`](../sim/oracle.py#L652-L668) and [`_exec_store`](../sim/oracle.py#L670-L685) check alignment *before* calling [`bus.read`](../sim/bus.py#L398-L401 "anchor: SystemBus.read") or [`bus.write`](../sim/bus.py#L403-L406 "anchor: SystemBus.write").
 Consequently, misaligned addresses raise an alignment trap ahead of any bus access-width fault (such as a 2-byte `lh` targeting a 4-byte-only CLINT register).
 
 Memory uses **little-endian** byte order, storing least-significant byte `Bits 7..0` at the lowest byte offset (`+0`): writing `0x1122_80FF` at `0x1000_0000` places `0xFF`, `0x80`, `0x22`, `0x11` across offsets `+0..+3`.
@@ -411,17 +411,17 @@ Toggle `lb`, `lbu`, `lh`, `lhu`, and `lw` across byte lanes `+0..+3` to verify l
 
 <LittleEndianByteLanes />
 
-Because QSPI and SDRAM span 48 MB combined, [`SparseMemory`](../sim/oracle.py#L485-L529) lazily allocates 4 KB pages in [`write_bytes`](../sim/oracle.py#L521-L529 "anchor: SparseMemory.write_bytes") and fills untouched reads with zero inside [`read_bytes`](../sim/oracle.py#L509-L519 "anchor: SparseMemory.read_bytes"):
+Because QSPI and SDRAM span 48 MB combined, [`SparseMemory`](../sim/bus.py#L132-L176) lazily allocates 4 KB pages in [`write_bytes`](../sim/bus.py#L168-L176 "anchor: SparseMemory.write_bytes") and fills untouched reads with zero inside [`read_bytes`](../sim/bus.py#L156-L166 "anchor: SparseMemory.read_bytes"):
 
 <!-- book-sync: SparseMemory.read_bytes -->
-<<< @/systems/brain/sim/oracle.py#L509-L519
+<<< @/systems/brain/sim/bus.py#L156-L166
 
 ### Monotonic Timer and Serial Console
 
-Peripheral models [`Clint`](../sim/oracle.py#L541-L584) (64-bit `mtime` and alarm `mtimecmp`) and [`Uart0`](../sim/oracle.py#L587-L657) (serial `rx_fifo` and `tx_buf`) expose MMIO control registers (4-byte on CLINT and UART0 status/baud; 1- or 4-byte on UART0 TX/RX data; map in [Appendix A](../reference/rv32_reference.md#clint-and-uart0-register-map)).
+Peripheral models [`Clint`](../sim/bus.py#L179-L254) (64-bit `mtime` and alarm `mtimecmp`) and [`Uart0`](../sim/bus.py#L257-L327) (serial `rx_fifo` and `tx_buf`) expose MMIO control registers (4-byte on CLINT and UART0 status/baud; 1- or 4-byte on UART0 TX/RX data; map in [Appendix A](../reference/rv32_reference.md#clint-and-uart0-register-map)).
 CLINT fires a timer interrupt whenever `mtime >= mtimecmp`.
 At our physical 50 MHz system clock, a 32-bit counter overflows in about 86 s, whereas a 64-bit `mtime` runs past 11,000 years before wrapping.
-As a deliberate ISA-level modeling choice, [`Oracle.step()`](../sim/oracle.py#L1289-L1329) increments `mtime` via `self.clint.tick()` once per instruction rather than simulating physical clock edges.
+As a deliberate ISA-level modeling choice, [`Oracle.step()`](../sim/oracle.py#L761-L801) increments `mtime` via `self.bus.clint.tick()` once per instruction rather than simulating physical clock edges.
 During Verilator lockstep verification, the test harness keeps hardware and oracle aligned by driving simulated timer ticks from completed instruction boundaries.
 
 Because a 32-bit CPU reads 64-bit `mtime` across two separate loads (`MTIME_LO` then `MTIME_HI`), a carry tick between reads produces a **rollover tear** (reading old low `0xFFFF_FFFF` paired with new high `0x0000_0001`).
@@ -458,14 +458,14 @@ Trap CSRs hold handler base `mtvec`, scratch swap word `mscratch`, saved PC `mep
 Global **Interrupt Requests** (**IRQs**) preempt execution only when the **Machine Interrupt Enable** (MIE) bit inside Machine Status (`mstatus`) equals `1` and `(mie & mip) != 0`.
 Across matching channel positions—Bit 3 software (MSIE / MSIP), Bit 7 timer (MTIE / MTIP via `mtime >= mtimecmp`), and Bit 11 external (MEIE / MEIP)—enable register `mie` gates each pending flag in `mip`.
 
-[`Oracle._exec_zicsr`](../sim/oracle.py#L1215-L1242) writes the prior CSR value into `rd` across swaps (`csrrw`/`csrrwi`), bitwise OR sets (`csrrs`/`csrrsi`), and AND-NOT clears (`csrrc`/`csrrci`).
+[`CsrBank.exec_zicsr`](../sim/csrs.py#L188-L216) writes the prior CSR value into `rd` across swaps (`csrrw`/`csrrwi`), bitwise OR sets (`csrrs`/`csrrsi`), and AND-NOT clears (`csrrc`/`csrrci`).
 Set/clear variants skip the CSR write whenever `rs1 == 0` or `uimm == 0`, with 5-bit `uimm` packed inside the `rs1` bitfield (`Bits 19..15`) for `*i` ops.
 Because `Oracle.step()` increments `minstret` after every retired instruction, `suppress_minstret` blocks that post-step `+1` tick whenever firmware writes `minstret`/`minstreth`:
 
-<!-- book-sync: Oracle._exec_zicsr['old_val = spec.read'..'return ExecOutcome'] -->
-<<< @/systems/brain/sim/oracle.py#L1222-L1242
+<!-- book-sync: CsrBank.exec_zicsr['old_val = csr_spec.read'..'return CsrAccessResult'] -->
+<<< @/systems/brain/sim/csrs.py#L197-L216
 
-When an enabled interrupt or synchronous fault (`ecall` system call, `ebreak` debug halt, illegal word, misaligned load/store) fires—resolved by the core's fixed trap priority order ([Appendix A](../reference/rv32_reference.md#trap-priority-ranking))—[`Oracle._take_trap`](../sim/oracle.py#L1012-L1030) updates CSRs atomically without mutating `x1`–`x31`:
+When an enabled interrupt or synchronous fault (`ecall` system call, `ebreak` debug halt, illegal word, misaligned load/store) fires—resolved by the core's fixed trap priority order ([Appendix A](../reference/rv32_reference.md#trap-priority-ranking))—[`CsrBank.take_trap`](../sim/csrs.py#L165-L180) updates CSRs atomically without mutating `x1`–`x31`:
 - **Trap Entry**: Hardware saves aligned `cur_pc & 0xFFFF_FFFC` into `mepc` and records `mcause` (Bit 31 = `1` IRQ / `0` exception; `Bits 30..0` = `code`).
   Trap value `mtval` captures the faulting PC/address on fetch or data faults, the bad instruction word on illegal instructions, or `0` on `ecall`/IRQs.
   Hardware copies MIE into **Machine Previous Interrupt Enable** (**MPIE**) and clears `MIE = 0`.
@@ -476,8 +476,8 @@ Toggle Timer IRQ vs. `ecall` and Direct vs. Vectored `mtvec` mode to trace every
 
 <TrapChoreographyDiagram />
 
-<!-- book-sync: Oracle._take_trap -->
-<<< @/systems/brain/sim/oracle.py#L1012-L1030
+<!-- book-sync: CsrBank.take_trap -->
+<<< @/systems/brain/sim/csrs.py#L165-L180
 
 Because asynchronous interrupts preempt code unpredictably without obeying ABI caller/callee rules, an **Interrupt Service Routine** (**ISR**) must leave interrupted registers unchanged.
 Running `csrrw sp, mscratch, sp` exchanges `sp` (`x2`) with a pre-loaded handler stack pointer atomically without clobbering any register beforehand.
@@ -504,23 +504,23 @@ Multiplying two Q15 operands yields a Q30 product ($2^{-30}$ scale) accumulated 
 Two physical constraints on FPGA silicon shape our custom **Apex Neural Multiply-Accumulate** (**Xapex**) extension (`opcode` `0x0B`, `funct7` `0x00`; non-standard):
 1. **Two-Read, One-Write (2R1W) Operand Budget & Clamping**: Standard RISC-V instructions read at most two source registers (`rs1`, `rs2`) and write one (`rd`) per step.
    Supporting a third simultaneous source operand would enlarge FPGA storage, so `brain` keeps a dedicated signed 32-bit accumulator (`self.mac_acc`).
-   Overflow clamps to $[\texttt{INT32\_MIN}, \texttt{INT32\_MAX}]$ via [`sat32`](../sim/oracle.py#L321-L327) instead of wrapping $+2^{31}-1$ violently negative:
+   Overflow clamps to $[\texttt{INT32\_MIN}, \texttt{INT32\_MAX}]$ via [`sat32`](../sim/isa.py#L89-L95) instead of wrapping $+2^{31}-1$ violently negative:
 
 <!-- book-sync: sat32 -->
-<<< @/systems/brain/sim/oracle.py#L321-L327
+<<< @/systems/brain/sim/isa.py#L89-L95
 
 2. **Twin 16-Bit Lanes Inside `18x18` DSP Slices**: FPGA **Digital Signal Processing** (**DSP**) blocks provide hardwired 18-bit × 18-bit multipliers (`18x18`, fitting 16-bit signed inputs with margin).
    Packing two weights `(a1, a0)` and inputs `(b1, b0)` feeds dual **Single Instruction, Multiple Data** (**SIMD**) multipliers in parallel.
-   Helper [`s16`](../sim/oracle.py#L316-L318) extracts each signed 16-bit lane uniformly:
+   Helpers [`s16`](../sim/isa.py#L84-L86) and [`unpack_i16_pair`](../sim/isa.py#L114-L116) extract each signed 16-bit lane uniformly:
 
 <!-- book-sync: s16 -->
-<<< @/systems/brain/sim/oracle.py#L316-L318
+<<< @/systems/brain/sim/isa.py#L84-L86
 
 Four `funct3` selectors implement dual-lane accumulation (`mac` `0`: keep `mac_acc`, `clr = 0`), reset-and-accumulate (`mac.clr` `1`: zero base, `clr = 1`), preload (`mac.set` `2`), and read (`mac.get` `3`).
-Each instruction updates or preserves `mac_acc` (`mac.set` loads `s32(rs1_u)`) and writes `u32(mac_acc)` back to `rd` (`x0` protected; [Appendix A](../reference/rv32_reference.md#custom-xapex-simd-neural-instructions-opcode-0x0b-non-standard)):
+Each instruction updates or preserves `mac_acc` (`mac.set` loads `d.rs1_s`) and writes `u32(mac_acc)` back to `rd` (`x0` protected; [Appendix A](../reference/rv32_reference.md#custom-xapex-simd-neural-instructions-opcode-0x0b-non-standard)):
 
-<!-- book-sync: Oracle._exec_mac['if d.funct3 in (MAC_F3_ACC, MAC_F3_CLR):'..'return ExecOutcome(rd=d.rd'] -->
-<<< @/systems/brain/sim/oracle.py#L1276-L1284
+<!-- book-sync: Oracle._exec_mac['if d.funct3 in (MacFunct3.ACC, MacFunct3.CLR):'..'return ExecOutcome(rd=d.rd'] -->
+<<< @/systems/brain/sim/oracle.py#L749-L756
 
 Trace halfword slicing (`a0/b0` low, `a1/b1` high), dual multipliers, `0` vs. `mac_acc` reset multiplexer (`clr`), scalar `mac.set`/`mac.get` paths, clamping, and `x0` writeback across all four instructions:
 
@@ -547,25 +547,25 @@ dot_loop:
 
 ## 8. Unified Decoding and Lockstep Verification
 
-Closing the architectural contract guarantees every 32-bit word decodes deterministically and specifies exactly how hardware lockstep verification compares [`Oracle.step()`](../sim/oracle.py#L1289-L1329).
+Closing the architectural contract guarantees every 32-bit word decodes deterministically and specifies exactly how hardware lockstep verification compares [`Oracle.step()`](../sim/oracle.py#L761-L801).
 
 ### Deterministic Decode and Pre-Fetch Priority
 
 All twelve legal primary 7-bit opcodes ending in `0b11` partition the `0x00`–`0x7F` opcode space with zero overlap ([Appendix A](../reference/rv32_reference.md#primary-7-bit-opcode-partition)), trapping every unassigned encoding with illegal-instruction cause code `2`.
-At every step inside [`Oracle.step()`](../sim/oracle.py#L1289-L1329), the simulator advances `mcycle`/`mtime`, arbitrates pending IRQs (`MEIP > MSIP > MTIP`), and verifies 4-byte `PC` alignment ahead of instruction fetch:
+At every step inside [`Oracle.step()`](../sim/oracle.py#L761-L801), the simulator advances `mcycle`/`mtime`, arbitrates pending IRQs (`MEIP > MSIP > MTIP`), and verifies 4-byte `PC` alignment ahead of instruction fetch:
 
 <!-- book-sync: Oracle.step['cur_pc = self.pc'..'insn = fetched'] -->
-<<< @/systems/brain/sim/oracle.py#L1291-L1302
+<<< @/systems/brain/sim/oracle.py#L763-L774
 
-Legality checks and CSR permissions execute before mutating architectural state, leaving `x1`–`x31`, `mac_acc`, memory, and `minstret` untouched on traps so `(mcycle - minstret) mod 2**64` tracks trap count absent manual CSR writes ([`Oracle.step()`](../sim/oracle.py#L1289-L1329)).
+Legality checks and CSR permissions execute before mutating architectural state, leaving `x1`–`x31`, `mac_acc`, memory, and `minstret` untouched on traps so `(mcycle - minstret) mod 2**64` tracks trap count absent manual CSR writes ([`Oracle.step()`](../sim/oracle.py#L761-L801)).
 
 ### StepTrace Observability Tradeoff
 
 Checking all 32 registers, all CSRs, `mac_acc`, and 48 MB of memory after every cycle would make simulation unacceptably slow.
-Instead, [`StepTrace`](../sim/oracle.py#L708-L729) logs only the observable per-step transition delta—keeping lockstep comparison work $O(1)$ per instruction as a deliberate bandwidth tradeoff:
+Instead, [`StepTrace`](../sim/oracle.py#L257-L278) logs only the observable per-step transition delta—keeping lockstep comparison work $O(1)$ per instruction as a deliberate bandwidth tradeoff:
 
 <!-- book-sync: StepTrace -->
-<<< @/systems/brain/sim/oracle.py#L708-L729
+<<< @/systems/brain/sim/oracle.py#L257-L278
 
 Each `StepTrace` receipt checks control flow, register writebacks, bus transfers, and traps immediately while deferring internal CSR and `mac_acc` mutations until readback:
 

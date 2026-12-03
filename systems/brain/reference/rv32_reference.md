@@ -27,7 +27,7 @@ Standard RISC-V assembly assigns mnemonic names and call preservation rules (**c
 
 ## Primary 7-Bit Opcode Partition
 
-Every 32-bit machine word decodes onto one of twelve disjoint 7-bit primary `opcode` values ending in `0b11`, or traps with illegal-instruction cause `CAUSE_ILLEGAL_INSN = 2`:
+Every 32-bit machine word decodes onto one of twelve disjoint 7-bit primary `opcode` values ending in `0b11`, or traps with illegal-instruction cause `TrapCause.ILLEGAL_INSN = 2`:
 
 | Primary `opcode` | Format & Group | Legal Secondary Selectors | Trapping Conditions (`mcause = 2`) |
 | :---: | :--- | :--- | :--- |
@@ -105,15 +105,15 @@ Project-specific Xapex instructions unpack dual signed 16-bit lanes (`Bits 15..0
 
 | Peripheral | Offset | Constant | Valid Widths | Read Behavior | Write Behavior | Reset Default |
 | :--- | :---: | :--- | :---: | :--- | :--- | :--- |
-| **CLINT** | `0x00` / `0x04` | `CLINT_MTIME_LO` / `_HI` | 4-byte | Low / high 32 bits of `mtime` | Updates low / high 32 bits | `0` / `0` |
-| **CLINT** | `0x08` / `0x0C` | `CLINT_MTIMECMP_LO` / `_HI` | 4-byte | Low / high 32 bits of `mtimecmp` | Updates low / high 32 bits | `0xFFFF_FFFF` / `0xFFFF_FFFF` |
-| **UART0** | `0x00` / `0x04` | `UART0_TXDATA` / `_RXDATA` | 1- or 4-byte | `0` (TX) / pops `rx_fifo` | Appends byte to `tx_buf` / ignored | Empty |
-| **UART0** | `0x08` | `UART0_STATUS` | 4-byte | `0x03 \| (0x04 if rx_fifo else 0)` | Ignored | `0x03` |
-| **UART0** | `0x0C` | `UART0_BAUDDIV` | 4-byte | Divider ticks per serial bit | Sets `max(1, u32(val))` | `434` |
+| **CLINT** | `0x00` / `0x04` | `ClintReg.MTIME_LO` / `_HI` | 4-byte | Low / high 32 bits of `mtime` | Updates low / high 32 bits | `0` / `0` |
+| **CLINT** | `0x08` / `0x0C` | `ClintReg.MTIMECMP_LO` / `_HI` | 4-byte | Low / high 32 bits of `mtimecmp` | Updates low / high 32 bits | `0xFFFF_FFFF` / `0xFFFF_FFFF` |
+| **UART0** | `0x00` / `0x04` | `UartReg.TXDATA` / `_RXDATA` | 1- or 4-byte | `0` (TX) / pops `rx_fifo` | Appends byte to `tx_buf` / ignored | Empty |
+| **UART0** | `0x08` | `UartReg.STATUS` | 4-byte | `0x03 \| (0x04 if rx_fifo else 0)` | Ignored | `0x03` |
+| **UART0** | `0x0C` | `UartReg.BAUDDIV` | 4-byte | Divider ticks per serial bit | Sets `max(1, u32(val))` | `434` |
 
 ## Control and Status Register (CSR) Map
 
-All seventeen machine-mode CSRs follow **WARL** masking rules in [`_CSR_SPECS`](../sim/oracle.py#L1350-L1371) (`misa` traps on write as a project convention):
+All seventeen machine-mode CSRs follow **WARL** masking rules in [`_CSR_SPECS`](../sim/csrs.py#L274-L304) (`misa` traps on write as a project convention):
 
 | CSR Address | Register | Access and WARL Masking | Architectural Role |
 | :---: | :--- | :--- | :--- |
@@ -136,7 +136,7 @@ All seventeen machine-mode CSRs follow **WARL** masking rules in [`_CSR_SPECS`](
 | :---: | :--- | :---: | :--- |
 | **1–3** | External (**MEIP**), Software (**MSIP**), Timer (**MTIP**) | `0x8000_000B`, `_0003`, `_0007` | `mepc = cur_pc & 0xFFFF_FFFC`; `mtval = 0` |
 | **4–5** | Fetch PC Misaligned / Fetch Access Fault | `0` / `1` | `mepc = cur_pc & 0xFFFF_FFFC`; `mtval = cur_pc` |
-| **6** | Illegal Instruction (`opcode`/`funct3`/`funct7`/CSR) | `2` (`CAUSE_ILLEGAL_INSN`) | `mepc = cur_pc & 0xFFFF_FFFC`; `mtval = insn` |
+| **6** | Illegal Instruction (`opcode`/`funct3`/`funct7`/CSR) | `2` (`TrapCause.ILLEGAL_INSN`) | `mepc = cur_pc & 0xFFFF_FFFC`; `mtval = insn` |
 | **7** | `ebreak` / `ecall` | `3` / `11` | `mepc = cur_pc & 0xFFFF_FFFC`; `mtval = cur_pc` / `0` |
 | **8** | Taken Branch or Jump Target Misaligned | `0` | `mepc = cur_pc & 0xFFFF_FFFC`; `mtval = target` |
 | **9–10** | Load/Store Misaligned (`4`/`6`) & Access Fault (`5`/`7`) | `4`/`6` and `5`/`7` | `mepc = cur_pc & 0xFFFF_FFFC`; `mtval = addr` |

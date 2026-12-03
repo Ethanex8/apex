@@ -18,7 +18,7 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) in bo
 | ↳ `2.6` Unified Addition, Negation, and Subtraction | `L175..L197` (23, 3.4%) | Shared Add and Subtract, Negation and Subtraction via Invert-Plus-One | Check Your… | — |
 | ↳ `2.7` Sign-Agnostic Left-Shift Scaling | `L198..L205` (8, 1.2%) | left shift, Takeaway | 3.3, 4.5, 5.3, 6.2 | — |
 | **Sec 3: 3. Registers, ABI Conventions, and Encoding** | `L206..L280` (75, 11.1%) | — | — | — |
-| ↳ `3.1` Program Counter, Hardwired Zero, and ABI Roles | `L210..L230` (21, 3.1%) | Application Binary Interface, ABI, Return address, `Oracle`, `Oracle._set_reg`, `zero`, `x10` | 3.2, 3.3, 4.1, 4.2 | — |
+| ↳ `3.1` Program Counter, Hardwired Zero, and ABI Roles | `L210..L230` (21, 3.1%) | Application Binary Interface, ABI, Return address, `Oracle`, `Oracle._set_reg`, `zero`, `x10` | 3.3, 4.1, 4.2, 4.5 | — |
 | ↳ `3.2` Bitfield Layouts and Offset Reach | `L231..L256` (26, 3.9%) | RV32I, RV32M, Zicsr, `insn`, `opcode`, `funct3`, `funct7` | 3.3, 4.1, 4.4, 4.5 | <RiscvFormatMatrix /> |
 | ↳ `3.3` Widening Narrow Signed and Unsigned Integers | `L257..L280` (24, 3.6%) | zero extension, sign extension, `sign_extend`, `s32` | 4.1, 4.3, 4.4, 4.5 | <SignExtensionWidener /> |
 | **Sec 4: 4. Integer Arithmetic, Shifts, and Division** | `L281..L382` (102, 15.1%) | — | — | — |
@@ -29,16 +29,16 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) in bo
 | ↳ `4.5` Full 64-Bit Multiplication and Truncating Division | `L355..L382` (28, 4.2%) | truncating division, `mul`, `mulh`, `mulhsu`, `mulhu` | Key Ideas, Check Your…, Upper-Half Product… | — |
 | **Sec 5: 5. Memory Map, Alignment, and MMIO Devices** | `L383..L432` (50, 7.4%) | — | — | — |
 | ↳ `5.1` Load, Store, and Address Decoding | `L387..L402` (16, 2.4%) | Read-Only Memory, ROM, Block RAM, `lbu`, `lhu`, `UART0` | 5.2, 5.3, Key Ideas | <MemoryMapDiagram /> |
-| ↳ `5.2` Natural Alignment and Little-Endian Storage | `L403..L418` (16, 2.4%) | natural alignment, little-endian, `Oracle._exec_load`, `_exec_store`, `bus_read`, `bus_write` | 5.3, 6.1, 8.1, 8.2 | <LittleEndianByteLanes /> |
+| ↳ `5.2` Natural Alignment and Little-Endian Storage | `L403..L418` (16, 2.4%) | natural alignment, little-endian, `Oracle._exec_load`, `_exec_store`, `bus.read`, `bus.write` | 5.3, 6.1, 8.1, 8.2 | <LittleEndianByteLanes /> |
 | ↳ `5.3` Monotonic Timer and Serial Console | `L419..L432` (14, 2.1%) | rollover tear, `Clint`, `mtime`, `mtimecmp`, `rx_fifo` | 6.2, 8.1, Key Ideas, Check Your… | — |
 | **Sec 6: 6. Control Flow, System Registers, and Traps** | `L433..L488` (56, 8.3%) | — | — | — |
 | ↳ `6.1` Conditional Branches and Subroutine Jumps | `L437..L450` (14, 2.1%) | `beq`, `blt`, `bge`, `bltu` | 8.2 | — |
 | ↳ `6.2` Control Registers and Atomic Trap Choreography | `L451..L488` (38, 5.6%) | Control and Status Registers, CSRs, Machine mode, `misa`, `mcycle`, `mcycleh`, `minstret` | 8.1, Check Your… | <TrapChoreographyDiagram /> |
 | **Sec 7: 7. Custom Neural Multiply-Accumulate Extension** | `L489..L547` (59, 8.8%) | — | — | — |
 | ↳ `7.1` Fixed-Point Q15 Quantization and BRAM Budget | `L493..L501` (9, 1.3%) | Multi-Layer Perceptron, MLP, Q15 fixed-point, `srai` | — | — |
-| ↳ `7.2` Saturating Clamping and Dual-Lane Datapath | `L502..L547` (46, 6.8%) | Apex Neural Multiply-Accumulate, Twin 16-Bit Lanes Inside `18x18` DSP Slices, Digital Signal Processing, `brain`, `sat32`, `s16`, `mac` | 8.1, 8.2, Key Ideas, First-Step… | <XapexMacDatapath /> |
+| ↳ `7.2` Saturating Clamping and Dual-Lane Datapath | `L502..L547` (46, 6.8%) | Apex Neural Multiply-Accumulate, Twin 16-Bit Lanes Inside `18x18` DSP Slices, Digital Signal Processing, `brain`, `sat32`, `s16`, `unpack_i16_pair` | 8.1, 8.2, Key Ideas, First-Step… | <XapexMacDatapath /> |
 | **Sec 8: 8. Unified Decoding and Lockstep Verification** | `L548..L587` (40, 5.9%) | — | — | — |
-| ↳ `8.1` Deterministic Decode and Pre-Fetch Priority | `L552..L561` (10, 1.5%) | — | 8.2, Key Ideas | — |
+| ↳ `8.1` Deterministic Decode and Pre-Fetch Priority | `L552..L561` (10, 1.5%) | `mac_acc` | 8.2, Key Ideas | — |
 | ↳ `8.2` StepTrace Observability Tradeoff | `L562..L587` (26, 3.9%) | `StepTrace`, `next_pc`, `mtvec`, `rd_val` | Key Ideas, Check Your… | <OracleStepTracer /> |
 | **Key Ideas: Key Ideas** | `L588..L598` (11, 1.6%) | Program before hardware, Modular two's-complement unity, Stationary decoding columns, `rem` | Check Your… | — |
 | **Check Your…: Check Your Understanding** | `L599..L609` (11, 1.6%) | `hi1`, `hi2`, `mscratch` | — | — |
@@ -102,7 +102,7 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) in bo
 | **Sec 3: 3. Serial Framing and Fractional Oversampling** | `L128..L215` (88, 27.2%) | — | — | — |
 | ↳ `3.1` The 8N1 Serial Frame Contract | `L134..L150` (17, 5.2%) | — | 4.2 | <UartFrameExplorer /> |
 | ↳ `3.2` Why 16x Oversampling and Clock-Drift Bounds Matter | `L151..L180` (30, 9.3%) | 16x oversampling, Start-edge glitch rejection, Center-bit alignment | 3.3, 5.2, Key Ideas, Check Your… | <OversamplingDriftVisualizer /> |
-| ↳ `3.3` Exact Fractional Bresenham Oversampling | `L181..L215` (35, 10.8%) | zero cumulative bit-rate error, `UART0_BAUDDIV`, `CLK_HZ`, `BAUDDIV`, `rx_bresenham_tick` | 4.2, 5.1, 5.2, Key Ideas | — |
+| ↳ `3.3` Exact Fractional Bresenham Oversampling | `L181..L215` (35, 10.8%) | zero cumulative bit-rate error, `CLK_HZ`, `BAUDDIV`, `rx_bresenham_tick`, `rx_os_acc` | 4.2, 5.1, 5.2, Key Ideas | — |
 | **Sec 4: 4. Circular Byte Queues and Serial Controller** | `L216..L266` (51, 15.7%) | — | — | — |
 | ↳ `4.1` Circular FIFO Pointers, Occupancy Count, and Synthesis | `L221..L241` (21, 6.5%) | `tx_mem`, `rx_mem`, `wr_ptr`, `rd_ptr` | 4.2, 5.2, Key Ideas | <CircularFifoVisualizer /> |
 | ↳ `4.2` Full-Duplex TX/RX State Machines and MMIO Contract | `L242..L266` (25, 7.7%) | `uart`, `TX_IDLE`, `TX_START`, `TX_DATA` | 5.2, Check Your… | <UartFsmDiagram /> |
