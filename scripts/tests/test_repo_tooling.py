@@ -574,6 +574,12 @@ def test_check_code_paths_pragmas_and_missing_linters(tmp_path: Path, monkeypatc
     assert "does not exist" in path_errs[0]
     assert "Unsupported file extension '.md'" in path_errs[1]
 
+    dir_py = write_text(tmp_path / "systems" / "demo" / "sim" / "ok.py", '"""Doc."""\n')
+    write_text(tmp_path / "systems" / "demo" / "sim" / "__pycache__" / "skip.py", "x = 1\n")
+    dir_paths, dir_errs = check_code.collect_target_files(tmp_path, [str(dir_py.parent), str(dir_py)])
+    assert dir_paths == [dir_py.resolve()]
+    assert dir_errs == []
+
     bad_sh = write_text(
         tmp_path / "scripts" / "dot.sh",
         "#!/usr/bin/env bash\n# Purpose: p\n# Usage: u\n# set -euo pipefail\n\n"

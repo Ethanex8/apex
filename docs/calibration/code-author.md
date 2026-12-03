@@ -20,3 +20,13 @@ Persistent ledger of code/testbench review lessons and audit blind spots graduat
   1. Hardened `scripts/check_code.py` to reject `> 2`-item positional tuple return annotations, nested local imports (`# code-gate: allow-local-import`), and compound `assert ... and ...` statements in `test_*.py` (+ regression tests in `scripts/tests/test_self_healing_gates.py`).
   2. Split Pass 3 into **2 parallel specialist `research` subagents** (*Architecture & Spec Auditor* + *Code Readability & Literary Clarity Critic*) with post-refactor re-review convergence.
   3. Refactored `scripts/check_book.py` (`FenceBlock`, `ChapterValidationResult`), `scripts/step.py` (`BookChapterMatch`), `oracle.py` (`OPCODE_*`, `F3_*`, `F7_*`, `ExecOutcome`, `trunc_div_s32`, `_check_clint_access`, `_check_uart_access`), and `test_oracle.py` (readable destination-first instruction builders, zero dead reads/resets, single-invariant asserts).
+
+## Entry 003 — Declarative Codecs, Scoped Enums & Module Cohesion (`#33`, 2026-12-03)
+
+- **Trigger**: Architecture and readability audit of `systems/brain/sim/oracle.py` (1,387 LOC) after it already passed `check_code.py`, `<= 80`-LOC limits, and 100% test coverage.
+- **What Was Missed Upstream**:
+  1. "Constant-washed" mirrored shift/mask boilerplate (`enc_*` vs. `_dec_imm_*` across 33 slice constants), ~160 flat prefix-soup globals (`OPCODE_*`, `F3_*`, `CSR_*`, `CAUSE_*`), a 1,387-line multi-subsystem file with a 520-line forward split, string-keyed `getattr`/`setattr` reflection in `Clint`/`_CSR_SPECS`, and cross-module `_private` imports (`_dec_imm_*` in `test_regfile_imm.py`).
+- **Healed By**:
+  1. Updated `code-author` (`SKILL.md` Pass 1.2/2.2, `rubric_code_clarity.md` Items 1–3, `rubric_code_arch.md` Item 1) to require module cohesion, scoped `IntEnum`/`IntFlag` taxonomies, single-source declarative codecs for symmetric pack/unpack logic, typed interfaces over `getattr`/`setattr`, and public shared helpers.
+  2. Refactored `systems/brain/sim/` into `isa.py` (`BitField`, `ImmFormat`, `Counter64`, scoped enums, `asm`), `bus.py` (`BusDevice`, `SystemBus`), `csrs.py` (`CsrBank`), and `oracle.py` (`AluOp`, `_MULDIV_OPS`), and added directory target expansion to `scripts/check_code.py`.
+

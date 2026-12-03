@@ -18,7 +18,7 @@ Purpose:
 
 Usage:
   python3 scripts/check_code.py
-  python3 scripts/check_code.py path/to/file1.py path/to/file2.sv
+  python3 scripts/check_code.py path/to/file1.py path/to/dir/
 
 Outputs:
   Prints validated file counts and exits 0 cleanly, or prints every violation and exits 1.
@@ -88,36 +88,42 @@ PRAGMA_ONCE_RE = re.compile(r"^\s*#\s*pragma\s+once\b", re.MULTILINE)
 C_HEADER_GUARD_RE = re.compile(r"^\s*#\s*ifndef\s+(\w+)\b.*?^\s*#\s*define\s+\1\b", re.DOTALL | re.MULTILINE)
 
 
+def _scan_dir_targets(base: Path, root_dir: Path, seen: set[Path]) -> None:
+    """Recursively collect supported source files under `base`, skipping ignored folders."""
+    resolved_root = root_dir.resolve()
+    for path in base.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in SUPPORTED_EXTS:
+            continue
+        rel_parts = path.relative_to(resolved_root).parts if path.is_relative_to(resolved_root) else path.parts
+        if any(part in IGNORED_PARTS for part in rel_parts):
+            continue
+        seen.add(path.resolve())
+
+
 def collect_target_files(
     root_dir: Path, explicit: list[str] | None = None
 ) -> tuple[list[Path], list[str]]:
-    """Return `(valid_paths, errors)` under `scripts/` and `systems/` or explicit CLI paths."""
+    """Return `(valid_paths, errors)` under `scripts/` and `systems/` or explicit files/dirs."""
+    seen: set[Path] = set()
     if explicit:
-        paths: list[Path] = []
         errors: list[str] = []
         for raw in explicit:
             p = Path(raw).resolve()
-            if not p.is_file():
+            if p.is_dir():
+                _scan_dir_targets(p, root_dir, seen)
+            elif not p.is_file():
                 errors.append(f"Target file does not exist: '{raw}'")
             elif p.suffix.lower() not in SUPPORTED_EXTS:
                 errors.append(f"Unsupported file extension '{p.suffix}' for '{raw}'")
             else:
-                paths.append(p)
-        return paths, errors
+                seen.add(p)
+        return sorted(seen), errors
 
-    candidates: list[Path] = []
     for folder in ("scripts", "systems"):
         base = root_dir / folder
-        if not base.exists():
-            continue
-        for path in base.rglob("*"):
-            if not path.is_file() or path.suffix.lower() not in SUPPORTED_EXTS:
-                continue
-            rel_parts = path.relative_to(root_dir).parts
-            if any(part in IGNORED_PARTS for part in rel_parts):
-                continue
-            candidates.append(path.resolve())
-    return sorted(candidates), []
+        if base.exists():
+            _scan_dir_targets(base, root_dir, seen)
+    return sorted(seen), []
 
 
 def _line_has_code_gate(line: str, gate_name: str) -> bool:
