@@ -3,7 +3,7 @@
 Audit every code, script, firmware, hardware-description, or simulation shard against the project's architecture specs/READMEs and paired test suites:
 
 ## 1. Interface Contracts, Spec Precision & Failure Safety
-1. **Interface & Spec Fidelity**: Verify exact conformance to documented project contracts—API schemas, register layouts, bitmasks, byte ordering, alignment, protocol framing, and physical or safety bounds.
+1. **Interface & Spec Fidelity**: Verify exact conformance to documented project contracts—API schemas, register layouts, bitmasks, byte ordering, alignment, protocol framing, symmetric encode/decode bit-field consistency (preferring single-source descriptors over mirrored inverse bit math), and physical or safety bounds.
 2. **Fixed-Width & Numeric Precision Traps**: Catch host-vs-target width/sign bugs—Python arbitrary-width signed masks, JavaScript signed `>>` vs `>>>` or 53-bit `Number` loss on 64-bit math, floor vs truncating division, and integer overflow/wrapping.
 3. **Fail-Fast Preconditions & Zero Dead Branches**: Flag silent fallbacks, swallowed exceptions/API errors, CWD-fragile relative paths, unguarded inputs, or unreachable dead branches.
 

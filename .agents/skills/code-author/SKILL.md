@@ -19,13 +19,14 @@ Write code as both **reliable engineering** and **primary source prose**: modula
 
 ### Pass 1: Architecture, Naming & Failure-Mode Blueprint
 1. **Path-Stutter-Free Naming**: Name files for their role relative to their parent directory (`sim/oracle.py`, never `sim/rv32_oracle.py`; `rtl/core.sv`, never `rtl/cpu_core.sv`).
-2. **Single-Responsibility Decomposition (`<= 80` LOC/unit)**: Split functions, methods, and hardware blocks into focused helpers of `<= 80` lines (explicitly annotated flat dispatchers excepted).
+2. **Single-Responsibility Cohesion (`<= 80` LOC/unit)**: Split functions, methods, and hardware blocks to `<= 80` lines (explicitly annotated flat dispatchers excepted), and separate distinct architectural subsystems (e.g., codecs, bus/IO, control state, core) into cohesive modules rather than one monolithic file.
 3. **Failure-Mode Matrix**: Enumerate invalid inputs, boundary alignments, permission/bus faults, concurrency/reset hazards, and missing prerequisites up front; fail fast with actionable errors and zero dead fallback branches.
 
 ### Pass 2: Self-Documenting Contract & Literary Readability
 1. **Top Contract Header**: Include `Purpose:`, `Usage:`, and `Invariants:`/`Outputs:` on source files (plus `Ports:`/`Clock Domain:` on RTL modules with ports, `# Bump policy:` on pinned tags, and include guards on C headers).
-2. **Named Constants & Uniform Contracts**: Group named constants (zero magic hex/numeric literals), keep sibling helpers on one uniform return/error contract (`@dataclass`/`NamedTuple`/struct, no `> 2`-item positional tuples), and document bit widths/signs on interface fields.
-3. **100% Docstrings, Clean Tests & Why-Comments**: Keep imports at module top, document every class/method/function/`test_*` test, enforce one non-tautological invariant per `assert`, explain non-obvious math/hardware traps inline, and resolve paths from `Path(__file__).resolve()` or `BASH_SOURCE[0]`.
+2. **Scoped Enums & Declarative Codecs**: Group finite constants into scoped `IntEnum`/`IntFlag`/`enum` taxonomies (zero magic literals or flat prefix-soup globals), and replace mirrored encode/decode or pack/unpack bit-twiddling with single-source declarative descriptors.
+3. **Uniform Typed Contracts**: Keep sibling helpers on one uniform return/error contract (`@dataclass`/`NamedTuple`/struct, no `> 2`-item positional tuples), avoid string-keyed `getattr`/`setattr` or cross-module `_private` imports, and document bit widths/signs on interface fields.
+4. **100% Docstrings, Clean Tests & Why-Comments**: Keep imports at module top, document every class/method/function/`test_*` test, enforce one non-tautological invariant per `assert`, explain non-obvious math/hardware traps inline, and resolve paths from `Path(__file__).resolve()` or `BASH_SOURCE[0]`.
 
 ### Pass 3: 2-Specialist Clean-Room Audit (`research` Subagents) & Convergence
 If the repository provides a deterministic review planner (e.g. `scripts/build_review_plan.py --code`), run it and execute every emitted task verbatim; otherwise launch **2 parallel isolated `research` subagents**:

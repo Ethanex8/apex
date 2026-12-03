@@ -3,9 +3,9 @@
 Read every code and test shard cold as clean engineering source prose alongside `SKILL.md`:
 
 ## 1. Modularity, Naming & Uniform Contracts
-1. **Path-Stutter-Free Naming & `<= 80`-LOC Decomposition**: Flag redundant directory prefixes in filenames (`sim/rv32_oracle.py`), monolithic functions or logic blocks exceeding `80` lines without an explicit exemption, and mixed responsibilities.
-2. **Named Constants & Zero Magic Literals**: Flag raw hex opcodes, bitmasks, register offsets, protocol magic numbers, or unexplained numeric literals inside dispatchers, state machines, or test cases instead of grouped named constants.
-3. **Uniform Sibling Contracts & Zero Positional Tuple Puzzles**: Flag sibling helpers with inconsistent return/error conventions, `>= 3`-element positional tuple returns instead of `@dataclass`/`NamedTuple`/structs, and duplicated guard/decode logic.
+1. **Path-Stutter-Free Naming, Cohesion & `<= 80`-LOC Decomposition**: Flag redundant directory prefixes in filenames (`sim/rv32_oracle.py`), functions or logic blocks exceeding `80` lines without an explicit exemption, and monolithic multi-subsystem modules that mix distinct architectural boundaries or create long forward-reference splits.
+2. **Scoped Enums, Declarative Codecs & Zero Magic Literals**: Flag raw hex opcodes, bitmasks, register offsets, or protocol magic numbers; flag flat prefix-soup `int` globals where scoped `IntEnum`/`IntFlag`/`enum` applies; and flag mirrored encode/decode or pack/unpack bit-shift boilerplate ("constant-washed" shift/mask tables) instead of a single-source declarative codec.
+3. **Uniform Sibling Contracts, Typed Access & Public Boundaries**: Flag sibling helpers with inconsistent return/error conventions, `>= 3`-element positional tuple returns instead of `@dataclass`/`NamedTuple`/structs, string-keyed `getattr`/`setattr` reflection on statically known fields, cross-module imports of `_private` helpers, and duplicated guard/decode logic.
 
 ## 2. Inline Documentation, Imports & Clean Tests
 4. **Top-of-File Contract & Inline Why-Comments**: Verify `Purpose:`/`Usage:`/`Invariants:` (plus `Ports:`/`Clock Domain:` on RTL and `# Bump policy:` on pinned tags), field-level width/sign docs, explained lint pragmas, and inline comments explaining non-obvious math or edge-case traps.
