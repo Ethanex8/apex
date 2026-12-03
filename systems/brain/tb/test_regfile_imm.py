@@ -14,7 +14,7 @@ Invariants:
   - `x0` always reads `0x0000_0000` regardless of `we=1` write attempts.
   - Mutating `rf_wdata` or `rf_rd` prior to `posedge rf_clk` never leaks to
     `rf_rdata1`/`rf_rdata2` before the rising clock edge completes.
-  - All five RISC-V immediate formats match `oracle.py` `_dec_imm_*` and
+  - All five RISC-V immediate formats match `oracle.py` `IMM_*` / `decode_imm` and
     `Oracle.step()` bit-for-bit across `funct3`/`rs1`/`rd` variations, while
     non-immediate and reserved opcodes yield `0`.
 """
@@ -38,50 +38,28 @@ if str(BRAIN_SIM_DIR) not in sys.path:
 from oracle import (  # noqa: E402 — sys.path adjusted for repo-local sim package
     BOOT_ROM_BASE,
     BRAM_BASE,
-    F3_ADD_SUB,
-    F3_AND,
-    F3_BEQ,
-    F3_BGE,
-    F3_BGEU,
-    F3_JALR,
-    F3_LB,
-    F3_LBU,
-    F3_OR,
-    F3_SB,
-    F3_SLT,
-    F3_SLTU,
-    F3_XOR,
-    F7_ALT,
-    F7_BASE,
-    FUNCT3_MASK,
-    FUNCT3_SHIFT,
+    FIELD_FUNCT3,
+    FIELD_OPCODE,
+    FIELD_RD,
+    FIELD_RS1,
+    FIELD_RS2,
+    IMM_B,
+    IMM_I,
+    IMM_J,
+    IMM_S,
     INSN_EBREAK,
     INSN_ECALL,
     INSN_FENCE,
     MASK32,
-    OPCODE_AUIPC,
-    OPCODE_BRANCH,
-    OPCODE_CUSTOM0,
-    OPCODE_JAL,
-    OPCODE_JALR,
-    OPCODE_LOAD,
-    OPCODE_LUI,
-    OPCODE_MASK,
-    OPCODE_MISC_MEM,
-    OPCODE_OP,
-    OPCODE_OP_IMM,
-    OPCODE_STORE,
-    OPCODE_SYSTEM,
-    RD_SHIFT,
-    REG_MASK,
-    RS1_SHIFT,
-    RS2_SHIFT,
     UPPER20_MASK,
+    AluFunct3,
+    BranchFunct3,
+    Funct7,
+    JalrFunct3,
+    LoadFunct3,
+    Opcode,
     Oracle,
-    _dec_imm_b,
-    _dec_imm_i,
-    _dec_imm_j,
-    _dec_imm_s,
+    StoreFunct3,
     enc_b,
     enc_i,
     enc_j,
@@ -147,17 +125,24 @@ J_BIT19_PROBE = 1 << 19     # Isolates J-type `insn[19]` (top bit of relocated `
 
 # Non-immediate / reserved opcode probes with upper payload bits forced to 1 (`insn[31] == 1`)
 HIGH_ONES_PREFIX = 0xFFFF_FF00
-RESERVED_OP_ONES_INSN = HIGH_ONES_PREFIX | OPCODE_OP
-RESERVED_MISCMEM_ONES_INSN = UPPER20_MASK | OPCODE_MISC_MEM
-RESERVED_SYSTEM_ONES_INSN = UPPER20_MASK | OPCODE_SYSTEM
-RESERVED_CUSTOM0_INSN = HIGH_ONES_PREFIX | OPCODE_CUSTOM0
-RESERVED_ONES_INSN = HIGH_ONES_PREFIX | OPCODE_MASK  # All-ones 7-bit reserved opcode 0x7F
+RESERVED_OP_ONES_INSN = HIGH_ONES_PREFIX | Opcode.OP
+RESERVED_MISCMEM_ONES_INSN = UPPER20_MASK | Opcode.MISC_MEM
+RESERVED_SYSTEM_ONES_INSN = UPPER20_MASK | Opcode.SYSTEM
+RESERVED_CUSTOM0_INSN = HIGH_ONES_PREFIX | Opcode.CUSTOM0
+RESERVED_ONES_INSN = HIGH_ONES_PREFIX | FIELD_OPCODE.mask  # All-ones 7-bit reserved opcode 0x7F
 RESERVED_QUADRANT_INSN = 0xDEAD_BE01                 # Non-RV32I 2-bit quadrant 0b01 opcode
 
-OP_IMM_F3_CHOICES = (F3_ADD_SUB, F3_SLT, F3_SLTU, F3_XOR, F3_OR, F3_AND)
-OP_IMM_IDENTITY_F3 = (F3_ADD_SUB, F3_XOR, F3_OR)   # Preserve imm unchanged when rs1 == 0
-LOAD_F3_CHOICES = (F3_LB, F3_LBU)
-BRANCH_TAKEN_F3_CHOICES = (F3_BEQ, F3_BGE, F3_BGEU)  # Always taken when rs1 == rs2
+OP_IMM_F3_CHOICES = (
+    AluFunct3.ADD_SUB,
+    AluFunct3.SLT,
+    AluFunct3.SLTU,
+    AluFunct3.XOR,
+    AluFunct3.OR,
+    AluFunct3.AND,
+)
+OP_IMM_IDENTITY_F3 = (AluFunct3.ADD_SUB, AluFunct3.XOR, AluFunct3.OR)  # Preserve imm unchanged when rs1 == 0
+LOAD_F3_CHOICES = (LoadFunct3.LB, LoadFunct3.LBU)
+BRANCH_TAKEN_F3_CHOICES = (BranchFunct3.BEQ, BranchFunct3.BGE, BranchFunct3.BGEU)  # Taken when rs1 == rs2
 
 
 class ImmFmt(IntEnum):
@@ -208,38 +193,38 @@ async def _read_regs(dut: Any, rs1: int, rs2: int) -> tuple[int, int]:
 
 def _expected_imm(insn: int) -> int:
     """Compute expected 32-bit unsigned sign-extended immediate from raw instruction word."""
-    opcode = insn & OPCODE_MASK
-    if opcode in (OPCODE_LOAD, OPCODE_OP_IMM, OPCODE_JALR):
-        return u32(_dec_imm_i(insn))
-    if opcode == OPCODE_STORE:
-        return u32(_dec_imm_s(insn))
-    if opcode == OPCODE_BRANCH:
-        return u32(_dec_imm_b(insn))
-    if opcode in (OPCODE_LUI, OPCODE_AUIPC):
+    opcode = FIELD_OPCODE.extract(insn)
+    if opcode in (Opcode.LOAD, Opcode.OP_IMM, Opcode.JALR):
+        return u32(IMM_I.decode(insn))
+    if opcode == Opcode.STORE:
+        return u32(IMM_S.decode(insn))
+    if opcode == Opcode.BRANCH:
+        return u32(IMM_B.decode(insn))
+    if opcode in (Opcode.LUI, Opcode.AUIPC):
         return insn & UPPER20_MASK
-    if opcode == OPCODE_JAL:
-        return u32(_dec_imm_j(insn))
+    if opcode == Opcode.JAL:
+        return u32(IMM_J.decode(insn))
     return 0
 
 
 def _oracle_exec_imm(insn: int) -> int:
     """Execute one immediate-bearing instruction in `Oracle` and return its effective immediate."""
-    opcode = insn & OPCODE_MASK
-    rd = (insn >> RD_SHIFT) & REG_MASK
-    funct3 = (insn >> FUNCT3_SHIFT) & FUNCT3_MASK
-    rs1 = (insn >> RS1_SHIFT) & REG_MASK
-    rs2 = (insn >> RS2_SHIFT) & REG_MASK
+    opcode = FIELD_OPCODE.extract(insn)
+    rd = FIELD_RD.extract(insn)
+    funct3 = FIELD_FUNCT3.extract(insn)
+    rs1 = FIELD_RS1.extract(insn)
+    rs2 = FIELD_RS2.extract(insn)
 
     _IMM_ORACLE.reset(reset_pc=BOOT_ROM_BASE)
-    if opcode in (OPCODE_LOAD, OPCODE_STORE):
+    if opcode in (Opcode.LOAD, Opcode.STORE):
         assert rs1 != 0, f"insn=0x{insn:08x}: LOAD/STORE Oracle lockstep requires non-zero rs1"
         _IMM_ORACLE.regs[rs1] = BRAM_MID_BASE
-    elif opcode == OPCODE_OP_IMM:
+    elif opcode == Opcode.OP_IMM:
         assert rd != 0, f"insn=0x{insn:08x}: OP-IMM Oracle lockstep requires rd != 0"
         assert funct3 in OP_IMM_IDENTITY_F3, f"insn=0x{insn:08x}: funct3={funct3} does not echo imm"
-    elif opcode in (OPCODE_LUI, OPCODE_AUIPC):
+    elif opcode in (Opcode.LUI, Opcode.AUIPC):
         assert rd != 0, f"insn=0x{insn:08x}: U-type Oracle lockstep requires rd != 0"
-    elif opcode == OPCODE_BRANCH:
+    elif opcode == Opcode.BRANCH:
         assert rs1 == rs2, f"insn=0x{insn:08x}: BRANCH lockstep requires rs1 == rs2"
         assert funct3 in BRANCH_TAKEN_F3_CHOICES, (
             f"insn=0x{insn:08x}: BRANCH lockstep requires taken funct3 in {BRANCH_TAKEN_F3_CHOICES}"
@@ -248,17 +233,17 @@ def _oracle_exec_imm(insn: int) -> int:
     _IMM_ORACLE.load_words(BOOT_ROM_BASE, [insn])
     trace = _IMM_ORACLE.step()
     assert trace.trap_cause is None, f"insn=0x{insn:08x} trapped unexpectedly: {trace.trap_cause}"
-    if opcode in (OPCODE_OP_IMM, OPCODE_LUI):
+    if opcode in (Opcode.OP_IMM, Opcode.LUI):
         return trace.rd_val
-    if opcode in (OPCODE_LOAD, OPCODE_STORE):
+    if opcode in (Opcode.LOAD, Opcode.STORE):
         assert trace.mem_addr is not None
         return u32(trace.mem_addr - BRAM_MID_BASE)
-    if opcode == OPCODE_AUIPC:
+    if opcode == Opcode.AUIPC:
         return u32(trace.rd_val - BOOT_ROM_BASE)
-    if opcode == OPCODE_JALR:
+    if opcode == Opcode.JALR:
         # `regs[rs1] == 0` after reset, so `next_pc` directly equals `imm` on 4-byte-aligned targets.
         return trace.next_pc
-    if opcode in (OPCODE_BRANCH, OPCODE_JAL):
+    if opcode in (Opcode.BRANCH, Opcode.JAL):
         return u32(trace.next_pc - BOOT_ROM_BASE)
     raise ValueError(f"Unsupported opcode 0x{opcode:02x} for Oracle immediate lockstep")
 
@@ -392,30 +377,30 @@ async def test_imm_gen_directed_format_boundaries(dut: Any) -> None:
 
     # I-type boundaries (`ADDI`/`XORI`, `LB`/`LBU`, `JALR`)
     for imm in (IMM12_MIN, ALT_NEG_12, ODD_NEG_PROBE, -1, 0, 1, ALT_POS_12, IMM12_MAX):
-        await _check_imm(dut, enc_i(imm, TEST_RS1, F3_ADD_SUB, TEST_RD, OPCODE_OP_IMM), check_oracle=True)
-        await _check_imm(dut, enc_i(imm, MAX_REG_IDX, F3_XOR, TEST_RD, OPCODE_OP_IMM))
-        await _check_imm(dut, enc_i(imm, TEST_RS1, F3_LB, TEST_RD, OPCODE_LOAD), check_oracle=True)
-        await _check_imm(dut, enc_i(imm, TEST_RS1, F3_LBU, TEST_RD, OPCODE_LOAD), check_oracle=True)
+        await _check_imm(dut, enc_i(imm, TEST_RS1, AluFunct3.ADD_SUB, TEST_RD, Opcode.OP_IMM), check_oracle=True)
+        await _check_imm(dut, enc_i(imm, MAX_REG_IDX, AluFunct3.XOR, TEST_RD, Opcode.OP_IMM))
+        await _check_imm(dut, enc_i(imm, TEST_RS1, LoadFunct3.LB, TEST_RD, Opcode.LOAD), check_oracle=True)
+        await _check_imm(dut, enc_i(imm, TEST_RS1, LoadFunct3.LBU, TEST_RD, Opcode.LOAD), check_oracle=True)
         await _check_imm(
             dut,
-            enc_i(imm, TEST_RS1, F3_JALR, TEST_RD, OPCODE_JALR),
+            enc_i(imm, TEST_RS1, JalrFunct3.JALR, TEST_RD, Opcode.JALR),
             check_oracle=_is_ialigned(imm),
         )
 
     # S-type boundaries (`SB` high/low slice split across Bits 31..25 and Bits 11..7)
     for imm in (IMM12_MIN, ALT_NEG_S12, -4, 0, 4, ALT_POS_S12, IMM12_MAX):
-        insn_s = enc_s(imm=imm, rs2=TEST_RS2, rs1=TEST_RS1, funct3=F3_SB, opcode=OPCODE_STORE)
+        insn_s = enc_s(imm=imm, rs2=TEST_RS2, rs1=TEST_RS1, funct3=StoreFunct3.SB, opcode=Opcode.STORE)
         await _check_imm(dut, insn_s, check_oracle=True)
 
     # B-type boundaries (`rs1 == rs2` forces BEQ taken; ±BIT11_PROBE isolates `insn[7]`)
     for imm in (IMM13_EVEN_MIN, -BIT11_PROBE, -4, -2, 0, 2, BIT11_PROBE, ALT_POS_B13, ALT_NEG_B13, IMM13_EVEN_MAX):
-        insn_b = enc_b(imm, TEST_RS1, TEST_RS1, F3_BEQ, OPCODE_BRANCH)
+        insn_b = enc_b(imm, TEST_RS1, TEST_RS1, BranchFunct3.BEQ, Opcode.BRANCH)
         await _check_imm(dut, insn_b, check_oracle=_is_ialigned(imm))
 
     # U-type boundaries (`LUI` and `AUIPC` zero-padded low 12 bits)
     for upper in (UPPER20_MIN, -1, 0, 1, ALT_POS_U20, UPPER20_MAX):
-        await _check_imm(dut, enc_u(upper << U_IMM_SHIFT, TEST_RD, OPCODE_LUI), check_oracle=True)
-        await _check_imm(dut, enc_u(upper << U_IMM_SHIFT, TEST_RD, OPCODE_AUIPC), check_oracle=True)
+        await _check_imm(dut, enc_u(upper << U_IMM_SHIFT, TEST_RD, Opcode.LUI), check_oracle=True)
+        await _check_imm(dut, enc_u(upper << U_IMM_SHIFT, TEST_RD, Opcode.AUIPC), check_oracle=True)
 
     # J-type boundaries (`±J_BIT19_PROBE`/`±BIT11_PROBE` isolate `insn[19:12]`/`insn[20]`; also test `rd=x0`)
     j_offsets = (
@@ -431,8 +416,8 @@ async def test_imm_gen_directed_format_boundaries(dut: Any) -> None:
         IMM21_EVEN_MAX,
     )
     for imm in j_offsets:
-        await _check_imm(dut, enc_j(imm, TEST_RD, OPCODE_JAL), check_oracle=_is_ialigned(imm))
-        await _check_imm(dut, enc_j(imm, 0, OPCODE_JAL), check_oracle=_is_ialigned(imm))
+        await _check_imm(dut, enc_j(imm, TEST_RD, Opcode.JAL), check_oracle=_is_ialigned(imm))
+        await _check_imm(dut, enc_j(imm, 0, Opcode.JAL), check_oracle=_is_ialigned(imm))
 
 
 @cocotb.test()
@@ -440,8 +425,8 @@ async def test_imm_gen_non_immediate_and_reserved_opcodes(dut: Any) -> None:
     """Verify R-type, SYSTEM, MISC-MEM, CUSTOM0, and reserved opcodes output `0` without latches."""
     _init_inputs(dut)
     non_imm_insns = (
-        enc_r(funct7=F7_BASE, rs2=ALT_R_RS2, rs1=ALT_R_RS1, funct3=F3_ADD_SUB, rd=ALT_R_RD, opcode=OPCODE_OP),
-        enc_r(funct7=F7_ALT, rs2=MAX_REG_IDX, rs1=MAX_REG_IDX, funct3=F3_AND, rd=MAX_REG_IDX, opcode=OPCODE_OP),
+        enc_r(funct7=Funct7.BASE, rs2=ALT_R_RS2, rs1=ALT_R_RS1, funct3=AluFunct3.ADD_SUB, rd=ALT_R_RD, opcode=Opcode.OP),
+        enc_r(funct7=Funct7.ALT, rs2=MAX_REG_IDX, rs1=MAX_REG_IDX, funct3=AluFunct3.AND, rd=MAX_REG_IDX, opcode=Opcode.OP),
         RESERVED_OP_ONES_INSN,
         enc_mac(rd=ALT_R_RD, rs1=ALT_R_RS1, rs2=ALT_R_RS2),
         INSN_ECALL,
@@ -455,7 +440,7 @@ async def test_imm_gen_non_immediate_and_reserved_opcodes(dut: Any) -> None:
     )
     for insn in non_imm_insns:
         # Drive a negative all-ones immediate immediately prior to detect any latch retention.
-        await _check_imm(dut, enc_i(-1, MAX_REG_IDX, F3_ADD_SUB, MAX_REG_IDX, OPCODE_OP_IMM))
+        await _check_imm(dut, enc_i(-1, MAX_REG_IDX, AluFunct3.ADD_SUB, MAX_REG_IDX, Opcode.OP_IMM))
         await _check_imm(dut, insn)
 
 
@@ -470,41 +455,41 @@ async def test_imm_gen_randomized_oracle_lockstep(dut: Any) -> None:
         rd = rng.randrange(REG_COUNT)
         if fmt == ImmFmt.I_TYPE:
             imm = rng.randint(IMM12_MIN, IMM12_MAX)
-            op = (OPCODE_OP_IMM, OPCODE_LOAD, OPCODE_JALR)[idx % 3]
+            op = (Opcode.OP_IMM, Opcode.LOAD, Opcode.JALR)[idx % 3]
             f3 = (
                 rng.choice(OP_IMM_F3_CHOICES)
-                if op == OPCODE_OP_IMM
-                else (rng.choice(LOAD_F3_CHOICES) if op == OPCODE_LOAD else F3_JALR)
+                if op == Opcode.OP_IMM
+                else (rng.choice(LOAD_F3_CHOICES) if op == Opcode.LOAD else JalrFunct3.JALR)
             )
             # `Oracle` returns `imm` directly for ADDI/XORI/ORI when `regs[TEST_RS1] == 0` and `rd != 0`.
             insn = enc_i(imm, TEST_RS1, f3, rd, op)
             can_oracle = (
-                (op == OPCODE_LOAD)
-                or (op == OPCODE_JALR and _is_ialigned(imm))
-                or (op == OPCODE_OP_IMM and f3 in OP_IMM_IDENTITY_F3 and rd != 0)
+                (op == Opcode.LOAD)
+                or (op == Opcode.JALR and _is_ialigned(imm))
+                or (op == Opcode.OP_IMM and f3 in OP_IMM_IDENTITY_F3 and rd != 0)
             )
             await _check_imm(dut, insn, check_oracle=can_oracle)
         elif fmt == ImmFmt.S_TYPE:
             imm = rng.randint(IMM12_MIN, IMM12_MAX)
             rs2 = rng.randrange(REG_COUNT)
             # `_oracle_exec_imm` preloads `BRAM_MID_BASE` into `TEST_RS1` for LOAD/STORE.
-            insn = enc_s(imm=imm, rs2=rs2, rs1=TEST_RS1, funct3=F3_SB, opcode=OPCODE_STORE)
+            insn = enc_s(imm=imm, rs2=rs2, rs1=TEST_RS1, funct3=StoreFunct3.SB, opcode=Opcode.STORE)
             await _check_imm(dut, insn, check_oracle=True)
         elif fmt == ImmFmt.B_TYPE:
             # Add `EVEN_STEP` (+2) to `IMM13_EVEN_MAX` because `randrange` stop is exclusive.
             imm = rng.randrange(IMM13_EVEN_MIN, IMM13_EVEN_MAX + EVEN_STEP, EVEN_STEP)
             rs1 = rng.randrange(REG_COUNT)
-            f3 = rng.choice(BRANCH_TAKEN_F3_CHOICES)
+            branch_f3 = rng.choice(BRANCH_TAKEN_F3_CHOICES)
             # Equal `rs1`/`rs2` ensures `BEQ`/`BGE`/`BGEU` branch cleanly so `next_pc` reflects `imm`.
-            insn = enc_b(imm, rs1, rs1, f3, OPCODE_BRANCH)
+            insn = enc_b(imm, rs1, rs1, branch_f3, Opcode.BRANCH)
             await _check_imm(dut, insn, check_oracle=_is_ialigned(imm))
         elif fmt == ImmFmt.U_TYPE:
             upper = rng.randint(UPPER20_MIN, UPPER20_MAX) << U_IMM_SHIFT
-            op = OPCODE_LUI if idx % 2 == 0 else OPCODE_AUIPC
+            op = Opcode.LUI if idx % 2 == 0 else Opcode.AUIPC
             insn = enc_u(upper, rd, op)
             await _check_imm(dut, insn, check_oracle=(rd != 0))
         else:
             # Add `EVEN_STEP` (+2) to `IMM21_EVEN_MAX` because `randrange` stop is exclusive.
             imm = rng.randrange(IMM21_EVEN_MIN, IMM21_EVEN_MAX + EVEN_STEP, EVEN_STEP)
-            insn = enc_j(imm, rd, OPCODE_JAL)
+            insn = enc_j(imm, rd, Opcode.JAL)
             await _check_imm(dut, insn, check_oracle=_is_ialigned(imm))

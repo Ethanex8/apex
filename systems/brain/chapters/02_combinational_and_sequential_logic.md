@@ -382,13 +382,13 @@ Pre-assigning `result = 32'd0` ahead of `case (op)` inside [`result_mux`](../rtl
 
 To verify [`alu.sv`](../rtl/core/alu.sv) rigorously, [`Makefile`](../tb/Makefile) compiles the SystemVerilog via **Verilator** (`-Wall`) into native C++ driven by Python coroutines under **Cocotb**.
 Each test drives `op`, `a`, and `b`, then advances simulated time by 1 ns so Verilator evaluates all combinational wires.
-It checks `result` and `zero` against pure Python math (`expected_alu`), and cross-checks `result` against real instruction execution inside [`Oracle`](../sim/oracle.py#L835-L1347).
+It checks `result` and `zero` against pure Python math (`expected_alu`), and cross-checks `result` against real instruction execution inside [`Oracle`](../sim/oracle.py#L373-L819).
 Because Verilator checks zero-delay functional equivalence, physical clock-period timing is verified separately after FPGA placement and routing.
 
 <!-- book-sync: oracle_alu_eval -->
-<<< @/systems/brain/tb/test_alu.py#L180-L195
+<<< @/systems/brain/tb/test_alu.py#L172-L187
 
-Inside [`oracle_alu_eval`](../tb/test_alu.py#L180-L195), each check packs an authentic `OPCODE_OP` instruction word and steps [`Oracle.step()`](../sim/oracle.py#L1289-L1329) to confirm bit-exact wire equality.
+Inside [`oracle_alu_eval`](../tb/test_alu.py#L172-L187), each check packs an authentic `Opcode.OP` instruction word and steps [`Oracle.step()`](../sim/oracle.py#L761-L801) to confirm bit-exact wire equality.
 Running `make -C systems/brain/tb MODULE=test_alu` tests carry/overflow corners (`0xFFFF_FFFF + 1`, `INT32_MIN - 1`), all 81 `SLT`/`SLTU` boundary pairs, shift distances 0..31, and bitwise truth tables.
 It also drives randomized `Oracle` lockstep vectors and a reserved-opcode latch guard that places non-zero `ALU_ADD` output right before every unused `op` code.
 Synthesis with Yosys (`synth_gowin -top alu`) maps [`adder_subtractor`](../rtl/core/alu.sv#L63-L76) onto the FPGA's dedicated carry-slice chain and compiles [`barrel_shifter`](../rtl/core/alu.sv#L92-L111) plus [`result_mux`](../rtl/core/alu.sv#L116-L131) onto LUT4 and local MUX tiles.
@@ -532,15 +532,15 @@ To verify [`regfile.sv`](../rtl/core/regfile.sv) and [`imm_gen.sv`](../rtl/core/
 Extending Section 5's combinational testbench into clocked time, [`test_regfile_imm.py`](../tb/test_regfile_imm.py) launches a 20 ns (50 MHz) Cocotb `Clock` coroutine (`CLK_PERIOD_NS = 20`) and checks both **pre-edge** stability and **post-edge** capture:
 
 <!-- book-sync: test_regfile_write_enable_and_edge_timing['dut.rf_rs1.value = WRITE_TEST_REG'..'assert post_edge == PAT_X5_NEW'] -->
-<<< @/systems/brain/tb/test_regfile_imm.py#L331-L344
+<<< @/systems/brain/tb/test_regfile_imm.py#L316-L329
 
 Seven automated test suites in `make -C systems/brain/tb MODULE=test_regfile_imm` exercise every invariant:
 1. **Hardwired Zero & Register Isolation**: Confirms `x0` ignores `we = 1` writes, `x1`–`x31` retain distinct patterns without address aliasing, and dual read ports handle matching or distinct indices.
 2. **Pre-Edge Isolation & Shadow Lockstep**: Verifies `we = 0` holds state, staged `wdata` stays invisible before `posedge rf_clk`, and 500 random cycles match Python before and after every edge.
-3. **Immediate Boundaries & Oracle Equivalence**: Tests negative/positive extremes across all five formats, checks non-immediate/reserved opcodes after all-ones inputs (zero latch retention), and compares 500 randomized instructions against [`Oracle`](../sim/oracle.py#L835-L1347).
+3. **Immediate Boundaries & Oracle Equivalence**: Tests negative/positive extremes across all five formats, checks non-immediate/reserved opcodes after all-ones inputs (zero latch retention), and compares 500 randomized instructions against [`Oracle`](../sim/oracle.py#L373-L819).
 
 For `Oracle` lockstep, byte memory operations (`LB`, `SB`) test unaligned and boundary 12-bit offsets without word-alignment traps, while writeback checks target non-zero `rd`.
-Similarly, `JALR`, `BRANCH`, and `JAL` check `Oracle.step()` on 4-byte-aligned targets, because [`Oracle._jump_to`](../sim/oracle.py#L1085-L1093) traps 2-byte offsets under 32-bit instruction alignment while `oracle.py` checks all immediate bits.
+Similarly, `JALR`, `BRANCH`, and `JAL` check `Oracle.step()` on 4-byte-aligned targets, because [`Oracle._jump_to`](../sim/oracle.py#L609-L617) traps 2-byte offsets under 32-bit instruction alignment while `oracle.py` checks all immediate bits.
 Finally, running Yosys (`synth_gowin -top regfile` and `synth_gowin -top imm_gen` with `check -assert`) confirms zero latches across both designs and verifies that [`regfile.sv`](../rtl/core/regfile.sv) maps directly to `RAM16SDP4` distributed LUT-RAM primitives.
 
 **Takeaway**: Pure bit-slice routing extracts all five RISC-V immediates with zero arithmetic gates, while pre-edge/post-edge Cocotb clocking, `Oracle` lockstep, and Yosys synthesis confirm sequential correctness and clean FPGA mapping.

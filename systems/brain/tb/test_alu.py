@@ -35,21 +35,13 @@ if str(BRAIN_SIM_DIR) not in sys.path:
 
 from oracle import (  # noqa: E402 — sys.path adjusted for repo-local sim package
     BOOT_ROM_BASE,
-    F3_ADD_SUB,
-    F3_AND,
-    F3_OR,
-    F3_SLL,
-    F3_SLT,
-    F3_SLTU,
-    F3_SRL_SRA,
-    F3_XOR,
-    F7_ALT,
-    F7_BASE,
     INT32_MAX,
     INT32_MIN,
     MASK32,
-    OPCODE_OP,
     SHAMT_MASK,
+    AluFunct3,
+    Funct7,
+    Opcode,
     Oracle,
     enc_r,
     s32,
@@ -85,16 +77,16 @@ ALL_VALID_OPS = (
 RESERVED_OPS = (0b1001, 0b1010, 0b1011, 0b1100, 0b1110, 0b1111)
 
 OP_TO_RV32I: dict[int, tuple[int, int]] = {
-    ALU_ADD: (F3_ADD_SUB, F7_BASE),
-    ALU_SUB: (F3_ADD_SUB, F7_ALT),
-    ALU_SLL: (F3_SLL, F7_BASE),
-    ALU_SLT: (F3_SLT, F7_BASE),
-    ALU_SLTU: (F3_SLTU, F7_BASE),
-    ALU_XOR: (F3_XOR, F7_BASE),
-    ALU_SRL: (F3_SRL_SRA, F7_BASE),
-    ALU_SRA: (F3_SRL_SRA, F7_ALT),
-    ALU_OR: (F3_OR, F7_BASE),
-    ALU_AND: (F3_AND, F7_BASE),
+    ALU_ADD: (AluFunct3.ADD_SUB, Funct7.BASE),
+    ALU_SUB: (AluFunct3.ADD_SUB, Funct7.ALT),
+    ALU_SLL: (AluFunct3.SLL, Funct7.BASE),
+    ALU_SLT: (AluFunct3.SLT, Funct7.BASE),
+    ALU_SLTU: (AluFunct3.SLTU, Funct7.BASE),
+    ALU_XOR: (AluFunct3.XOR, Funct7.BASE),
+    ALU_SRL: (AluFunct3.SRL_SRA, Funct7.BASE),
+    ALU_SRA: (AluFunct3.SRL_SRA, Funct7.ALT),
+    ALU_OR: (AluFunct3.OR, Funct7.BASE),
+    ALU_AND: (AluFunct3.AND, Funct7.BASE),
 }
 
 OP_NAMES: dict[int, str] = {
@@ -189,7 +181,7 @@ def oracle_alu_eval(op: int, a: int, b: int) -> int:
         rs1=TEST_RS1,
         funct3=funct3,
         rd=TEST_RD,
-        opcode=OPCODE_OP,
+        opcode=Opcode.OP,
     )
     _ALU_ORACLE.load_words(BOOT_ROM_BASE, [insn])
     return _ALU_ORACLE.step().rd_val

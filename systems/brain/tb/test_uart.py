@@ -40,14 +40,9 @@ from oracle import (  # noqa: E402 — sys.path adjusted for repo-local sim pack
     BYTE_MASK,
     MASK32,
     UART0_BASE,
-    UART0_BAUDDIV,
-    UART0_RXDATA,
-    UART0_STATUS,
-    UART0_STATUS_RX_VALID,
-    UART0_STATUS_TX_EMPTY,
-    UART0_STATUS_TX_READY,
-    UART0_TXDATA,
     Oracle,
+    UartReg,
+    UartStatus,
 )
 
 SYS_CLK_PERIOD_NS = 20          # 50 MHz system clock period (ns)
@@ -72,7 +67,7 @@ DRIFT_POS_FACTOR = 1.035        # +3.5% remote clock rate (shorter bit period / 
 
 FIFO_DEPTH = 16
 BYTE_CARDINALITY = 256
-STATUS_IDLE_EMPTY = UART0_STATUS_TX_READY | UART0_STATUS_TX_EMPTY
+STATUS_IDLE_EMPTY = int(UartStatus.TX_READY | UartStatus.TX_EMPTY)
 UNMAPPED_ADDR_PROBE = 0xE       # Valid 4-bit offset outside {0x0, 0x4, 0x8, 0xC}
 CDC_STAGES = 2
 GLITCH_LOW_NS = 120             # 24% of a 500 ns 2 Mbps bit (< 50% midpoint)
@@ -281,46 +276,46 @@ async def test_uart_mmio_reset_and_oracle_parity(dut: Any) -> None:
 
     assert int(dut.uart_bus_ready.value) == 1
     assert int(dut.uart_tx_pin.value) == IDLE_BIT
-    assert await _mmio_read(dut, UART0_STATUS) == oracle.read_u32(UART0_BASE + UART0_STATUS)
-    assert await _mmio_read(dut, UART0_BAUDDIV) == oracle.read_u32(UART0_BASE + UART0_BAUDDIV)
-    assert await _mmio_read(dut, UART0_TXDATA) == oracle.read_u32(UART0_BASE + UART0_TXDATA)
-    assert await _mmio_read(dut, UART0_RXDATA) == oracle.read_u32(UART0_BASE + UART0_RXDATA)
+    assert await _mmio_read(dut, UartReg.STATUS) == oracle.read_u32(UART0_BASE + UartReg.STATUS)
+    assert await _mmio_read(dut, UartReg.BAUDDIV) == oracle.read_u32(UART0_BASE + UartReg.BAUDDIV)
+    assert await _mmio_read(dut, UartReg.TXDATA) == oracle.read_u32(UART0_BASE + UartReg.TXDATA)
+    assert await _mmio_read(dut, UartReg.RXDATA) == oracle.read_u32(UART0_BASE + UartReg.RXDATA)
     assert await _mmio_read(dut, UNMAPPED_ADDR_PROBE) == 0
 
     # Read-only STATUS, RXDATA, and unmapped offsets ignore writes; BAUDDIV=0 clamps to 1.
-    await _mmio_write(dut, UART0_STATUS, POISON_STATUS_WORD)
-    await _mmio_write(dut, UART0_RXDATA, POISON_STATUS_WORD)
+    await _mmio_write(dut, UartReg.STATUS, POISON_STATUS_WORD)
+    await _mmio_write(dut, UartReg.RXDATA, POISON_STATUS_WORD)
     await _mmio_write(dut, UNMAPPED_ADDR_PROBE, POISON_STATUS_WORD)
-    oracle.write_u32(UART0_BASE + UART0_STATUS, POISON_STATUS_WORD)
-    assert await _mmio_read(dut, UART0_STATUS) == STATUS_IDLE_EMPTY
-    assert await _mmio_read(dut, UART0_BAUDDIV) == SYS_DEFAULT_BAUDDIV
+    oracle.write_u32(UART0_BASE + UartReg.STATUS, POISON_STATUS_WORD)
+    assert await _mmio_read(dut, UartReg.STATUS) == STATUS_IDLE_EMPTY
+    assert await _mmio_read(dut, UartReg.BAUDDIV) == SYS_DEFAULT_BAUDDIV
 
-    await _mmio_write(dut, UART0_BAUDDIV, 0)
-    oracle.write_u32(UART0_BASE + UART0_BAUDDIV, 0)
-    assert await _mmio_read(dut, UART0_BAUDDIV) == 1
-    assert await _mmio_read(dut, UART0_BAUDDIV) == oracle.read_u32(UART0_BASE + UART0_BAUDDIV)
+    await _mmio_write(dut, UartReg.BAUDDIV, 0)
+    oracle.write_u32(UART0_BASE + UartReg.BAUDDIV, 0)
+    assert await _mmio_read(dut, UartReg.BAUDDIV) == 1
+    assert await _mmio_read(dut, UartReg.BAUDDIV) == oracle.read_u32(UART0_BASE + UartReg.BAUDDIV)
 
     # With BAUDDIV=1 readback, TX and RX both operate cleanly at the internal >= 16-cycle floor.
     tx_floor = cocotb.start_soon(_sample_tx_frame(dut.uart_tx_pin, SYS_BIT_FAST_NS))
-    await _mmio_write(dut, UART0_TXDATA, TEST_BYTE_A)
+    await _mmio_write(dut, UartReg.TXDATA, TEST_BYTE_A)
     assert await tx_floor == TEST_BYTE_A
     await _drive_rx_frame(dut.uart_rx_pin, TEST_BYTE_ALT_55, SYS_BIT_FAST_NS)
     await Timer(SYS_BIT_FAST_NS, unit="ns")
-    assert await _mmio_read(dut, UART0_RXDATA) == TEST_BYTE_ALT_55
+    assert await _mmio_read(dut, UartReg.RXDATA) == TEST_BYTE_ALT_55
 
     # Push two RX bytes at 2 Mbps and verify destructive FIFO pop parity with Oracle.
-    await _mmio_write(dut, UART0_BAUDDIV, BAUDDIV_2MBPS)
-    oracle.write_u32(UART0_BASE + UART0_BAUDDIV, BAUDDIV_2MBPS)
-    assert await _mmio_read(dut, UART0_BAUDDIV) == oracle.read_u32(UART0_BASE + UART0_BAUDDIV)
+    await _mmio_write(dut, UartReg.BAUDDIV, BAUDDIV_2MBPS)
+    oracle.write_u32(UART0_BASE + UartReg.BAUDDIV, BAUDDIV_2MBPS)
+    assert await _mmio_read(dut, UartReg.BAUDDIV) == oracle.read_u32(UART0_BASE + UartReg.BAUDDIV)
     oracle.push_uart_rx(bytes([TEST_ORACLE_RX_1, TEST_ORACLE_RX_2]))
     await _drive_rx_frame(dut.uart_rx_pin, TEST_ORACLE_RX_1, SYS_BIT_2MBPS_NS)
     await _drive_rx_frame(dut.uart_rx_pin, TEST_ORACLE_RX_2, SYS_BIT_2MBPS_NS)
     await Timer(SYS_BIT_2MBPS_NS, unit="ns")
 
-    assert await _mmio_read(dut, UART0_STATUS) == oracle.read_u32(UART0_BASE + UART0_STATUS)
-    assert await _mmio_read(dut, UART0_RXDATA) == oracle.read_u32(UART0_BASE + UART0_RXDATA)
-    assert await _mmio_read(dut, UART0_RXDATA) == oracle.read_u32(UART0_BASE + UART0_RXDATA)
-    assert await _mmio_read(dut, UART0_STATUS) == oracle.read_u32(UART0_BASE + UART0_STATUS)
+    assert await _mmio_read(dut, UartReg.STATUS) == oracle.read_u32(UART0_BASE + UartReg.STATUS)
+    assert await _mmio_read(dut, UartReg.RXDATA) == oracle.read_u32(UART0_BASE + UartReg.RXDATA)
+    assert await _mmio_read(dut, UartReg.RXDATA) == oracle.read_u32(UART0_BASE + UartReg.RXDATA)
+    assert await _mmio_read(dut, UartReg.STATUS) == oracle.read_u32(UART0_BASE + UartReg.STATUS)
 
 
 @cocotb.test()
@@ -330,33 +325,33 @@ async def test_uart_tx_rx_115200_and_2mbps(dut: Any) -> None:
 
     # Default 115,200 baud (`bauddiv = 434`): transmit and receive `'A'` (`0x41`).
     tx_task = cocotb.start_soon(_sample_tx_frame(dut.uart_tx_pin, SYS_BIT_115K_NS))
-    await _mmio_write(dut, UART0_TXDATA, TEST_BYTE_A)
+    await _mmio_write(dut, UartReg.TXDATA, TEST_BYTE_A)
     await RisingEdge(dut.clk)
     await RisingEdge(dut.clk)
-    mid_tx_status = await _mmio_read(dut, UART0_STATUS)
-    assert (mid_tx_status & (UART0_STATUS_TX_READY | UART0_STATUS_TX_EMPTY)) == UART0_STATUS_TX_READY
+    mid_tx_status = await _mmio_read(dut, UartReg.STATUS)
+    assert (mid_tx_status & (UartStatus.TX_READY | UartStatus.TX_EMPTY)) == UartStatus.TX_READY
     assert await tx_task == TEST_BYTE_A
 
     await _drive_rx_frame(dut.uart_rx_pin, TEST_BYTE_A, SYS_BIT_115K_NS)
     await Timer(SYS_BIT_115K_NS, unit="ns")
-    assert await _mmio_read(dut, UART0_RXDATA) == TEST_BYTE_A
+    assert await _mmio_read(dut, UartReg.RXDATA) == TEST_BYTE_A
 
     # Switch to 2,000,000 baud (`bauddiv = 25`) and verify corner bit patterns.
-    await _mmio_write(dut, UART0_BAUDDIV, BAUDDIV_2MBPS)
+    await _mmio_write(dut, UartReg.BAUDDIV, BAUDDIV_2MBPS)
     for pattern in (TEST_BYTE_ZERO, TEST_BYTE_ALT_55, TEST_BYTE_ALT_AA, TEST_BYTE_FF):
         tx_fast = cocotb.start_soon(_sample_tx_frame(dut.uart_tx_pin, SYS_BIT_2MBPS_NS))
-        await _mmio_write(dut, UART0_TXDATA, pattern)
+        await _mmio_write(dut, UartReg.TXDATA, pattern)
         assert await tx_fast == pattern
         await _drive_rx_frame(dut.uart_rx_pin, pattern, SYS_BIT_2MBPS_NS)
         await Timer(SYS_BIT_2MBPS_NS, unit="ns")
-        assert await _mmio_read(dut, UART0_RXDATA) == pattern
+        assert await _mmio_read(dut, UartReg.RXDATA) == pattern
 
 
 @cocotb.test()
 async def test_uart_clock_drift_and_glitch_rejection(dut: Any) -> None:
     """Verify +/-3.5% drift tolerance, sub-half-bit glitch rejection, and framing-error recovery."""
     await _start_clocks(dut)
-    await _mmio_write(dut, UART0_BAUDDIV, BAUDDIV_2MBPS)
+    await _mmio_write(dut, UartReg.BAUDDIV, BAUDDIV_2MBPS)
 
     # Back-to-back zero-idle frames at -3.5% and +3.5% remote baud rates.
     for factor in (DRIFT_NEG_FACTOR, DRIFT_POS_FACTOR):
@@ -364,15 +359,15 @@ async def test_uart_clock_drift_and_glitch_rejection(dut: Any) -> None:
         await _drive_rx_frame(dut.uart_rx_pin, TEST_BYTE_ALT_55, drifted_bit_ns)
         await _drive_rx_frame(dut.uart_rx_pin, TEST_BYTE_ALT_AA, drifted_bit_ns)
         await Timer(SYS_BIT_2MBPS_NS, unit="ns")
-        assert await _mmio_read(dut, UART0_RXDATA) == TEST_BYTE_ALT_55
-        assert await _mmio_read(dut, UART0_RXDATA) == TEST_BYTE_ALT_AA
+        assert await _mmio_read(dut, UartReg.RXDATA) == TEST_BYTE_ALT_55
+        assert await _mmio_read(dut, UartReg.RXDATA) == TEST_BYTE_ALT_AA
 
     # Sub-half-bit low glitch must not push a spurious byte across a full 10-bit frame window.
     dut.uart_rx_pin.value = START_BIT
     await Timer(GLITCH_LOW_NS, unit="ns")
     dut.uart_rx_pin.value = IDLE_BIT
     await Timer(SYS_BIT_2MBPS_NS * (FRAME_TOTAL_BITS + 1), unit="ns")
-    assert (await _mmio_read(dut, UART0_STATUS) & UART0_STATUS_RX_VALID) == 0
+    assert (await _mmio_read(dut, UartReg.STATUS) & UartStatus.RX_VALID) == 0
 
     # Framing error (stop_bit = 0) must assert `rx_frame_err`, drop corrupt byte, and recover.
     watch_cycles = FRAME_TOTAL_BITS * BAUDDIV_2MBPS + RX_SYNC_MARGIN_CYCLES
@@ -380,31 +375,31 @@ async def test_uart_clock_drift_and_glitch_rejection(dut: Any) -> None:
     await _drive_rx_frame(dut.uart_rx_pin, TEST_BYTE_ALT_55, SYS_BIT_2MBPS_NS, stop_bit=0)
     dut.uart_rx_pin.value = IDLE_BIT
     assert await watcher is True
-    assert (await _mmio_read(dut, UART0_STATUS) & UART0_STATUS_RX_VALID) == 0
+    assert (await _mmio_read(dut, UartReg.STATUS) & UartStatus.RX_VALID) == 0
 
     await _drive_rx_frame(dut.uart_rx_pin, TEST_BYTE_A, SYS_BIT_2MBPS_NS)
     await Timer(SYS_BIT_2MBPS_NS, unit="ns")
-    assert await _mmio_read(dut, UART0_RXDATA) == TEST_BYTE_A
+    assert await _mmio_read(dut, UartReg.RXDATA) == TEST_BYTE_A
 
 
 @cocotb.test()
 async def test_uart_tx_rx_fifo_and_overrun(dut: Any) -> None:
     """Verify 16-byte TX/RX FIFO limits, overflow drop, RX overrun, and mid-flight reset."""
     await _start_clocks(dut)
-    await _mmio_write(dut, UART0_BAUDDIV, BAUDDIV_FAST_SIM)
+    await _mmio_write(dut, UartReg.BAUDDIV, BAUDDIV_FAST_SIM)
 
     # Sample TX asynchronously while pushing 18 bytes (1 popped + 16 queued + 1 dropped).
     tx_collector = cocotb.start_soon(_collect_tx_frames(dut.uart_tx_pin, SYS_BIT_FAST_NS, FIFO_DEPTH + 1))
     for idx in range(FIFO_DEPTH + 1):
-        await _mmio_write(dut, UART0_TXDATA, idx & BYTE_MASK)
-    full_status = await _mmio_read(dut, UART0_STATUS)
-    assert (full_status & UART0_STATUS_TX_READY) == 0
-    assert (full_status & UART0_STATUS_TX_EMPTY) == 0
-    await _mmio_write(dut, UART0_TXDATA, TEST_BYTE_FF)
+        await _mmio_write(dut, UartReg.TXDATA, idx & BYTE_MASK)
+    full_status = await _mmio_read(dut, UartReg.STATUS)
+    assert (full_status & UartStatus.TX_READY) == 0
+    assert (full_status & UartStatus.TX_EMPTY) == 0
+    await _mmio_write(dut, UartReg.TXDATA, TEST_BYTE_FF)
     assert await tx_collector == list(range(FIFO_DEPTH + 1))
 
     await Timer(SYS_BIT_FAST_NS * 2, unit="ns")
-    assert (await _mmio_read(dut, UART0_STATUS) & UART0_STATUS_TX_EMPTY) == UART0_STATUS_TX_EMPTY
+    assert (await _mmio_read(dut, UartReg.STATUS) & UartStatus.TX_EMPTY) == UartStatus.TX_EMPTY
 
     # Fill RX FIFO to 16 bytes, then push a 17th byte to assert `rx_overrun` cleanly.
     for idx in range(FIFO_DEPTH):
@@ -417,13 +412,13 @@ async def test_uart_tx_rx_fifo_and_overrun(dut: Any) -> None:
     assert await ovr_watch is True
 
     for idx in range(FIFO_DEPTH):
-        assert await _mmio_read(dut, UART0_RXDATA) == (RX_BASE_OFFSET + idx) & BYTE_MASK
-    assert (await _mmio_read(dut, UART0_STATUS) & UART0_STATUS_RX_VALID) == 0
+        assert await _mmio_read(dut, UartReg.RXDATA) == (RX_BASE_OFFSET + idx) & BYTE_MASK
+    assert (await _mmio_read(dut, UartReg.STATUS) & UartStatus.RX_VALID) == 0
 
     # Assert reset while TX line is actively low (`0x00` frame) to verify non-vacuous `0 -> 1` reset.
     await _drive_rx_frame(dut.uart_rx_pin, TEST_BYTE_A, SYS_BIT_FAST_NS)
-    await _mmio_write(dut, UART0_TXDATA, TEST_BYTE_ZERO)
-    await _mmio_write(dut, UART0_TXDATA, TEST_BYTE_ALT_AA)
+    await _mmio_write(dut, UartReg.TXDATA, TEST_BYTE_ZERO)
+    await _mmio_write(dut, UartReg.TXDATA, TEST_BYTE_ALT_AA)
     await Timer(SYS_BIT_FAST_NS // 2, unit="ns")
     assert int(dut.uart_tx_pin.value) == START_BIT
     dut.uart_rst_n.value = 0
@@ -433,23 +428,23 @@ async def test_uart_tx_rx_fifo_and_overrun(dut: Any) -> None:
         await RisingEdge(dut.clk)
     dut.uart_rst_n.value = 1
     await Timer(PROP_SETTLE_NS, unit="ns")
-    assert await _mmio_read(dut, UART0_STATUS) == STATUS_IDLE_EMPTY
-    assert await _mmio_read(dut, UART0_BAUDDIV) == SYS_DEFAULT_BAUDDIV
+    assert await _mmio_read(dut, UartReg.STATUS) == STATUS_IDLE_EMPTY
+    assert await _mmio_read(dut, UartReg.BAUDDIV) == SYS_DEFAULT_BAUDDIV
 
-    await _mmio_write(dut, UART0_BAUDDIV, BAUDDIV_2MBPS)
+    await _mmio_write(dut, UartReg.BAUDDIV, BAUDDIV_2MBPS)
     post_tx = cocotb.start_soon(_sample_tx_frame(dut.uart_tx_pin, SYS_BIT_2MBPS_NS))
-    await _mmio_write(dut, UART0_TXDATA, TEST_BYTE_A)
+    await _mmio_write(dut, UartReg.TXDATA, TEST_BYTE_A)
     assert await post_tx == TEST_BYTE_A
     await _drive_rx_frame(dut.uart_rx_pin, TEST_BYTE_ALT_AA, SYS_BIT_2MBPS_NS)
     await Timer(SYS_BIT_2MBPS_NS, unit="ns")
-    assert await _mmio_read(dut, UART0_RXDATA) == TEST_BYTE_ALT_AA
+    assert await _mmio_read(dut, UartReg.RXDATA) == TEST_BYTE_ALT_AA
 
 
 @cocotb.test()
 async def test_uart_rx_simultaneous_push_pop_when_full(dut: Any) -> None:
     """Verify simultaneous RX push and MMIO pop when FIFO is full preserves count without overrun."""
     await _start_clocks(dut)
-    await _mmio_write(dut, UART0_BAUDDIV, BAUDDIV_FAST_SIM)
+    await _mmio_write(dut, UartReg.BAUDDIV, BAUDDIV_FAST_SIM)
 
     for idx in range(FIFO_DEPTH):
         await _drive_rx_frame(dut.uart_rx_pin, (RX_BASE_OFFSET + idx) & BYTE_MASK, SYS_BIT_FAST_NS)
@@ -462,7 +457,7 @@ async def test_uart_rx_simultaneous_push_pop_when_full(dut: Any) -> None:
         await RisingEdge(dut.clk)
         await Timer(PROP_SETTLE_NS, unit="ns")
         if int(dut.u_uart.rx_push_valid.value) == 1:
-            popped_head = await _mmio_read(dut, UART0_RXDATA)
+            popped_head = await _mmio_read(dut, UartReg.RXDATA)
             assert int(dut.uart_rx_overrun.value) == 0
             break
     await rx_job
@@ -470,16 +465,16 @@ async def test_uart_rx_simultaneous_push_pop_when_full(dut: Any) -> None:
 
     # Remaining 15 original bytes plus the newly pushed 17th byte must read in exact FIFO order.
     for idx in range(1, FIFO_DEPTH):
-        assert await _mmio_read(dut, UART0_RXDATA) == (RX_BASE_OFFSET + idx) & BYTE_MASK
-    assert await _mmio_read(dut, UART0_RXDATA) == SIMULTANEOUS_NEW_BYTE
-    assert (await _mmio_read(dut, UART0_STATUS) & UART0_STATUS_RX_VALID) == 0
+        assert await _mmio_read(dut, UartReg.RXDATA) == (RX_BASE_OFFSET + idx) & BYTE_MASK
+    assert await _mmio_read(dut, UartReg.RXDATA) == SIMULTANEOUS_NEW_BYTE
+    assert (await _mmio_read(dut, UartReg.STATUS) & UartStatus.RX_VALID) == 0
 
 
 @cocotb.test()
 async def test_uart_full_duplex_2mbps(dut: Any) -> None:
     """Verify simultaneous full-duplex TX and RX streams at 2,000,000 baud."""
     await _start_clocks(dut)
-    await _mmio_write(dut, UART0_BAUDDIV, BAUDDIV_2MBPS)
+    await _mmio_write(dut, UartReg.BAUDDIV, BAUDDIV_2MBPS)
     rng = random.Random(PRNG_SEED)
     tx_bytes = [rng.randrange(0, BYTE_CARDINALITY) for _ in range(DUPLEX_RANDOM_COUNT)]
     rx_bytes = [rng.randrange(0, BYTE_CARDINALITY) for _ in range(DUPLEX_RANDOM_COUNT)]
@@ -493,14 +488,14 @@ async def test_uart_full_duplex_2mbps(dut: Any) -> None:
 
     rx_job = cocotb.start_soon(_rx_stream())
     for b in tx_bytes:
-        await _mmio_write(dut, UART0_TXDATA, b)
+        await _mmio_write(dut, UartReg.TXDATA, b)
     await rx_job
     await Timer(SYS_BIT_2MBPS_NS, unit="ns")
 
     assert await tx_collector == tx_bytes
     for exp_rx in rx_bytes:
-        assert await _mmio_read(dut, UART0_RXDATA) == exp_rx
-    assert (await _mmio_read(dut, UART0_STATUS) & UART0_STATUS_RX_VALID) == 0
+        assert await _mmio_read(dut, UartReg.RXDATA) == exp_rx
+    assert (await _mmio_read(dut, UartReg.STATUS) & UartStatus.RX_VALID) == 0
 
 
 @cocotb.test()

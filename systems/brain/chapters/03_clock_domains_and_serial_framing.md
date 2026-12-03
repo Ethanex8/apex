@@ -180,7 +180,7 @@ At $+3.5\%$ remote drift, waiting until $10.0\,T_{\text{rx}}$ reaches $10.35\,T_
 
 ### Exact Fractional Bresenham Oversampling
 
-[Appendix A](../reference/rv32_reference.md#clint-and-uart0-register-map) (introduced in [Chapter 1](01_isa_and_binary_arithmetic.md#monotonic-timer-and-serial-console)) defines `UART0_BAUDDIV` as the integer number of system clock cycles per serial bit.
+[Appendix A](../reference/rv32_reference.md#clint-and-uart0-register-map) (introduced in [Chapter 1](01_isa_and_binary_arithmetic.md#monotonic-timer-and-serial-console)) defines `UartReg.BAUDDIV` as the integer number of system clock cycles per serial bit.
 That equals 434 at 50 MHz and 115,200 baud, 234 at 27 MHz and 115,200 baud, and 25 at 50 MHz and 2 Mbps.
 Generating a 16x tick by naive integer division (`bauddiv / 16`) introduces dangerous rounding error:
 
@@ -283,12 +283,12 @@ Two LED outputs report live hardware status: `led_tx_active = !tx_idle_status` g
 
 [`test_uart.py`](../tb/test_uart.py) compiles `cdc_sync.sv`, `uart.sv`, `uart_echo_top.sv`, and [`uart_tb_top.sv`](../tb/uart_tb_top.sv) under Verilator (`-Wall`) and runs five test groups covering eight verification scenarios:
 1. **CDC and Reset Bridge**: Confirms immediate async reset assertion (`1 -> 0` and `0 -> 1`), exact 2-rising-edge synchronous reset release, and 2-cycle `d_async -> q_sync` pipeline latency.
-2. **Oracle MMIO Parity**: Verifies reset defaults, unmapped-offset zero reads, read-only `STATUS`, `BAUDDIV = 0 -> 1` clamping (16-cycle floor TX check), and destructive `RXDATA` pops lockstep against [`Oracle`](../sim/oracle.py#L835-L1347).
+2. **Oracle MMIO Parity**: Verifies reset defaults, unmapped-offset zero reads, read-only `STATUS`, `BAUDDIV = 0 -> 1` clamping (16-cycle floor TX check), and destructive `RXDATA` pops lockstep against [`Oracle`](../sim/oracle.py#L373-L819).
 3. **115,200 and 2 Mbps Loopback**: Checks exact LSB-first TX bit widths and RX recovery across `0x00`, `0x55`, `0xAA`, `0xFF`, and `'A'` (`0x41`).
 4. **Clock Drift, Glitches, and Framing Errors**: Injects back-to-back zero-idle frames at $\pm 3.5\%$ remote baud mismatch, sub-half-bit low glitches (120 ns at 2 Mbps), and missing Stop bits:
 
 <!-- book-sync: test_uart_clock_drift_and_glitch_rejection['for factor in'..'assert await watcher is True'] -->
-<<< @/systems/brain/tb/test_uart.py#L362-L382
+<<< @/systems/brain/tb/test_uart.py#L357-L377
 
 5. **FIFO Capacity, Simultaneous Push+Pop, Mid-Flight Reset, Full Duplex, and Echo**: Verifies 16-byte limits, `rx_overrun`, same-cycle push+pop, mid-frame reset recovery, 2 Mbps full duplex, and 27 MHz `uart_echo_top` echo.
 
