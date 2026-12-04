@@ -4,7 +4,7 @@ Purpose:
   Verify clocked dual-port register storage (`x0` zero invariance, all 31 writable
   registers `x1..x31`, `we` gating, and pre-edge vs. post-edge read-before-write
   stability) alongside combinational RV32I I/S/B/U/J immediate extraction and
-  sign extension lockstep against the golden `Oracle` emulator.
+  sign extension lockstep against `isa.decode_imm` and the golden `Oracle` emulator.
 
 Usage:
   source .tools/env.sh
@@ -14,61 +14,48 @@ Invariants:
   - `x0` always reads `0x0000_0000` regardless of `we=1` write attempts.
   - Mutating `rf_wdata` or `rf_rd` prior to `posedge rf_clk` never leaks to
     `rf_rdata1`/`rf_rdata2` before the rising clock edge completes.
-  - All five RISC-V immediate formats match `oracle.py` `IMM_*` / `decode_imm` and
-    `Oracle.step()` bit-for-bit across `funct3`/`rs1`/`rd` variations, while
-    non-immediate and reserved opcodes yield `0`.
+  - All five RISC-V immediate formats match `isa.decode_imm` and `Oracle.step()`
+    bit-for-bit across `funct3`/`rs1`/`rd` variations, while non-immediate and
+    reserved opcodes yield `0`.
 """
 
 from __future__ import annotations
 
 import random
-import sys
 from enum import IntEnum
-from pathlib import Path
 from typing import Any
 
 import cocotb
+from bus import BOOT_ROM_BASE, BRAM_BASE
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge, Timer
-
-BRAIN_SIM_DIR = Path(__file__).resolve().parents[1] / "sim"
-if str(BRAIN_SIM_DIR) not in sys.path:
-    sys.path.insert(0, str(BRAIN_SIM_DIR))
-
-from oracle import (  # noqa: E402 — sys.path adjusted for repo-local sim package
-    BOOT_ROM_BASE,
-    BRAM_BASE,
+from isa import (
     FIELD_FUNCT3,
     FIELD_OPCODE,
     FIELD_RD,
     FIELD_RS1,
     FIELD_RS2,
-    IMM_B,
-    IMM_I,
-    IMM_J,
-    IMM_S,
     INSN_EBREAK,
     INSN_ECALL,
     INSN_FENCE,
     MASK32,
     UPPER20_MASK,
+    WORD_ALIGN_LOW_BITS,
+    XLEN,
     AluFunct3,
     BranchFunct3,
     Funct7,
     JalrFunct3,
     LoadFunct3,
     Opcode,
-    Oracle,
     StoreFunct3,
-    enc_b,
+    asm,
+    decode_imm,
     enc_i,
-    enc_j,
     enc_mac,
-    enc_r,
-    enc_s,
-    enc_u,
     u32,
 )
+from oracle import Oracle
 
 CLK_PERIOD_NS = 20          # 50 MHz target clock period (20 ns) matching Chapter 2 timing budget
 PROP_SETTLE_NS = 1          # 1 ns delta-cycle settle delay so Verilator evaluates combinational wires
@@ -79,7 +66,6 @@ PRNG_IMM_SEED = PRNG_SEED ^ PRNG_IMM_XOR
 RF_RANDOM_CYCLES = 500
 IMM_RANDOM_VECTORS = 500
 
-IALIGN_MASK = 0x3           # 4-byte instruction alignment mask (IALIGN=32) for Oracle jump checks
 U_IMM_SHIFT = 12            # Shift placing 20-bit U-type payload into instruction Bits 31..12
 EVEN_STEP = 2               # Step size (+2) used both for even offset increment and randrange exclusive stop
 IMM12_MIN = -2048
@@ -160,7 +146,7 @@ _IMM_ORACLE = Oracle(reset_pc=BOOT_ROM_BASE)
 
 def _is_ialigned(imm: int) -> bool:
     """Return True when `imm` is 4-byte aligned (`IALIGN=32`) for trap-free Oracle jumps."""
-    return (imm & IALIGN_MASK) == 0
+    return (imm & WORD_ALIGN_LOW_BITS) == 0
 
 
 def _init_inputs(dut: Any) -> None:
@@ -189,22 +175,6 @@ async def _read_regs(dut: Any, rs1: int, rs2: int) -> tuple[int, int]:
     dut.rf_rs2.value = rs2
     await Timer(PROP_SETTLE_NS, unit="ns")
     return int(dut.rf_rdata1.value), int(dut.rf_rdata2.value)
-
-
-def _expected_imm(insn: int) -> int:
-    """Compute expected 32-bit unsigned sign-extended immediate from raw instruction word."""
-    opcode = FIELD_OPCODE.extract(insn)
-    if opcode in (Opcode.LOAD, Opcode.OP_IMM, Opcode.JALR):
-        return u32(IMM_I.decode(insn))
-    if opcode == Opcode.STORE:
-        return u32(IMM_S.decode(insn))
-    if opcode == Opcode.BRANCH:
-        return u32(IMM_B.decode(insn))
-    if opcode in (Opcode.LUI, Opcode.AUIPC):
-        return insn & UPPER20_MASK
-    if opcode == Opcode.JAL:
-        return u32(IMM_J.decode(insn))
-    return 0
 
 
 def _oracle_exec_imm(insn: int) -> int:
@@ -253,7 +223,7 @@ async def _check_imm(dut: Any, insn: int, *, check_oracle: bool = False) -> None
     dut.ig_insn.value = u32(insn)
     await Timer(PROP_SETTLE_NS, unit="ns")
     got = int(dut.ig_imm.value)
-    exp = _expected_imm(insn)
+    exp = u32(decode_imm(insn))
     assert got == exp, f"insn=0x{insn:08x}: got imm=0x{got:08x}, expected 0x{exp:08x}"
     if check_oracle:
         oracle_imm = _oracle_exec_imm(insn)
@@ -339,7 +309,7 @@ async def test_regfile_randomized_shadow_model(dut: Any) -> None:
     shadow = [0] * REG_COUNT
     # Seed all writable slots deterministically first so initial Verilator zero state is explicit.
     for idx in range(1, REG_COUNT):
-        init_val = rng.getrandbits(32)
+        init_val = rng.getrandbits(XLEN)
         shadow[idx] = init_val
         await _write_reg(dut, rd=idx, wdata=init_val, we=1)
 
@@ -348,7 +318,7 @@ async def test_regfile_randomized_shadow_model(dut: Any) -> None:
         rd = rng.randrange(REG_COUNT)
         rs1 = rng.randrange(REG_COUNT)
         rs2 = rng.randrange(REG_COUNT)
-        wdata = rng.getrandbits(32)
+        wdata = rng.getrandbits(XLEN)
 
         dut.rf_we.value = we
         dut.rf_rd.value = rd
@@ -377,30 +347,30 @@ async def test_imm_gen_directed_format_boundaries(dut: Any) -> None:
 
     # I-type boundaries (`ADDI`/`XORI`, `LB`/`LBU`, `JALR`)
     for imm in (IMM12_MIN, ALT_NEG_12, ODD_NEG_PROBE, -1, 0, 1, ALT_POS_12, IMM12_MAX):
-        await _check_imm(dut, enc_i(imm, TEST_RS1, AluFunct3.ADD_SUB, TEST_RD, Opcode.OP_IMM), check_oracle=True)
-        await _check_imm(dut, enc_i(imm, MAX_REG_IDX, AluFunct3.XOR, TEST_RD, Opcode.OP_IMM))
-        await _check_imm(dut, enc_i(imm, TEST_RS1, LoadFunct3.LB, TEST_RD, Opcode.LOAD), check_oracle=True)
-        await _check_imm(dut, enc_i(imm, TEST_RS1, LoadFunct3.LBU, TEST_RD, Opcode.LOAD), check_oracle=True)
+        await _check_imm(dut, asm.alu_i(AluFunct3.ADD_SUB, rd=TEST_RD, rs1=TEST_RS1, imm=imm), check_oracle=True)
+        await _check_imm(dut, asm.alu_i(AluFunct3.XOR, rd=TEST_RD, rs1=MAX_REG_IDX, imm=imm))
+        await _check_imm(dut, asm.load(LoadFunct3.LB, rd=TEST_RD, rs1=TEST_RS1, offset=imm), check_oracle=True)
+        await _check_imm(dut, asm.load(LoadFunct3.LBU, rd=TEST_RD, rs1=TEST_RS1, offset=imm), check_oracle=True)
         await _check_imm(
             dut,
-            enc_i(imm, TEST_RS1, JalrFunct3.JALR, TEST_RD, Opcode.JALR),
+            asm.jalr(rd=TEST_RD, rs1=TEST_RS1, offset=imm),
             check_oracle=_is_ialigned(imm),
         )
 
     # S-type boundaries (`SB` high/low slice split across Bits 31..25 and Bits 11..7)
     for imm in (IMM12_MIN, ALT_NEG_S12, -4, 0, 4, ALT_POS_S12, IMM12_MAX):
-        insn_s = enc_s(imm=imm, rs2=TEST_RS2, rs1=TEST_RS1, funct3=StoreFunct3.SB, opcode=Opcode.STORE)
+        insn_s = asm.store(StoreFunct3.SB, rs2=TEST_RS2, rs1=TEST_RS1, offset=imm)
         await _check_imm(dut, insn_s, check_oracle=True)
 
     # B-type boundaries (`rs1 == rs2` forces BEQ taken; ±BIT11_PROBE isolates `insn[7]`)
     for imm in (IMM13_EVEN_MIN, -BIT11_PROBE, -4, -2, 0, 2, BIT11_PROBE, ALT_POS_B13, ALT_NEG_B13, IMM13_EVEN_MAX):
-        insn_b = enc_b(imm, TEST_RS1, TEST_RS1, BranchFunct3.BEQ, Opcode.BRANCH)
+        insn_b = asm.branch(BranchFunct3.BEQ, rs1=TEST_RS1, rs2=TEST_RS1, offset=imm)
         await _check_imm(dut, insn_b, check_oracle=_is_ialigned(imm))
 
     # U-type boundaries (`LUI` and `AUIPC` zero-padded low 12 bits)
     for upper in (UPPER20_MIN, -1, 0, 1, ALT_POS_U20, UPPER20_MAX):
-        await _check_imm(dut, enc_u(upper << U_IMM_SHIFT, TEST_RD, Opcode.LUI), check_oracle=True)
-        await _check_imm(dut, enc_u(upper << U_IMM_SHIFT, TEST_RD, Opcode.AUIPC), check_oracle=True)
+        await _check_imm(dut, asm.lui(rd=TEST_RD, upper_bits=upper << U_IMM_SHIFT), check_oracle=True)
+        await _check_imm(dut, asm.auipc(rd=TEST_RD, upper_bits=upper << U_IMM_SHIFT), check_oracle=True)
 
     # J-type boundaries (`±J_BIT19_PROBE`/`±BIT11_PROBE` isolate `insn[19:12]`/`insn[20]`; also test `rd=x0`)
     j_offsets = (
@@ -416,8 +386,8 @@ async def test_imm_gen_directed_format_boundaries(dut: Any) -> None:
         IMM21_EVEN_MAX,
     )
     for imm in j_offsets:
-        await _check_imm(dut, enc_j(imm, TEST_RD, Opcode.JAL), check_oracle=_is_ialigned(imm))
-        await _check_imm(dut, enc_j(imm, 0, Opcode.JAL), check_oracle=_is_ialigned(imm))
+        await _check_imm(dut, asm.jal(rd=TEST_RD, offset=imm), check_oracle=_is_ialigned(imm))
+        await _check_imm(dut, asm.jal(rd=0, offset=imm), check_oracle=_is_ialigned(imm))
 
 
 @cocotb.test()
@@ -425,8 +395,8 @@ async def test_imm_gen_non_immediate_and_reserved_opcodes(dut: Any) -> None:
     """Verify R-type, SYSTEM, MISC-MEM, CUSTOM0, and reserved opcodes output `0` without latches."""
     _init_inputs(dut)
     non_imm_insns = (
-        enc_r(funct7=Funct7.BASE, rs2=ALT_R_RS2, rs1=ALT_R_RS1, funct3=AluFunct3.ADD_SUB, rd=ALT_R_RD, opcode=Opcode.OP),
-        enc_r(funct7=Funct7.ALT, rs2=MAX_REG_IDX, rs1=MAX_REG_IDX, funct3=AluFunct3.AND, rd=MAX_REG_IDX, opcode=Opcode.OP),
+        asm.alu_r(AluFunct3.ADD_SUB, rd=ALT_R_RD, rs1=ALT_R_RS1, rs2=ALT_R_RS2, funct7=Funct7.BASE),
+        asm.alu_r(AluFunct3.AND, rd=MAX_REG_IDX, rs1=MAX_REG_IDX, rs2=MAX_REG_IDX, funct7=Funct7.ALT),
         RESERVED_OP_ONES_INSN,
         enc_mac(rd=ALT_R_RD, rs1=ALT_R_RS1, rs2=ALT_R_RS2),
         INSN_ECALL,
@@ -440,13 +410,13 @@ async def test_imm_gen_non_immediate_and_reserved_opcodes(dut: Any) -> None:
     )
     for insn in non_imm_insns:
         # Drive a negative all-ones immediate immediately prior to detect any latch retention.
-        await _check_imm(dut, enc_i(-1, MAX_REG_IDX, AluFunct3.ADD_SUB, MAX_REG_IDX, Opcode.OP_IMM))
+        await _check_imm(dut, asm.alu_i(AluFunct3.ADD_SUB, rd=MAX_REG_IDX, rs1=MAX_REG_IDX, imm=-1))
         await _check_imm(dut, insn)
 
 
 @cocotb.test()
 async def test_imm_gen_randomized_oracle_lockstep(dut: Any) -> None:
-    """Verify 500 seeded random I/S/B/U/J instructions bit-for-bit against `oracle.py`."""
+    """Verify 500 seeded random I/S/B/U/J instructions bit-for-bit against `isa.decode_imm` and `Oracle`."""
     _init_inputs(dut)
     rng = random.Random(PRNG_IMM_SEED)
 
@@ -456,24 +426,23 @@ async def test_imm_gen_randomized_oracle_lockstep(dut: Any) -> None:
         if fmt == ImmFmt.I_TYPE:
             imm = rng.randint(IMM12_MIN, IMM12_MAX)
             op = (Opcode.OP_IMM, Opcode.LOAD, Opcode.JALR)[idx % 3]
-            f3 = (
-                rng.choice(OP_IMM_F3_CHOICES)
-                if op == Opcode.OP_IMM
-                else (rng.choice(LOAD_F3_CHOICES) if op == Opcode.LOAD else JalrFunct3.JALR)
-            )
-            # `Oracle` returns `imm` directly for ADDI/XORI/ORI when `regs[TEST_RS1] == 0` and `rd != 0`.
-            insn = enc_i(imm, TEST_RS1, f3, rd, op)
-            can_oracle = (
-                (op == Opcode.LOAD)
-                or (op == Opcode.JALR and _is_ialigned(imm))
-                or (op == Opcode.OP_IMM and f3 in OP_IMM_IDENTITY_F3 and rd != 0)
-            )
+            if op == Opcode.OP_IMM:
+                f3_imm = rng.choice(OP_IMM_F3_CHOICES)
+                insn = asm.alu_i(f3_imm, rd=rd, rs1=TEST_RS1, imm=imm)
+                can_oracle = f3_imm in OP_IMM_IDENTITY_F3 and rd != 0
+            elif op == Opcode.LOAD:
+                f3_load = rng.choice(LOAD_F3_CHOICES)
+                insn = asm.load(f3_load, rd=rd, rs1=TEST_RS1, offset=imm)
+                can_oracle = True
+            else:
+                insn = enc_i(imm, TEST_RS1, JalrFunct3.JALR, rd, Opcode.JALR)
+                can_oracle = _is_ialigned(imm)
             await _check_imm(dut, insn, check_oracle=can_oracle)
         elif fmt == ImmFmt.S_TYPE:
             imm = rng.randint(IMM12_MIN, IMM12_MAX)
             rs2 = rng.randrange(REG_COUNT)
             # `_oracle_exec_imm` preloads `BRAM_MID_BASE` into `TEST_RS1` for LOAD/STORE.
-            insn = enc_s(imm=imm, rs2=rs2, rs1=TEST_RS1, funct3=StoreFunct3.SB, opcode=Opcode.STORE)
+            insn = asm.store(StoreFunct3.SB, rs2=rs2, rs1=TEST_RS1, offset=imm)
             await _check_imm(dut, insn, check_oracle=True)
         elif fmt == ImmFmt.B_TYPE:
             # Add `EVEN_STEP` (+2) to `IMM13_EVEN_MAX` because `randrange` stop is exclusive.
@@ -481,15 +450,14 @@ async def test_imm_gen_randomized_oracle_lockstep(dut: Any) -> None:
             rs1 = rng.randrange(REG_COUNT)
             branch_f3 = rng.choice(BRANCH_TAKEN_F3_CHOICES)
             # Equal `rs1`/`rs2` ensures `BEQ`/`BGE`/`BGEU` branch cleanly so `next_pc` reflects `imm`.
-            insn = enc_b(imm, rs1, rs1, branch_f3, Opcode.BRANCH)
+            insn = asm.branch(branch_f3, rs1=rs1, rs2=rs1, offset=imm)
             await _check_imm(dut, insn, check_oracle=_is_ialigned(imm))
         elif fmt == ImmFmt.U_TYPE:
             upper = rng.randint(UPPER20_MIN, UPPER20_MAX) << U_IMM_SHIFT
-            op = Opcode.LUI if idx % 2 == 0 else Opcode.AUIPC
-            insn = enc_u(upper, rd, op)
+            insn = asm.lui(rd=rd, upper_bits=upper) if idx % 2 == 0 else asm.auipc(rd=rd, upper_bits=upper)
             await _check_imm(dut, insn, check_oracle=(rd != 0))
         else:
             # Add `EVEN_STEP` (+2) to `IMM21_EVEN_MAX` because `randrange` stop is exclusive.
             imm = rng.randrange(IMM21_EVEN_MIN, IMM21_EVEN_MAX + EVEN_STEP, EVEN_STEP)
-            insn = enc_j(imm, rd, Opcode.JAL)
+            insn = asm.jal(rd=rd, offset=imm)
             await _check_imm(dut, insn, check_oracle=_is_ialigned(imm))

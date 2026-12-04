@@ -31,14 +31,16 @@ module imm_gen (
     // -------------------------------------------------------------------------
     // RV32I Major Opcodes (`insn[6:0]`) Carrying Immediate Bit-Fields
     // -------------------------------------------------------------------------
-    localparam logic [6:0] OPCODE_LOAD   = 7'h03;  // I-type: lb/lh/lw/lbu/lhu
-    localparam logic [6:0] OPCODE_OP_IMM = 7'h13;  // I-type: addi/slti/sltiu/xori/ori/andi/slli/srli/srai
-    localparam logic [6:0] OPCODE_AUIPC  = 7'h17;  // U-type: auipc
-    localparam logic [6:0] OPCODE_STORE  = 7'h23;  // S-type: sb/sh/sw
-    localparam logic [6:0] OPCODE_LUI    = 7'h37;  // U-type: lui
-    localparam logic [6:0] OPCODE_BRANCH = 7'h63;  // B-type: beq/bne/blt/bge/bltu/bgeu
-    localparam logic [6:0] OPCODE_JALR   = 7'h67;  // I-type: jalr
-    localparam logic [6:0] OPCODE_JAL    = 7'h6F;  // J-type: jal
+    typedef enum logic [6:0] {
+        OPCODE_LOAD   = 7'h03,  // I-type: lb/lh/lw/lbu/lhu
+        OPCODE_OP_IMM = 7'h13,  // I-type: addi/slti/sltiu/xori/ori/andi/slli/srli/srai
+        OPCODE_AUIPC  = 7'h17,  // U-type: auipc
+        OPCODE_STORE  = 7'h23,  // S-type: sb/sh/sw
+        OPCODE_LUI    = 7'h37,  // U-type: lui
+        OPCODE_BRANCH = 7'h63,  // B-type: beq/bne/blt/bge/bltu/bgeu
+        OPCODE_JALR   = 7'h67,  // I-type: jalr
+        OPCODE_JAL    = 7'h6F   // J-type: jal
+    } rv32_opcode_t;
 
     logic [6:0] opcode;
     logic [31:0] imm_i;

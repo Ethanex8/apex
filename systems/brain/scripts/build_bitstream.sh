@@ -78,6 +78,9 @@ configure_target() {
       BUILD_DIR="${BRAIN_DIR}/fpga/build/uart_echo"
       RTL_SOURCES=(
         "${BRAIN_DIR}/rtl/periph/cdc_sync.sv"
+        "${BRAIN_DIR}/rtl/periph/sync_fifo.sv"
+        "${BRAIN_DIR}/rtl/periph/uart_tx.sv"
+        "${BRAIN_DIR}/rtl/periph/uart_rx.sv"
         "${BRAIN_DIR}/rtl/periph/uart.sv"
         "${BRAIN_DIR}/rtl/uart_echo_top.sv"
         "${BRAIN_DIR}/fpga/tang_primer_20k/uart_echo_dock.sv"
@@ -138,18 +141,24 @@ parse_args() {
 
 # Run Yosys synthesis, nextpnr-himbaechel P&R, and gowin_pack bitstream generation.
 run_fpga_flow() {
-  local synth_json pnr_json report_json bitstream_fs yosys_script
+  local synth_json pnr_json report_json bitstream_fs yosys_script periph_inc
   synth_json="${BUILD_DIR}/${TARGET}.synth.json"
   pnr_json="${BUILD_DIR}/${TARGET}.pnr.json"
   report_json="${BUILD_DIR}/${TARGET}.report.json"
   bitstream_fs="${BUILD_DIR}/${TARGET}.fs"
+  periph_inc="${BRAIN_DIR}/rtl/periph"
+  # Yosys `-p "read_verilog -I<dir>"` rejects inner-quoted `-I` tokens, so fail fast on whitespace paths.
+  if [[ "${periph_inc}" == *[[:space:]]* ]]; then
+    echo "ERROR: Include path cannot contain whitespace for Yosys -I: ${periph_inc}" >&2
+    exit 1
+  fi
 
   mkdir -p "${BUILD_DIR}"
   local quoted_sources="" src
   for src in "${RTL_SOURCES[@]}"; do
     quoted_sources+=" \"${src}\""
   done
-  yosys_script="read_verilog -sv${quoted_sources}; synth_gowin -family ${YOSYS_FAMILY} -top ${TOP_MODULE} -json \"${synth_json}\"; check -assert"
+  yosys_script="read_verilog -sv -I${periph_inc}${quoted_sources}; synth_gowin -family ${YOSYS_FAMILY} -top ${TOP_MODULE} -json \"${synth_json}\"; check -assert"
 
   echo "[build_bitstream] (1/3) Synthesizing ${TOP_MODULE} with Yosys..."
   yosys -q -p "${yosys_script}"
@@ -172,45 +181,7 @@ run_fpga_flow() {
 # Parse nextpnr JSON report to print LUT4/DFF/IOB utilization and verify Fmax >= required MHz.
 verify_timing_and_report() {
   local report_json="${BUILD_DIR}/${TARGET}.report.json"
-  python3 - "${report_json}" "${TARGET_FREQ_MHZ}" "${BUILD_DIR}/${TARGET}.fs" <<'PY'
-import json
-import sys
-from pathlib import Path
-
-report_path, target_mhz_raw, fs_path = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-report = json.loads(Path(report_path).read_text(encoding="utf-8"))
-target_mhz = float(target_mhz_raw)
-
-if not fs_path.is_file() or fs_path.stat().st_size == 0:
-    raise SystemExit(f"ERROR: Missing or empty bitstream file: {fs_path}")
-
-util = report.get("utilization", {})
-lut_info = util.get("LUT4") or util.get("LUT") or {}
-lut_used = lut_info.get("used", "?")
-lut_avail = lut_info.get("available", "?")
-dff_used = util.get("DFF", {}).get("used", "?")
-dff_avail = util.get("DFF", {}).get("available", "?")
-iob_used = util.get("IOB", {}).get("used", "?")
-
-fmax_map = report.get("fmax", {})
-if not fmax_map:
-    raise SystemExit("ERROR: nextpnr report contains no clock fmax entries.")
-
-print(f"[build_bitstream] Utilization : LUT4={lut_used}/{lut_avail}, DFF={dff_used}/{dff_avail}, IOB={iob_used}")
-failed = False
-for clk_name, info in sorted(fmax_map.items()):
-    achieved = float(info.get("achieved", 0.0))
-    constraint = float(info.get("constraint", target_mhz))
-    required_mhz = max(target_mhz, constraint)
-    passed = achieved >= required_mhz
-    status = "PASS" if passed else "FAIL"
-    print(f"[build_bitstream] Timing      : {clk_name} achieved={achieved:.2f} MHz (target >= {required_mhz:.2f} MHz) [{status}]")
-    if not passed:
-        failed = True
-if failed:
-    raise SystemExit("ERROR: Timing closure failed on one or more clock domains.")
-print(f"[build_bitstream] Bitstream   : {fs_path} ({fs_path.stat().st_size} bytes)")
-PY
+  python3 "${SCRIPTS_DIR}/check_pnr_report.py" "${report_json}" "${TARGET_FREQ_MHZ}" "${BUILD_DIR}/${TARGET}.fs"
 }
 
 # Flash the packed .fs bitstream onto Tang Primer 20K SRAM or external SPI Flash.

@@ -3,9 +3,10 @@
 //
 // Purpose:
 //   Provide a zero-wait memory-mapped serial console (`UART0`, 115,200 baud) and
-//   high-speed vision telemetry link (`UART1`, 2,000,000 baud) with internal
-//   2-stage `rx_pin` synchronization, Bresenham fractional 16x oversampling,
-//   16-byte circular TX/RX FIFOs, and framing-error / overrun detection.
+//   high-speed vision telemetry link (`UART1`, 2,000,000 baud) by wiring a
+//   2-stage `cdc_sync` input synchronizer, MMIO register bank, two `sync_fifo`
+//   queues (`16x8` circular TX/RX buffers), `uart_tx` shifter, and `uart_rx`
+//   16x Bresenham oversampler.
 //
 // Usage:
 //   Instantiate `uart #(.CLK_HZ(50_000_000), .DEFAULT_BAUD(115_200))` on the
@@ -31,12 +32,11 @@
 //   output logic        rx_overrun   — 1-cycle pulse when valid RX byte arrives on full FIFO.
 //
 // Invariants:
-//   - Register map matches `oracle.py` Uart0: `0x0 TXDATA`, `0x4 RXDATA` (destructive pop),
-//     `0x8 STATUS` (`{RX_VALID, TX_EMPTY, TX_READY}`), `0xC BAUDDIV` (writes clamp `0 -> 1`).
-//   - Both TX (`tx_shifter_fsm`) and RX (`rx_bresenham_tick`) share `eff_bauddiv = max(16, bauddiv_reg)`,
-//     with RX emitting exactly 16 sample ticks per bit (`os_acc + 16 mod eff_bauddiv`).
-//   - FIFO memory arrays omit bulk element reset so small `16x8` queues map cleanly to compact `DFFE`
-//     flip-flops on Gowin FPGAs without wasting global reset routing.
+//   - Register map matches `systems/brain/sim/bus.py` (`Uart0` / `UartReg`):
+//     `0x0 TXDATA`, `0x4 RXDATA` (destructive pop), `0x8 STATUS`, `0xC BAUDDIV`
+//     (writes clamp `0 -> 1`).
+//   - Both `u_tx` and `u_rx` share `eff_bauddiv = max(16, bauddiv_reg)` so
+//     16x oversampling never underflows.
 // =============================================================================
 
 module uart #(
@@ -56,47 +56,21 @@ module uart #(
     output logic        tx_pin,
     output logic        rx_frame_err,
     output logic        rx_overrun
-);  // Full-duplex 8N1 UART with fractional 16x oversampling and circular FIFOs
+);  // Full-duplex 8N1 UART controller wiring CDC, MMIO, TX/RX FIFOs, and engines
 
-    localparam int unsigned PTR_W = (FIFO_DEPTH >= 2) ? $clog2(FIFO_DEPTH) : 1;
-    localparam int unsigned CNT_W = PTR_W + 1;
-
-    // Register byte offsets matching `systems/brain/sim/oracle.py` Uart0.
-    localparam logic [3:0] REG_TXDATA  = 4'h0;
-    localparam logic [3:0] REG_RXDATA  = 4'h4;
-    localparam logic [3:0] REG_STATUS  = 4'h8;
-    localparam logic [3:0] REG_BAUDDIV = 4'hC;
+    `include "uart_defs.svh"
 
     localparam logic [31:0] DEFAULT_BAUDDIV =
         ((DEFAULT_BAUD > 0) && (CLK_HZ >= DEFAULT_BAUD)) ? (CLK_HZ / DEFAULT_BAUD) : 32'd1;
-    localparam logic [31:0] MIN_OS_DIV      = 32'd16;
-    // 0-indexed oversample tick thresholds: 8 ticks (0..7) reach 0.5 T_bit; 16 ticks (0..15) span 1.0 T_bit.
-    localparam logic [3:0]  OS_MID_TICK     = 4'd7;
-    localparam logic [3:0]  OS_BIT_TICKS    = 4'd15;
-    localparam logic [2:0]  LAST_DATA_BIT   = 3'd7;
-    localparam logic [CNT_W-1:0] FIFO_CAP   = FIFO_DEPTH[CNT_W-1:0];
+    localparam logic [31:0] MIN_OS_DIV = 32'd16;
 
-    // Guard invalid FIFO depths (must be power of two >= 2) and zero baud rates at elaboration time.
+    // Fail fast at elaboration if FIFO depth is non-power-of-two or baud rate exceeds CLK_HZ.
     generate
-        if ((FIFO_DEPTH < 2) || ((FIFO_DEPTH & (FIFO_DEPTH - 1)) != 0) || (DEFAULT_BAUD == 0)) begin : gen_invalid_cfg
-            $error("uart requires power-of-two FIFO_DEPTH >= 2 and DEFAULT_BAUD > 0");
+        if ((FIFO_DEPTH < 2) || ((FIFO_DEPTH & (FIFO_DEPTH - 1)) != 0)
+            || (DEFAULT_BAUD == 0) || (CLK_HZ < DEFAULT_BAUD)) begin : gen_invalid_cfg
+            $error("uart requires power-of-two FIFO_DEPTH >= 2, DEFAULT_BAUD > 0, and CLK_HZ >= DEFAULT_BAUD");
         end
     endgenerate
-
-    typedef enum logic [1:0] {
-        TX_IDLE  = 2'd0,
-        TX_START = 2'd1,
-        TX_DATA  = 2'd2,
-        TX_STOP  = 2'd3
-    } tx_state_t;
-
-    typedef enum logic [2:0] {
-        RX_IDLE      = 3'd0,
-        RX_START     = 3'd1,
-        RX_DATA      = 3'd2,
-        RX_STOP      = 3'd3,
-        RX_WAIT_IDLE = 3'd4
-    } rx_state_t;
 
     // Synchronized serial input (idle high on reset).
     logic rx_sync;
@@ -115,270 +89,105 @@ module uart #(
     logic [31:0] eff_bauddiv;
     assign eff_bauddiv = (bauddiv_reg < MIN_OS_DIV) ? MIN_OS_DIV : bauddiv_reg;
 
-    // TX FIFO storage and pointers (memory array omitted from reset to avoid global clear routing).
-    logic [7:0]       tx_mem [0:FIFO_DEPTH-1];
-    logic [PTR_W-1:0] tx_wr_ptr;
-    logic [PTR_W-1:0] tx_rd_ptr;
-    logic [CNT_W-1:0] tx_count;
-    logic [7:0]       tx_head;
-    logic             tx_empty;
-    logic             tx_full;
-    logic             tx_push;
-    logic             tx_pop;
+    // TX/RX FIFO control wires and engine handshakes.
+    logic       tx_push_req;
+    logic       tx_pop;
+    logic [7:0] tx_head;
+    logic       tx_empty;
+    logic       tx_full;
+    logic       tx_busy;
 
-    // RX FIFO storage and pointers.
-    logic [7:0]       rx_mem [0:FIFO_DEPTH-1];
-    logic [PTR_W-1:0] rx_wr_ptr;
-    logic [PTR_W-1:0] rx_rd_ptr;
-    logic [CNT_W-1:0] rx_count;
-    logic [7:0]       rx_head;
-    logic             rx_empty;
-    logic             rx_full;
-    logic             rx_push_valid;
-    logic [7:0]       rx_push_byte;
-    logic             rx_pop;
-    logic             rx_push_en;
+    logic       rx_push_valid;
+    logic [7:0] rx_push_byte;
+    logic       rx_pop_req;
+    logic [7:0] rx_head;
+    logic       rx_empty;
 
-    // TX FSM state.
-    tx_state_t   tx_state;
-    logic [31:0] tx_baud_cnt;
-    logic [2:0]  tx_bit_idx;
-    logic [7:0]  tx_shift;
-    logic        tx_busy;
+    assign bus_ready   = 1'b1;
+    assign tx_push_req = bus_valid && bus_we && (bus_addr == UART_REG_TXDATA);
+    assign rx_pop_req  = bus_valid && !bus_we && (bus_addr == UART_REG_RXDATA);
 
-    // RX 16x Bresenham accumulator and FSM state.
-    rx_state_t   rx_state;
-    logic [31:0] rx_os_acc;
-    logic        rx_os_tick;
-    logic [31:0] rx_os_next;
-    logic [3:0]  rx_os_cnt;
-    logic [2:0]  rx_bit_idx;
-    logic [7:0]  rx_shift;
+    sync_fifo #(
+        .DATA_W                (8),
+        .DEPTH                 (FIFO_DEPTH),
+        .ALLOW_FULL_PUSH_ON_POP(1'b0)
+    ) u_tx_fifo (
+        .clk       (clk),
+        .rst_n     (rst_n),
+        .push_valid(tx_push_req),
+        .push_data (bus_wdata[7:0]),
+        .pop_valid (tx_pop),
+        .pop_data  (tx_head),
+        .empty     (tx_empty),
+        .full      (tx_full),
+        // MMIO callers check STATUS.TX_READY before writing; silent drop on full needs no pulse.
+        /* verilator lint_off PINCONNECTEMPTY */
+        .push_drop ()
+        /* verilator lint_on PINCONNECTEMPTY */
+    );
 
-    assign tx_head  = tx_mem[tx_rd_ptr];
-    assign tx_empty = (tx_count == {CNT_W{1'b0}});
-    assign tx_full  = (tx_count == FIFO_CAP);
-    assign tx_busy  = (tx_state != TX_IDLE);
+    sync_fifo #(
+        .DATA_W                (8),
+        .DEPTH                 (FIFO_DEPTH),
+        .ALLOW_FULL_PUSH_ON_POP(1'b1)
+    ) u_rx_fifo (
+        .clk       (clk),
+        .rst_n     (rst_n),
+        .push_valid(rx_push_valid),
+        .push_data (rx_push_byte),
+        .pop_valid (rx_pop_req),
+        .pop_data  (rx_head),
+        .empty     (rx_empty),
+        // RX FIFO full backpressure and overrun detection are handled internally via push_drop.
+        /* verilator lint_off PINCONNECTEMPTY */
+        .full      (),
+        /* verilator lint_on PINCONNECTEMPTY */
+        .push_drop (rx_overrun)
+    );
 
-    assign rx_head  = rx_mem[rx_rd_ptr];
-    assign rx_empty = (rx_count == {CNT_W{1'b0}});
-    assign rx_full  = (rx_count == FIFO_CAP);
+    uart_tx u_tx (
+        .clk        (clk),
+        .rst_n      (rst_n),
+        .eff_bauddiv(eff_bauddiv),
+        .tx_empty   (tx_empty),
+        .tx_head    (tx_head),
+        .tx_pop     (tx_pop),
+        .tx_busy    (tx_busy),
+        .tx_pin     (tx_pin)
+    );
 
-    assign bus_ready  = 1'b1;
-    assign tx_push    = bus_valid && bus_we && (bus_addr == REG_TXDATA) && !tx_full;
-    assign tx_pop     = (tx_state == TX_IDLE) && !tx_empty;
-    assign rx_pop     = bus_valid && !bus_we && (bus_addr == REG_RXDATA) && !rx_empty;
-    // Allow simultaneous push+pop when full so draining via MMIO frees a slot on the same clock edge.
-    assign rx_push_en = rx_push_valid && (!rx_full || rx_pop);
+    uart_rx u_rx (
+        .clk          (clk),
+        .rst_n        (rst_n),
+        .eff_bauddiv  (eff_bauddiv),
+        .rx_sync      (rx_sync),
+        .rx_push_valid(rx_push_valid),
+        .rx_push_byte (rx_push_byte),
+        .rx_frame_err (rx_frame_err)
+    );
 
     // Combinational MMIO read multiplexer (`TXDATA` reads 0; `RXDATA` exposes head before pop).
     always_comb begin : mmio_read_mux
         bus_rdata = 32'd0;
         case (bus_addr)
-            REG_TXDATA:  bus_rdata = 32'd0;
-            REG_RXDATA:  bus_rdata = {24'd0, rx_empty ? 8'd0 : rx_head};
-            REG_STATUS:  bus_rdata = {29'd0, ~rx_empty, (tx_empty && !tx_busy), ~tx_full};
-            REG_BAUDDIV: bus_rdata = bauddiv_reg;
-            default:     bus_rdata = 32'd0;
+            UART_REG_TXDATA:  bus_rdata = 32'd0;
+            UART_REG_RXDATA:  bus_rdata = {24'd0, rx_empty ? 8'd0 : rx_head};
+            UART_REG_STATUS: begin
+                bus_rdata[UART_STATUS_TX_READY_BIT] = ~tx_full;
+                bus_rdata[UART_STATUS_TX_EMPTY_BIT] = tx_empty && !tx_busy;
+                bus_rdata[UART_STATUS_RX_VALID_BIT] = ~rx_empty;
+            end
+            UART_REG_BAUDDIV: bus_rdata = bauddiv_reg;
+            default:          bus_rdata = 32'd0;
         endcase
     end
 
-    // Programmable baud divider (clamps 0 -> 1 to match `oracle.py`) and TX circular FIFO.
-    always_ff @(posedge clk or negedge rst_n) begin : mmio_baud_and_tx_fifo
+    // Programmable baud divider (clamps 0 -> 1 to match `systems/brain/sim/bus.py` Uart0).
+    always_ff @(posedge clk or negedge rst_n) begin : mmio_bauddiv_reg
         if (!rst_n) begin
             bauddiv_reg <= DEFAULT_BAUDDIV;
-            tx_wr_ptr   <= {PTR_W{1'b0}};
-            tx_rd_ptr   <= {PTR_W{1'b0}};
-            tx_count    <= {CNT_W{1'b0}};
-        end else begin
-            if (bus_valid && bus_we && (bus_addr == REG_BAUDDIV)) begin
-                bauddiv_reg <= (bus_wdata == 32'd0) ? 32'd1 : bus_wdata;
-            end
-            if (tx_push) begin
-                tx_mem[tx_wr_ptr] <= bus_wdata[7:0];
-                tx_wr_ptr         <= tx_wr_ptr + {{(PTR_W - 1){1'b0}}, 1'b1};
-            end
-            if (tx_pop) begin
-                tx_rd_ptr <= tx_rd_ptr + {{(PTR_W - 1){1'b0}}, 1'b1};
-            end
-            if (tx_push && !tx_pop) begin
-                tx_count <= tx_count + {{(CNT_W - 1){1'b0}}, 1'b1};
-            end else if (!tx_push && tx_pop) begin
-                tx_count <= tx_count - {{(CNT_W - 1){1'b0}}, 1'b1};
-            end
-        end
-    end
-
-    // RX circular FIFO and overrun pulse generator.
-    always_ff @(posedge clk or negedge rst_n) begin : rx_fifo_ctrl
-        if (!rst_n) begin
-            rx_wr_ptr  <= {PTR_W{1'b0}};
-            rx_rd_ptr  <= {PTR_W{1'b0}};
-            rx_count   <= {CNT_W{1'b0}};
-            rx_overrun <= 1'b0;
-        end else begin
-            rx_overrun <= 1'b0;
-            if (rx_push_en) begin
-                rx_mem[rx_wr_ptr] <= rx_push_byte;
-                rx_wr_ptr         <= rx_wr_ptr + {{(PTR_W - 1){1'b0}}, 1'b1};
-            end else if (rx_push_valid) begin
-                rx_overrun <= 1'b1;
-            end
-            if (rx_pop) begin
-                rx_rd_ptr <= rx_rd_ptr + {{(PTR_W - 1){1'b0}}, 1'b1};
-            end
-            if (rx_push_en && !rx_pop) begin
-                rx_count <= rx_count + {{(CNT_W - 1){1'b0}}, 1'b1};
-            end else if (!rx_push_en && rx_pop) begin
-                rx_count <= rx_count - {{(CNT_W - 1){1'b0}}, 1'b1};
-            end
-        end
-    end
-
-    // 8N1 transmitter FSM: registered `tx_pin` keeps idle/reset glitch-free high.
-    always_ff @(posedge clk or negedge rst_n) begin : tx_shifter_fsm
-        if (!rst_n) begin
-            tx_state    <= TX_IDLE;
-            tx_baud_cnt <= 32'd0;
-            tx_bit_idx  <= 3'd0;
-            tx_shift    <= 8'd0;
-            tx_pin      <= 1'b1;
-        end else begin
-            case (tx_state)
-                TX_IDLE: begin
-                    tx_pin      <= 1'b1;
-                    tx_baud_cnt <= 32'd0;
-                    if (!tx_empty) begin
-                        tx_shift   <= tx_head;
-                        tx_bit_idx <= 3'd0;
-                        tx_pin     <= 1'b0;
-                        tx_state   <= TX_START;
-                    end
-                end
-                TX_START: begin
-                    tx_pin <= 1'b0;
-                    if (tx_baud_cnt >= (eff_bauddiv - 32'd1)) begin
-                        tx_baud_cnt <= 32'd0;
-                        tx_pin      <= tx_shift[0];
-                        tx_state    <= TX_DATA;
-                    end else begin
-                        tx_baud_cnt <= tx_baud_cnt + 32'd1;
-                    end
-                end
-                TX_DATA: begin
-                    tx_pin <= tx_shift[0];
-                    if (tx_baud_cnt >= (eff_bauddiv - 32'd1)) begin
-                        tx_baud_cnt <= 32'd0;
-                        if (tx_bit_idx == LAST_DATA_BIT) begin
-                            tx_pin   <= 1'b1;
-                            tx_state <= TX_STOP;
-                        end else begin
-                            tx_shift   <= {1'b0, tx_shift[7:1]};
-                            tx_bit_idx <= tx_bit_idx + 3'd1;
-                            tx_pin     <= tx_shift[1];
-                        end
-                    end else begin
-                        tx_baud_cnt <= tx_baud_cnt + 32'd1;
-                    end
-                end
-                TX_STOP: begin
-                    tx_pin <= 1'b1;
-                    if (tx_baud_cnt >= (eff_bauddiv - 32'd1)) begin
-                        tx_baud_cnt <= 32'd0;
-                        tx_state    <= TX_IDLE;
-                    end else begin
-                        tx_baud_cnt <= tx_baud_cnt + 32'd1;
-                    end
-                end
-                default: tx_state <= TX_IDLE;
-            endcase
-        end
-    end
-
-    // Fractional Bresenham 16x oversampler: emits 16 sample ticks per `eff_bauddiv` clocks.
-    // Because eff_bauddiv >= 16, comparing rx_os_acc >= (eff_bauddiv - 16) avoids 33-bit overflow.
-    always_comb begin : rx_bresenham_tick
-        rx_os_tick = (rx_os_acc >= (eff_bauddiv - MIN_OS_DIV));
-        rx_os_next = rx_os_tick
-            ? (rx_os_acc - (eff_bauddiv - MIN_OS_DIV))
-            : (rx_os_acc + MIN_OS_DIV);
-    end
-
-    // 16x-oversampled 8N1 receiver FSM with half-bit glitch rejection and framing error guard.
-    always_ff @(posedge clk or negedge rst_n) begin : rx_oversample_fsm
-        if (!rst_n) begin
-            rx_state      <= RX_IDLE;
-            rx_os_acc     <= 32'd0;
-            rx_os_cnt     <= 4'd0;
-            rx_bit_idx    <= 3'd0;
-            rx_shift      <= 8'd0;
-            rx_frame_err  <= 1'b0;
-            rx_push_valid <= 1'b0;
-            rx_push_byte  <= 8'd0;
-        end else begin
-            rx_frame_err  <= 1'b0;
-            rx_push_valid <= 1'b0;
-            case (rx_state)
-                RX_IDLE: begin
-                    rx_os_acc <= 32'd0;
-                    rx_os_cnt <= 4'd0;
-                    if (!rx_sync) begin
-                        rx_state <= RX_START;
-                    end
-                end
-                RX_START: begin
-                    rx_os_acc <= rx_os_next;
-                    if (rx_os_tick) begin
-                        if (rx_os_cnt == OS_MID_TICK) begin
-                            rx_os_cnt  <= 4'd0;
-                            rx_bit_idx <= 3'd0;
-                            rx_state   <= !rx_sync ? RX_DATA : RX_IDLE;
-                        end else begin
-                            rx_os_cnt <= rx_os_cnt + 4'd1;
-                        end
-                    end
-                end
-                RX_DATA: begin
-                    rx_os_acc <= rx_os_next;
-                    if (rx_os_tick) begin
-                        if (rx_os_cnt == OS_BIT_TICKS) begin
-                            rx_os_cnt <= 4'd0;
-                            rx_shift  <= {rx_sync, rx_shift[7:1]};
-                            if (rx_bit_idx == LAST_DATA_BIT) begin
-                                rx_state <= RX_STOP;
-                            end else begin
-                                rx_bit_idx <= rx_bit_idx + 3'd1;
-                            end
-                        end else begin
-                            rx_os_cnt <= rx_os_cnt + 4'd1;
-                        end
-                    end
-                end
-                RX_STOP: begin
-                    rx_os_acc <= rx_os_next;
-                    if (rx_os_tick) begin
-                        if (rx_os_cnt == OS_BIT_TICKS) begin
-                            rx_os_cnt <= 4'd0;
-                            if (rx_sync) begin
-                                rx_push_valid <= 1'b1;
-                                rx_push_byte  <= rx_shift;
-                                rx_state      <= RX_IDLE;
-                            end else begin
-                                rx_frame_err <= 1'b1;
-                                rx_state     <= RX_WAIT_IDLE;
-                            end
-                        end else begin
-                            rx_os_cnt <= rx_os_cnt + 4'd1;
-                        end
-                    end
-                end
-                RX_WAIT_IDLE: begin
-                    if (rx_sync) begin
-                        rx_state <= RX_IDLE;
-                    end
-                end
-                default: rx_state <= RX_IDLE;
-            endcase
+        end else if (bus_valid && bus_we && (bus_addr == UART_REG_BAUDDIV)) begin
+            bauddiv_reg <= (bus_wdata == 32'd0) ? 32'd1 : bus_wdata;
         end
     end
 

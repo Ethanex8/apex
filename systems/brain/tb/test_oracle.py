@@ -1,116 +1,56 @@
-"""Unit tests for the golden Reduced Instruction Set Computer, Fifth Generation (RISC-V) emulator.
+"""Unit tests for RV32IM + Xapex MAC instruction execution and control-flow traps in `oracle.py`.
 
 Purpose:
-  Verify every 32-bit Arithmetic Logic Unit (ALU) and multiply/divide instruction family (RV32IM),
-  control-and-status register Write-Any/Read-Legal (WARL) bitmask,
-  64-bit Core-Local Interruptor (CLINT) timer and priority interrupts,
-  Universal Asynchronous Receiver-Transmitter (UART0) First-In/First-Out (FIFO) queues,
-  on-chip Block RAM (BRAM), external Synchronous Dynamic RAM (SDRAM),
-  Quad Serial Peripheral Interface (QSPI) Execute-in-Place (XIP) flash,
-  Memory-Mapped Input/Output (MMIO) peripheral windows,
-  dual-16-bit saturating Multiply-Accumulate (Xapex MAC) accumulator,
-  declarative bitfield/immediate codecs (`BitField`, `ImmFormat`, `decode_imm`),
-  and alignment or memory-access fault traps in `systems/brain/sim/`.
+  Verify RV32I ALU/shift/branch/jump execution, RV32M multiplication and truncating
+  division/remainder corner semantics, Xapex dual-16-bit saturating `mac` instructions,
+  `StepTrace` payloads, illegal instruction traps, and trap-handler stepping.
 
 Usage:
   uv run --with pytest --with pytest-cov pytest -v \\
-    --cov=systems/brain/sim --cov-fail-under=95 systems/brain/tb/test_oracle.py
+    --cov=systems/brain/sim --cov-fail-under=95 \\
+    systems/brain/tb/test_isa.py systems/brain/tb/test_bus.py \\
+    systems/brain/tb/test_csrs.py systems/brain/tb/test_oracle.py
 
 Invariants:
-  - Achieves >=95% line and branch coverage across `systems/brain/sim/`.
-  - Validates exact RISC-V trap causes, priority ordering (Machine External >
-    Machine Software > Machine Timer, or MEIP > MSIP > MTIP), and peripheral bounds.
+  - Achieves >=95% line coverage across `systems/brain/sim/` when paired with
+    `test_isa.py`, `test_bus.py`, and `test_csrs.py`.
+  - Validates RV32M corner semantics (`INT32_MIN / -1`, divide-by-zero) and exact
+    RISC-V illegal/misaligned trap causes without mutating destination registers.
 """
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-import pytest
-
-BRAIN_SIM_DIR = Path(__file__).resolve().parents[1] / "sim"
-if str(BRAIN_SIM_DIR) not in sys.path:
-    sys.path.insert(0, str(BRAIN_SIM_DIR))
-
-from oracle import (  # noqa: E402 — sys.path adjusted for repo-local sim package
-    BOOT_ROM_BASE,
-    BOOT_ROM_SIZE,
-    BRAM_BASE,
-    BRAM_SIZE,
-    CLINT_BASE,
-    CLINT_SIZE,
-    IMM_B,
-    IMM_I,
-    IMM_J,
-    IMM_S,
-    IMM_U,
+from bus import BOOT_ROM_BASE, BRAM_BASE, SDRAM_BASE
+from isa import (
     INSN_EBREAK,
-    INSN_ECALL,
     INSN_FENCE,
     INSN_FENCE_I,
-    INSN_MRET,
     INSN_SIZE_BYTES,
     INSN_WFI,
     INT32_MAX,
     INT32_MIN,
-    MASK64,
-    MCAUSE_CODE_MASK,
-    MISA_RV32IMX,
-    MMIO_STUB_BASE,
-    MMIO_STUB_END,
-    MTVEC_MODE_MASK,
-    QSPI_BASE,
-    QSPI_SIZE,
-    SDRAM_BASE,
-    SDRAM_SIZE,
-    SYS_CLK_HZ,
-    UART0_BASE,
-    UART0_SIZE,
-    UART_DEFAULT_BAUD,
     UINT32_MAX,
-    UINT64_MAX,
-    WORD_ALIGN_MASK,
     AluFunct3,
-    AluOp,
-    BitField,
     BranchFunct3,
-    ClintReg,
-    Counter64,
     CsrAddr,
     Funct7,
-    IrqBit,
     LoadFunct3,
     MacFunct3,
-    MemoryAccessFault,
-    MstatusBit,
-    MtvecMode,
     MulDivFunct3,
     Opcode,
-    Oracle,
-    SparseMemory,
     StoreFunct3,
     SystemFunct3,
     TrapCause,
-    UartReg,
-    UartStatus,
     asm,
-    decode_imm,
-    enc_b,
     enc_i,
-    enc_j,
     enc_mac,
     enc_r,
-    enc_s,
-    enc_u,
     pack_i16,
     u32,
-    unpack_i16_pair,
 )
+from oracle import Oracle
+from oracle_helpers import TrapCase, assert_insn_trap
 
-UNIMPLEMENTED_CSR = 0x999
-UNMAPPED_BUS_ADDR = 0x7000_0000
-UNMAPPED_MMIO_OFFSET = 0x20
 INVALID_INSN_WORD = 0xFFFF_FFFF
 INVALID_JALR_FUNCT3 = 1
 INVALID_BRANCH_FUNCT3 = 2
@@ -118,36 +58,9 @@ INVALID_MISC_MEM_FUNCT3 = 2
 INVALID_FUNCT3 = 3
 INVALID_MAC_FUNCT3 = 7
 RESERVED_ZICSR_FUNCT3 = 4
-RESERVED_MTVEC_MODE_2 = 2
-RESERVED_MTVEC_MODE_3 = 3
 INVALID_FUNCT7 = 0x7F
-MSTATUS_RESERVED_UIE_BIT = 1 << 0
-SYSTEM_UNKNOWN_PRIV = enc_i(0x7FF, 0, SystemFunct3.PRIV, 0, Opcode.SYSTEM)
-
-
-def _assert_insn_trap(
-    cpu: Oracle,
-    insn: int,
-    expected_cause: int,
-    *,
-    regs: dict[int, int] | None = None,
-    expected_mtval: int | None = None,
-) -> None:
-    """Reset `cpu` at `BOOT_ROM_BASE`, run `insn`, and verify trap CSRs and unchanged registers."""
-    cpu.reset(reset_pc=BOOT_ROM_BASE)
-    if regs:
-        for idx, val in regs.items():
-            cpu.regs[idx] = val
-    cpu.load_words(BOOT_ROM_BASE, [insn])
-    tr = cpu.step()
-    assert tr.trap_cause == expected_cause
-    assert cpu.mcause == expected_cause
-    assert cpu.mepc == BOOT_ROM_BASE
-    assert cpu.mtval == (insn if expected_mtval is None else expected_mtval)
-    if regs:
-        for idx, val in regs.items():
-            assert cpu.regs[idx] == val
-    assert cpu.minstret == 0
+PRIV_FUNCT12_PROBE = 0x7FF
+SYSTEM_UNKNOWN_PRIV = enc_i(PRIV_FUNCT12_PROBE, 0, SystemFunct3.PRIV, 0, Opcode.SYSTEM)
 
 
 def test_rv32i_alu_and_x0() -> None:
@@ -468,140 +381,6 @@ def test_negative_jal_jalr_offsets() -> None:
     assert cpu.pc == BRAM_BASE
 
 
-def test_load_bytes_and_stop_on_pc() -> None:
-    """Verify host `load_bytes` image loading and exact `run(stop_on_pc=...)` termination."""
-    cpu = Oracle()
-    r_out = 10
-    cpu.reset(reset_pc=BRAM_BASE)
-    insn_bytes = asm.alu_i(AluFunct3.ADD_SUB, rd=r_out, rs1=0, imm=37).to_bytes(4, "little")
-    cpu.load_bytes(BRAM_BASE, insn_bytes)
-    cpu.run(stop_on_pc=BRAM_BASE + INSN_SIZE_BYTES)
-    assert cpu.regs[r_out] == 37
-
-
-def test_memory_loads_stores_and_mmio_stub() -> None:
-    """Verify little-endian byte/half/word loads and stores plus all 5 reserved MMIO stub pages."""
-    cpu = Oracle()
-    r_bram, r_val, r_sdram, r_stub, r_stub_hi = 1, 2, 3, 10, 12
-    r_lb, r_lbu, r_lh, r_lhu, r_sh_lhu, r_mixed_lw, r_stub_lw, r_stub_lb, r_stub_lh = (
-        4, 5, 6, 7, 8, 9, 11, 13, 14
-    )
-    cpu.regs[r_bram] = BRAM_BASE + 8
-    cpu.regs[r_val] = 0x1122_80FF
-    cpu.regs[r_sdram] = SDRAM_BASE + 0x1000
-    cpu.regs[r_stub] = MMIO_STUB_BASE
-    cpu.regs[r_stub_hi] = MMIO_STUB_BASE + 0x4_0000     # 5th stub page (0x8006_0000)
-
-    # Little-endian bytes at SDRAM+0x1000: `sw` 0 -> `sh` 0x80FF at +2 -> `sb` 0xFF at +1
-    prog = [
-        asm.store(StoreFunct3.SW, rs2=r_val, rs1=r_bram, offset=-8),
-        asm.load(LoadFunct3.LB, rd=r_lb, rs1=r_bram, offset=-8),
-        asm.load(LoadFunct3.LBU, rd=r_lbu, rs1=r_bram, offset=-8),
-        asm.load(LoadFunct3.LH, rd=r_lh, rs1=r_bram, offset=-8),
-        asm.load(LoadFunct3.LHU, rd=r_lhu, rs1=r_bram, offset=-8),
-        asm.store(StoreFunct3.SW, rs2=0, rs1=r_sdram, offset=0),
-        asm.store(StoreFunct3.SH, rs2=r_val, rs1=r_sdram, offset=2),
-        asm.load(LoadFunct3.LHU, rd=r_sh_lhu, rs1=r_sdram, offset=2),
-        asm.store(StoreFunct3.SB, rs2=r_val, rs1=r_sdram, offset=1),
-        asm.load(LoadFunct3.LW, rd=r_mixed_lw, rs1=r_sdram, offset=0),
-        asm.store(StoreFunct3.SW, rs2=r_val, rs1=r_stub, offset=0),
-        asm.load(LoadFunct3.LW, rd=r_stub_lw, rs1=r_stub, offset=0),
-        asm.store(StoreFunct3.SB, rs2=r_val, rs1=r_stub_hi, offset=0),
-        asm.load(LoadFunct3.LB, rd=r_stub_lb, rs1=r_stub_hi, offset=0),
-        asm.store(StoreFunct3.SH, rs2=r_val, rs1=r_stub_hi, offset=2),
-        asm.load(LoadFunct3.LH, rd=r_stub_lh, rs1=r_stub_hi, offset=2),
-        INSN_EBREAK,
-    ]
-    cpu.load_words(BOOT_ROM_BASE, prog)
-    cpu.run()
-
-    assert cpu.regs[r_lb] == UINT32_MAX
-    assert cpu.regs[r_lbu] == 0x0000_00FF
-    assert cpu.regs[r_lh] == 0xFFFF_80FF
-    assert cpu.regs[r_lhu] == 0x0000_80FF
-    assert cpu.regs[r_sh_lhu] == 0x0000_80FF
-    assert cpu.regs[r_mixed_lw] == 0x80FF_FF00
-    assert cpu.regs[r_stub_lw] == 0x1122_80FF
-    assert cpu.regs[r_stub_lb] == UINT32_MAX
-    assert cpu.regs[r_stub_lh] == 0xFFFF_80FF
-
-    # Verify middle reserved peripheral stub pages retain 32-bit words independently
-    for page_offset in (0x1_0000, 0x2_0000, 0x3_0000):
-        cpu.write_u32(MMIO_STUB_BASE + page_offset, 0xA5A5_0000 | page_offset)
-        assert cpu.read_u32(MMIO_STUB_BASE + page_offset) == (0xA5A5_0000 | page_offset)
-
-    cpu.write_u32(BRAM_BASE + 0x20, 0xDEAD_BEEF)
-    assert cpu.read_u32(BRAM_BASE + 0x20) == 0xDEAD_BEEF
-
-
-def test_memory_region_bounds_and_qspi_xip_exec() -> None:
-    """Verify region end words, unmapped boundary faults, QSPI XIP fetch, and loader bounds."""
-    cpu = Oracle()
-    r_qspi = 5
-    for base, size in [
-        (BOOT_ROM_BASE, BOOT_ROM_SIZE),
-        (BRAM_BASE, BRAM_SIZE),
-        (QSPI_BASE, QSPI_SIZE),
-        (SDRAM_BASE, SDRAM_SIZE),
-        (CLINT_BASE, CLINT_SIZE),
-        (UART0_BASE, UART0_SIZE),
-        (MMIO_STUB_BASE, MMIO_STUB_END - MMIO_STUB_BASE),
-    ]:
-        last_valid = base + size - INSN_SIZE_BYTES
-        assert cpu.read_u32(last_valid) == 0
-
-    # First byte past each disjoint block (CLINT -> UART0 -> MMIO_STUB are contiguous) faults
-    for first_unmapped in [
-        BOOT_ROM_BASE + BOOT_ROM_SIZE,
-        BRAM_BASE + BRAM_SIZE,
-        QSPI_BASE + QSPI_SIZE,
-        SDRAM_BASE + SDRAM_SIZE,
-        MMIO_STUB_END,
-    ]:
-        with pytest.raises(MemoryAccessFault):
-            cpu.read_u32(first_unmapped)
-
-    # Read and execute directly from the external QSPI XIP flash window at its last valid word
-    qspi_last_word = QSPI_BASE + QSPI_SIZE - INSN_SIZE_BYTES
-    cpu.reset(reset_pc=qspi_last_word)
-    cpu.load_words(qspi_last_word, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_qspi, rs1=0, imm=77)])
-    assert cpu.step().trap_cause is None
-    assert cpu.regs[r_qspi] == 77
-
-    with pytest.raises(MemoryAccessFault):
-        cpu.load_bytes(UNMAPPED_BUS_ADDR, b"\x00")
-    with pytest.raises(MemoryAccessFault):
-        cpu.load_words(UNMAPPED_BUS_ADDR, [0])
-
-
-@pytest.mark.parametrize(
-    ("insn", "base_addr", "expected_mtval", "expected_cause"),
-    [
-        pytest.param(asm.load(LoadFunct3.LW, rd=2, rs1=1, offset=0), BRAM_BASE + 1, BRAM_BASE + 1, TrapCause.LOAD_MISALIGNED, id="lw-misalign"),
-        pytest.param(asm.load(LoadFunct3.LH, rd=2, rs1=1, offset=1), BRAM_BASE, BRAM_BASE + 1, TrapCause.LOAD_MISALIGNED, id="lh-offset1-misalign"),
-        pytest.param(asm.store(StoreFunct3.SH, rs2=2, rs1=1, offset=1), BRAM_BASE, BRAM_BASE + 1, TrapCause.STORE_MISALIGNED, id="sh-offset1-misalign"),
-        pytest.param(asm.store(StoreFunct3.SW, rs2=2, rs1=1, offset=0), BRAM_BASE + 2, BRAM_BASE + 2, TrapCause.STORE_MISALIGNED, id="sw-misalign"),
-        pytest.param(asm.load(LoadFunct3.LW, rd=2, rs1=1, offset=0), UNMAPPED_BUS_ADDR, UNMAPPED_BUS_ADDR, TrapCause.LOAD_ACCESS_FAULT, id="lw-unmapped"),
-        pytest.param(asm.store(StoreFunct3.SW, rs2=2, rs1=1, offset=0), BOOT_ROM_BASE, BOOT_ROM_BASE, TrapCause.STORE_ACCESS_FAULT, id="sw-rom-ro"),
-        pytest.param(asm.store(StoreFunct3.SW, rs2=2, rs1=1, offset=0), QSPI_BASE, QSPI_BASE, TrapCause.STORE_ACCESS_FAULT, id="sw-qspi-ro"),
-        pytest.param(asm.store(StoreFunct3.SW, rs2=2, rs1=1, offset=0), UNMAPPED_BUS_ADDR, UNMAPPED_BUS_ADDR, TrapCause.STORE_ACCESS_FAULT, id="sw-unmapped"),
-    ],
-)
-def test_load_store_alignment_and_ro_traps(
-    insn: int, base_addr: int, expected_mtval: int, expected_cause: int
-) -> None:
-    """Verify alignment, read-only, and unmapped traps keep `rd`/`minstret` and set `mtval`."""
-    cpu = Oracle()
-    r_base, r_val = 1, 2
-    _assert_insn_trap(
-        cpu,
-        insn,
-        expected_cause,
-        regs={r_base: base_addr, r_val: 0xCAFE_BABE},
-        expected_mtval=expected_mtval,
-    )
-
-
 def test_step_trace_store_load_and_misalign_payloads() -> None:
     """Verify `StepTrace` fields across byte store, sign-extended load, and misaligned trap."""
     cpu = Oracle()
@@ -640,554 +419,6 @@ def test_jalr_bit0_snap_and_untaken_misaligned_branch() -> None:
     assert traces[1].trap_cause is None
     assert cpu.regs[r_link_ptr] == BOOT_ROM_BASE + INSN_SIZE_BYTES
     assert cpu.pc == BRAM_BASE + INSN_SIZE_BYTES
-
-
-def test_sparse_memory_4kb_page_crossing() -> None:
-    """Verify `SparseMemory` multi-byte reads across a 4 KB chunk boundary."""
-    cpu = Oracle()
-    r_ptr, r_lo, r_hi = 1, 5, 6
-    cross_addr = BRAM_BASE + SparseMemory.PAGE_SIZE - 2
-    cpu.load_bytes(cross_addr, b"\x11\x22\x33\x44")
-    cpu.regs[r_ptr] = cross_addr
-    cpu.load_words(
-        BOOT_ROM_BASE,
-        [
-            asm.load(LoadFunct3.LHU, rd=r_lo, rs1=r_ptr, offset=0),
-            asm.load(LoadFunct3.LHU, rd=r_hi, rs1=r_ptr, offset=2),
-            INSN_EBREAK,
-        ],
-    )
-    cpu.run()
-    assert cpu.regs[r_lo] == 0x2211
-    assert cpu.regs[r_hi] == 0x4433
-    assert cpu.bus_read(cross_addr + 1, 2) == 0x3322
-
-
-def _clint_ecall_handler() -> list[int]:
-    """Assemble shared M-mode trap handler incrementing `mscratch` on ecall and disarming CLINT."""
-    r_timer_cause, r_clint, r_clint_max, r_cause, r_scratch, r_done = 21, 22, 23, 25, 26, 20
-    # Timer branch skips 7 synchronous ecall instructions (8 * 4 = 32 bytes)
-    return [
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_cause, csr_addr=CsrAddr.MCAUSE, rs1=0),
-        asm.branch(BranchFunct3.BEQ, rs1=r_cause, rs2=r_timer_cause, offset=8 * INSN_SIZE_BYTES),
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_scratch, csr_addr=CsrAddr.MSCRATCH, rs1=0),
-        asm.alu_i(AluFunct3.ADD_SUB, rd=r_scratch, rs1=r_scratch, imm=1),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MSCRATCH, rs1=r_scratch),
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_scratch, csr_addr=CsrAddr.MEPC, rs1=0),
-        asm.alu_i(AluFunct3.ADD_SUB, rd=r_scratch, rs1=r_scratch, imm=INSN_SIZE_BYTES),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MEPC, rs1=r_scratch),
-        INSN_MRET,
-        asm.store(StoreFunct3.SW, rs2=r_clint_max, rs1=r_clint, offset=ClintReg.MTIMECMP_LO),
-        asm.store(StoreFunct3.SW, rs2=r_clint_max, rs1=r_clint, offset=ClintReg.MTIMECMP_HI),
-        asm.alu_i(AluFunct3.ADD_SUB, rd=r_done, rs1=0, imm=0x123),
-        INSN_MRET,
-    ]
-
-
-def test_clint_timer_interrupt_and_ecall_handler() -> None:
-    """Verify synchronous `ecall` and CLINT timer interrupt inside a shared M-mode handler."""
-    cpu = Oracle()
-    handler_addr = BRAM_BASE
-    r_done, r_timer_cause, r_clint, r_clint_max = 20, 21, 22, 23
-    cpu.regs[r_timer_cause] = TrapCause.INT_M_TIMER
-    cpu.regs[r_clint] = CLINT_BASE
-    cpu.regs[r_clint_max] = UINT32_MAX
-    cpu.load_words(handler_addr, _clint_ecall_handler())
-
-    r_mtvec, r_main_clint, r_alarm, r_mie, r_mstatus, r_target, r_spins = 1, 2, 3, 4, 5, 6, 7
-    cpu.regs[r_mtvec] = handler_addr
-    cpu.regs[r_main_clint] = CLINT_BASE
-    cpu.regs[r_alarm] = 30
-    cpu.regs[r_mie] = IrqBit.MTIE
-    cpu.regs[r_mstatus] = MstatusBit.MIE
-    cpu.regs[r_target] = 0x123
-
-    cpu.load_words(
-        BOOT_ROM_BASE,
-        [
-            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MTVEC, rs1=r_mtvec),
-            asm.store(StoreFunct3.SW, rs2=0, rs1=r_main_clint, offset=ClintReg.MTIMECMP_HI),
-            asm.store(StoreFunct3.SW, rs2=r_alarm, rs1=r_main_clint, offset=ClintReg.MTIMECMP_LO),
-            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIE, rs1=r_mie),
-            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MSTATUS, rs1=r_mstatus),
-            INSN_ECALL,
-            asm.alu_i(AluFunct3.ADD_SUB, rd=r_spins, rs1=r_spins, imm=1),
-            asm.branch(BranchFunct3.BNE, rs1=r_done, rs2=r_target, offset=-INSN_SIZE_BYTES),
-            INSN_EBREAK,
-        ],
-    )
-    traces = cpu.run(max_steps=200)
-
-    assert cpu.halted
-    assert cpu.mscratch == 1
-    assert cpu.regs[r_spins] == 8
-    assert cpu.regs[r_done] == 0x123
-    assert any(t.trap_cause == TrapCause.ECALL_M for t in traces)
-    assert any(t.interrupt and t.trap_cause == TrapCause.INT_M_TIMER for t in traces)
-    assert cpu.mcycle > cpu.minstret
-
-
-@pytest.mark.parametrize(
-    ("irq_bit", "cause"),
-    [
-        (IrqBit.MTIE, TrapCause.INT_M_TIMER),
-        (IrqBit.MSIE, TrapCause.INT_M_SW),
-        (IrqBit.MEIE, TrapCause.INT_M_EXT),
-    ],
-)
-def test_vectored_mtvec_dispatch(irq_bit: int, cause: int) -> None:
-    """Verify vectored `mtvec` interrupt slot jump addresses and saved trap CSRs."""
-    cpu = Oracle()
-    cpu.mtvec = BRAM_BASE | MtvecMode.VECTORED
-    cpu.mie = irq_bit
-    cpu.mstatus = MstatusBit.MIE
-    if irq_bit == IrqBit.MTIE:
-        cpu.mtimecmp = 0
-    else:
-        cpu.mip_sw_ext = irq_bit
-        assert cpu.mip_sw_ext == irq_bit
-    tr_irq = cpu.step()
-    assert tr_irq.interrupt
-    assert tr_irq.insn == 0
-    assert tr_irq.next_pc == BRAM_BASE + INSN_SIZE_BYTES * (cause & MCAUSE_CODE_MASK)
-    assert cpu.mcause == cause
-    assert cpu.mepc == BOOT_ROM_BASE
-    assert cpu.mtval == 0
-    assert cpu.mstatus == (MstatusBit.MPIE | MstatusBit.MPP_M)
-
-
-def test_vectored_mtvec_sync_ecall_fallback() -> None:
-    """Verify synchronous `ecall` still jumps to `mtvec` base when vectored mode is enabled."""
-    cpu = Oracle()
-    cpu.mtvec = BRAM_BASE | MtvecMode.VECTORED
-    cpu.load_words(BOOT_ROM_BASE, [INSN_ECALL])
-    tr_ecall = cpu.step()
-    assert not tr_ecall.interrupt
-    assert tr_ecall.trap_cause == TrapCause.ECALL_M
-    assert tr_ecall.next_pc == BRAM_BASE
-    assert cpu.mcause == TrapCause.ECALL_M
-    assert cpu.mepc == BOOT_ROM_BASE
-
-
-def test_interrupt_masking_and_64bit_timer_threshold() -> None:
-    """Verify `MstatusBit.MIE`/`mie` masking, 64-bit threshold, and `ebreak` + `mret`."""
-    cpu = Oracle()
-    r_out, r_ok = 10, 1
-    for mstatus_val, mie_val in [(0, IrqBit.MTIE), (MstatusBit.MIE, 0)]:
-        cpu.reset(reset_pc=BOOT_ROM_BASE)
-        cpu.mstatus = mstatus_val
-        cpu.mie = mie_val
-        cpu.mtimecmp = 0
-        cpu.load_words(BOOT_ROM_BASE, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_out, rs1=0, imm=42)])
-        tr_suppressed = cpu.step()
-        assert tr_suppressed.trap_cause is None
-        assert cpu.regs[r_out] == 42
-
-    # Exact 64-bit Bit-63 threshold: timer preempts `ebreak` pre-fetch, handler runs `mret` back
-    cpu.reset(reset_pc=BOOT_ROM_BASE)
-    cpu.mtvec = BRAM_BASE
-    cpu.mstatus = MstatusBit.MIE
-    cpu.mie = IrqBit.MTIE
-    cpu.mtimecmp = 0x8000_0000_0000_0005
-    cpu.mtime = cpu.mtimecmp - 2
-    r_clint, r_max = 2, 3
-    cpu.regs[r_clint] = CLINT_BASE
-    cpu.regs[r_max] = UINT32_MAX
-    cpu.load_words(BOOT_ROM_BASE, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_ok, rs1=0, imm=7), INSN_EBREAK])
-    cpu.load_words(
-        BRAM_BASE,
-        [asm.store(StoreFunct3.SW, rs2=r_max, rs1=r_clint, offset=ClintReg.MTIMECMP_HI), INSN_MRET],
-    )
-    assert cpu.step().trap_cause is None
-    assert cpu.regs[r_ok] == 7
-    tr_irq = cpu.step()
-    assert tr_irq.trap_cause == TrapCause.INT_M_TIMER
-    assert not cpu.halted
-    assert cpu.mepc == BOOT_ROM_BASE + INSN_SIZE_BYTES
-    cpu.run(max_steps=5)
-    assert cpu.halted
-    assert cpu.mcause == TrapCause.BREAKPOINT
-
-
-@pytest.mark.parametrize(
-    ("mie_mask", "expected_cause"),
-    [
-        (IrqBit.MEIE | IrqBit.MSIE | IrqBit.MTIE, TrapCause.INT_M_EXT),
-        (IrqBit.MSIE | IrqBit.MTIE, TrapCause.INT_M_SW),
-    ],
-)
-def test_interrupt_priority_and_masked_fallthrough(mie_mask: int, expected_cause: int) -> None:
-    """Verify External > Software > Timer priority and masked fallthrough via `CsrAddr.MIP`."""
-    r_mip, r_mie, r_mstatus = 1, 2, 3
-    cpu = Oracle()
-    cpu.regs[r_mip] = IrqBit.MEIE | IrqBit.MSIE
-    cpu.regs[r_mie] = mie_mask
-    cpu.regs[r_mstatus] = MstatusBit.MIE
-    cpu.mtimecmp = 0
-    cpu.load_words(
-        BOOT_ROM_BASE,
-        [
-            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIP, rs1=r_mip),
-            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIE, rs1=r_mie),
-            asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MSTATUS, rs1=r_mstatus),
-        ],
-    )
-    cpu.run(max_steps=3, stop_on_ebreak=False)
-    tr = cpu.step()
-    assert tr.interrupt
-    assert tr.trap_cause == expected_cause
-    assert cpu.mcause == expected_cause
-    assert cpu.mtval == 0
-    assert cpu.mepc == BOOT_ROM_BASE + 3 * INSN_SIZE_BYTES
-    assert cpu.mstatus == (MstatusBit.MPIE | MstatusBit.MPP_M)
-
-
-def test_zicsr_immediate_variants_and_rd_eq_rs1_swap() -> None:
-    """Verify `csrrwi`/`csrrsi`/`csrrci`, `uimm=0` read-only queries, and `csrrw` `rd == rs1`."""
-    cpu = Oracle()
-    r_swap, r_pat, r_cwr, r_csi, r_cci, r_ro_i, r_ro_c, r_cause = 1, 2, 3, 4, 5, 6, 8, 7
-    cpu.regs[r_swap] = 0xAA
-    cpu.regs[r_pat] = 0x55
-    prog = [
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MCAUSE, rs1=r_pat),
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_cause, csr_addr=CsrAddr.MCAUSE, rs1=0),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=r_swap, csr_addr=CsrAddr.MSCRATCH, rs1=r_swap),  # preserves pre-write x1
-        asm.csr_imm(SystemFunct3.CSRRWI, rd=r_cwr, csr_addr=CsrAddr.MSCRATCH, uimm=0x0A),
-        asm.csr_imm(SystemFunct3.CSRRSI, rd=r_csi, csr_addr=CsrAddr.MSCRATCH, uimm=0x05),
-        asm.csr_imm(SystemFunct3.CSRRCI, rd=r_cci, csr_addr=CsrAddr.MSCRATCH, uimm=0x03),
-        asm.csr_imm(SystemFunct3.CSRRSI, rd=r_ro_i, csr_addr=CsrAddr.MISA, uimm=0),         # uimm=0 reads `misa`
-        asm.csr_imm(SystemFunct3.CSRRCI, rd=r_ro_c, csr_addr=CsrAddr.MISA, uimm=0),         # `csrrci` uimm=0 safe
-        INSN_EBREAK,
-    ]
-    cpu.load_words(BOOT_ROM_BASE, prog)
-    cpu.run()
-
-    assert cpu.regs[r_cause] == 0x55
-    assert cpu.regs[r_swap] == 0
-    assert cpu.regs[r_cwr] == 0xAA
-    assert cpu.regs[r_csi] == 0x0A
-    assert cpu.regs[r_cci] == 0x0F
-    assert cpu.mscratch == 0x0C
-    assert cpu.regs[r_ro_i] == cpu.misa
-    assert cpu.regs[r_ro_c] == cpu.misa
-
-
-def test_zicsr_csrrc_mtval_mip_and_counters() -> None:
-    """Verify `csrrc`, `mtval`/`mip` access, exact `mcycle` cadence, and `minstret` suppression."""
-    cpu = Oracle()
-    r_0f, r_03, r_csrrc, r_mtval, r_mip, r_cyc_lo, r_cyc_hi, r_ret_lo, r_ret_hi, r_ret_wi = (
-        1, 2, 10, 11, 12, 13, 14, 15, 16, 17
-    )
-    cpu.regs[r_0f] = 0x0F
-    cpu.regs[r_03] = 0x03
-    # Index 6 sets `mcycle=0x0F`; index 7 ticks to 0x10; index 8 reads pre-retire `mcycle` (0x11)
-    prog = [
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MSCRATCH, rs1=r_0f),
-        asm.csr_reg(SystemFunct3.CSRRC, rd=r_csrrc, csr_addr=CsrAddr.MSCRATCH, rs1=r_03),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MTVAL, rs1=r_0f),
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_mtval, csr_addr=CsrAddr.MTVAL, rs1=0),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIP, rs1=0),
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_mip, csr_addr=CsrAddr.MIP, rs1=0),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MCYCLE, rs1=r_0f),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MCYCLEH, rs1=r_03),
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_cyc_lo, csr_addr=CsrAddr.MCYCLE, rs1=0),
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_cyc_hi, csr_addr=CsrAddr.MCYCLEH, rs1=0),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MINSTRET, rs1=r_0f),        # suppresses +1 this step
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MINSTRETH, rs1=r_03),       # suppresses +1 this step
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_ret_lo, csr_addr=CsrAddr.MINSTRET, rs1=0),
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_ret_hi, csr_addr=CsrAddr.MINSTRETH, rs1=0),
-        asm.csr_imm(SystemFunct3.CSRRWI, rd=r_ret_wi, csr_addr=CsrAddr.MINSTRET, uimm=5),  # uimm write suppresses +1
-        INSN_EBREAK,
-    ]
-    cpu.load_words(BOOT_ROM_BASE, prog)
-    cpu.run()
-
-    assert cpu.regs[r_csrrc] == 0x0F
-    assert cpu.mscratch == 0x0C
-    assert cpu.regs[r_mtval] == 0x0F
-    assert cpu.regs[r_mip] == 0
-    assert cpu.regs[r_cyc_lo] == 0x11
-    assert cpu.regs[r_cyc_hi] == 0x03
-    assert cpu.regs[r_ret_lo] == 0x0F
-    assert cpu.regs[r_ret_hi] == 0x03
-    assert cpu.regs[r_ret_wi] == 0x11
-    assert cpu.minstret == (0x03 << 32) | 5
-
-
-def test_clint_lo_hi_register_reads_and_writes() -> None:
-    """Verify 32-bit CLINT `mtime`/`mtimecmp` reads/writes, tick advance, and unused offsets."""
-    cpu = Oracle()
-    r_0f, r_03, r_clint, r_mt_lo, r_mt_hi, r_cmp_lo, r_cmp_hi = 1, 2, 3, 18, 19, 20, 21
-    cpu.regs[r_0f] = 0x0F
-    cpu.regs[r_03] = 0x03
-    cpu.regs[r_clint] = CLINT_BASE
-    cpu.mtimecmp = 0x1122_3344_5566_7788
-    # Store `ClintReg.MTIME_LO=0x0F`, store `ClintReg.MTIME_HI` ticks to 0x10, load ticks to 0x11
-    prog = [
-        asm.store(StoreFunct3.SW, rs2=r_0f, rs1=r_clint, offset=ClintReg.MTIME_LO),
-        asm.store(StoreFunct3.SW, rs2=r_03, rs1=r_clint, offset=ClintReg.MTIME_HI),
-        asm.load(LoadFunct3.LW, rd=r_mt_lo, rs1=r_clint, offset=ClintReg.MTIME_LO),
-        asm.load(LoadFunct3.LW, rd=r_mt_hi, rs1=r_clint, offset=ClintReg.MTIME_HI),
-        asm.load(LoadFunct3.LW, rd=r_cmp_lo, rs1=r_clint, offset=ClintReg.MTIMECMP_LO),
-        asm.load(LoadFunct3.LW, rd=r_cmp_hi, rs1=r_clint, offset=ClintReg.MTIMECMP_HI),
-        INSN_EBREAK,
-    ]
-    cpu.load_words(BOOT_ROM_BASE, prog)
-    cpu.run()
-
-    assert cpu.regs[r_mt_lo] == 0x11
-    assert cpu.regs[r_mt_hi] == 0x03
-    assert cpu.regs[r_cmp_lo] == 0x5566_7788
-    assert cpu.regs[r_cmp_hi] == 0x1122_3344
-
-    # Unused CLINT offsets read 0 and silently ignore writes
-    assert cpu.read_u32(CLINT_BASE + UNMAPPED_MMIO_OFFSET) == 0
-    cpu.write_u32(CLINT_BASE + UNMAPPED_MMIO_OFFSET, 0x1234)
-    assert cpu.read_u32(CLINT_BASE + UNMAPPED_MMIO_OFFSET) == 0
-
-
-def test_counter_carry_and_64bit_rollover() -> None:
-    """Verify 32-bit low-to-high carry on `mtime`/`mcycle`/`minstret` and `MASK64` rollover."""
-    cpu = Oracle()
-    r_tmp = 1
-    cpu.mtime = UINT32_MAX
-    cpu.mcycle = UINT32_MAX
-    cpu.minstret = UINT32_MAX
-    cpu.load_words(BOOT_ROM_BASE, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_tmp, rs1=0, imm=1)])
-    cpu.step()
-    assert cpu.mtime == 0x1_0000_0000
-    assert cpu.mcycle == 0x1_0000_0000
-    assert cpu.minstret == 0x1_0000_0000
-    assert cpu.read_u32(CLINT_BASE + ClintReg.MTIME_LO) == 0
-    assert cpu.read_u32(CLINT_BASE + ClintReg.MTIME_HI) == 1
-
-    cpu.reset(reset_pc=BOOT_ROM_BASE)
-    cpu.mtime = MASK64
-    cpu.mcycle = MASK64
-    cpu.minstret = MASK64
-    cpu.load_words(BOOT_ROM_BASE, [asm.alu_i(AluFunct3.ADD_SUB, rd=r_tmp, rs1=0, imm=1)])
-    cpu.step()
-    assert cpu.mtime == 0
-    assert cpu.mcycle == 0
-    assert cpu.minstret == 0
-
-
-def test_csr_warl_masks_and_mret_stack() -> None:
-    """Verify CSR WARL masking, `mtvec` mode snapping, `ebreak` push, and `mret` pop."""
-    cpu = Oracle()
-    r_all1, r_mode2, r_mode3, r_mip_rd = 1, 2, 3, 10
-    cpu.regs[r_all1] = UINT32_MAX
-    cpu.regs[r_mode2] = BRAM_BASE | RESERVED_MTVEC_MODE_2
-    cpu.regs[r_mode3] = BRAM_BASE | RESERVED_MTVEC_MODE_3
-    prog = [
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MSTATUS, rs1=r_all1),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIE, rs1=r_all1),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MEPC, rs1=r_all1),
-        INSN_EBREAK,                                     # index 3: stops `run()`, pushes MIE->MPIE
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MIP, rs1=r_all1),
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_mip_rd, csr_addr=CsrAddr.MIP, rs1=0),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MTVEC, rs1=r_mode2),
-        asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=CsrAddr.MTVEC, rs1=r_mode3),
-    ]
-    cpu.load_words(BOOT_ROM_BASE, prog)
-    ebreak_pc = BOOT_ROM_BASE + 3 * INSN_SIZE_BYTES
-    post_ebreak_pc = ebreak_pc + INSN_SIZE_BYTES
-    cpu.run(stop_on_pc=ebreak_pc)
-
-    assert cpu.mstatus == (MstatusBit.MIE | MstatusBit.MPIE | MstatusBit.MPP_M)
-    assert cpu.mie == (IrqBit.MSIE | IrqBit.MTIE | IrqBit.MEIE)
-    assert cpu.mepc == WORD_ALIGN_MASK
-
-    assert cpu.step().trap_cause == TrapCause.BREAKPOINT
-    assert cpu.mstatus == (MstatusBit.MPIE | MstatusBit.MPP_M)
-    cpu.pc = post_ebreak_pc
-    cpu.run(max_steps=3, stop_on_ebreak=False)
-    assert cpu.regs[r_mip_rd] == (IrqBit.MSIE | IrqBit.MEIE)
-    assert (cpu.mtvec & MTVEC_MODE_MASK) == MtvecMode.DIRECT
-    cpu.step()
-    assert (cpu.mtvec & MTVEC_MODE_MASK) == MtvecMode.DIRECT
-
-    cpu.reset(reset_pc=BOOT_ROM_BASE)
-    # Set unimplemented Bit 0 (UIE) to confirm WARL scrubbing clears stray bits across `mret`
-    cpu.mstatus = MstatusBit.MIE | MstatusBit.MPP_M | MSTATUS_RESERVED_UIE_BIT
-    cpu.mepc = BRAM_BASE
-    cpu.load_words(BOOT_ROM_BASE, [INSN_MRET])
-    cpu.step()
-    assert cpu.mstatus == (MstatusBit.MPIE | MstatusBit.MPP_M)
-    assert cpu.pc == BRAM_BASE
-
-
-def test_ro_and_unimplemented_csr_trap_rules() -> None:
-    """Verify read-only CSRs allow `rs1=0` reads and trap on non-zero `rs1` writes."""
-    cpu = Oracle()
-    r_wr_src, r_zero_reg, r_ro_dst = 1, 2, 10
-    for ro_csr in (CsrAddr.MISA, CsrAddr.MVENDORID, CsrAddr.MARCHID, CsrAddr.MIMPID, CsrAddr.MHARTID):
-        cpu.reset(reset_pc=BOOT_ROM_BASE)
-        cpu.load_words(
-            BOOT_ROM_BASE,
-            [
-                asm.csr_reg(SystemFunct3.CSRRS, rd=r_ro_dst, csr_addr=ro_csr, rs1=0),
-                asm.csr_reg(SystemFunct3.CSRRC, rd=r_ro_dst, csr_addr=ro_csr, rs1=0),
-                asm.csr_reg(SystemFunct3.CSRRW, rd=0, csr_addr=ro_csr, rs1=r_wr_src),
-            ],
-        )
-        assert cpu.step().trap_cause is None
-        assert cpu.regs[r_ro_dst] == (MISA_RV32IMX if ro_csr == CsrAddr.MISA else 0)
-        assert cpu.step().trap_cause is None
-        assert cpu.step().trap_cause == TrapCause.ILLEGAL_INSN
-
-    for trap_insn in [
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_ro_dst, csr_addr=CsrAddr.MISA, rs1=r_zero_reg),
-        asm.csr_reg(SystemFunct3.CSRRC, rd=r_ro_dst, csr_addr=CsrAddr.MISA, rs1=r_zero_reg),
-        asm.csr_imm(SystemFunct3.CSRRWI, rd=r_ro_dst, csr_addr=CsrAddr.MISA, uimm=0),
-        asm.csr_reg(SystemFunct3.CSRRS, rd=r_ro_dst, csr_addr=UNIMPLEMENTED_CSR, rs1=0),
-    ]:
-        _assert_insn_trap(cpu, trap_insn, TrapCause.ILLEGAL_INSN, regs={r_ro_dst: 0xBEEF_1234})
-
-
-def test_uart0_console_tx_rx_queues_and_baud() -> None:
-    """Verify UART0 TX/RX queues, `sw` mask, `lb` sign-extend, `lw` `x0` pop, status, and baud."""
-    tx_seen: list[int] = []
-    cpu = Oracle(uart_tx_callback=tx_seen.append)
-    cpu.push_uart_rx(bytes([ord("O"), ord("K"), ord("Z"), 0x80, ord("Q")]))
-
-    r_uart, r_h, r_i, r_sw_a, r_baud_set = 1, 2, 3, 4, 5
-    r_baud_rd, r_stat_pre, r_rx1, r_rx2, r_rx3, r_rx_lb, r_tx_rd, r_stat_post = (
-        8, 9, 10, 11, 12, 13, 14, 15
-    )
-    cpu.regs[r_uart] = UART0_BASE
-    cpu.regs[r_h] = ord("H")
-    cpu.regs[r_i] = ord("i")
-    cpu.regs[r_sw_a] = 0xDEAD_0021
-    cpu.regs[r_baud_set] = 25
-
-    prog = [
-        asm.store(StoreFunct3.SB, rs2=r_h, rs1=r_uart, offset=UartReg.TXDATA),
-        asm.store(StoreFunct3.SB, rs2=r_i, rs1=r_uart, offset=UartReg.TXDATA),
-        asm.store(StoreFunct3.SW, rs2=r_sw_a, rs1=r_uart, offset=UartReg.TXDATA),
-        asm.store(StoreFunct3.SW, rs2=r_baud_set, rs1=r_uart, offset=UartReg.BAUDDIV),
-        asm.load(LoadFunct3.LW, rd=r_baud_rd, rs1=r_uart, offset=UartReg.BAUDDIV),
-        asm.store(StoreFunct3.SW, rs2=r_baud_set, rs1=r_uart, offset=UartReg.STATUS),
-        asm.load(LoadFunct3.LW, rd=r_stat_pre, rs1=r_uart, offset=UartReg.STATUS),
-        asm.load(LoadFunct3.LW, rd=r_rx1, rs1=r_uart, offset=UartReg.RXDATA),
-        asm.load(LoadFunct3.LW, rd=r_rx2, rs1=r_uart, offset=UartReg.RXDATA),
-        asm.load(LoadFunct3.LBU, rd=r_rx3, rs1=r_uart, offset=UartReg.RXDATA),
-        asm.load(LoadFunct3.LB, rd=r_rx_lb, rs1=r_uart, offset=UartReg.RXDATA),
-        asm.load(LoadFunct3.LW, rd=0, rs1=r_uart, offset=UartReg.RXDATA),
-        asm.load(LoadFunct3.LW, rd=r_tx_rd, rs1=r_uart, offset=UartReg.TXDATA),
-        asm.load(LoadFunct3.LW, rd=r_stat_post, rs1=r_uart, offset=UartReg.STATUS),
-        INSN_EBREAK,
-    ]
-    cpu.load_words(BOOT_ROM_BASE, prog)
-    cpu.run()
-
-    assert cpu.read_uart_tx(clear=True) == b"Hi!"
-    assert cpu.read_uart_tx() == b""
-    assert bytes(tx_seen) == b"Hi!"
-    assert cpu.regs[r_baud_rd] == 25
-    assert (cpu.regs[r_stat_pre] & UartStatus.RX_VALID) == UartStatus.RX_VALID
-    assert (cpu.regs[r_stat_pre] & UartStatus.TX_READY) == UartStatus.TX_READY
-    assert (cpu.regs[r_stat_pre] & UartStatus.TX_EMPTY) == UartStatus.TX_EMPTY
-    assert cpu.regs[r_rx1] == ord("O")
-    assert cpu.regs[r_rx2] == ord("K")
-    assert cpu.regs[r_rx3] == ord("Z")
-    assert cpu.regs[r_rx_lb] == u32(-128)
-    assert cpu.regs[0] == 0
-    assert cpu.regs[r_tx_rd] == 0
-    assert (cpu.regs[r_stat_post] & UartStatus.RX_VALID) == 0
-
-
-def test_uart0_reset_unmapped_offsets_and_no_callback() -> None:
-    """Verify UART0 baud clamping, unmapped register reads/writes, `reset()`, and no-callback mode."""
-    cpu = Oracle()
-    cpu.write_u32(UART0_BASE + UartReg.BAUDDIV, 0)
-    assert cpu.read_u32(UART0_BASE + UartReg.BAUDDIV) == 1
-    assert cpu.read_u32(UART0_BASE + UNMAPPED_MMIO_OFFSET) == 0
-    cpu.write_u32(UART0_BASE + UNMAPPED_MMIO_OFFSET, 0x1234)
-    assert cpu.read_u32(UART0_BASE + UNMAPPED_MMIO_OFFSET) == 0
-    assert cpu.read_u32(UART0_BASE + UartReg.RXDATA) == 0
-
-    cpu.write_u32(UART0_BASE + UartReg.TXDATA, ord("X"))
-    cpu.push_uart_rx("Y")
-    cpu.mtime = 50
-    cpu.mtimecmp = 10
-    assert cpu.clint.timer_irq_pending()
-    cpu.reset()
-    assert cpu.read_uart_tx() == b""
-    assert (cpu.read_u32(UART0_BASE + UartReg.STATUS) & UartStatus.RX_VALID) == 0
-    assert cpu.read_u32(UART0_BASE + UartReg.BAUDDIV) == SYS_CLK_HZ // UART_DEFAULT_BAUD
-    assert cpu.mtime == 0
-    assert cpu.mtimecmp == UINT64_MAX
-    assert not cpu.clint.timer_irq_pending()
-
-    no_cb_cpu = Oracle()
-    no_cb_cpu.write_u32(UART0_BASE + UartReg.TXDATA, ord("!"))
-    assert no_cb_cpu.read_uart_tx() == b"!"
-
-
-def test_bus_invalid_widths_and_sparse_region_faults() -> None:
-    """Verify host `bus_read`/`bus_write` and `SparseMemory` reject bad widths or addresses."""
-    cpu = Oracle()
-    for bad_addr, width in [
-        (CLINT_BASE + 1, 4),
-        (CLINT_BASE, 1),
-        (UART0_BASE + 1, 1),
-        (UART0_BASE, 2),
-        (UART0_BASE + UartReg.STATUS, 1),
-        (UART0_BASE + UartReg.BAUDDIV, 1),
-        (BRAM_BASE, 3),
-    ]:
-        with pytest.raises(MemoryAccessFault):
-            cpu.bus_read(bad_addr, width)
-        with pytest.raises(MemoryAccessFault):
-            cpu.bus_write(bad_addr, width, 0)
-
-    with pytest.raises(MemoryAccessFault):
-        cpu.bram.read_bytes(UNMAPPED_BUS_ADDR, 1)
-    with pytest.raises(MemoryAccessFault):
-        cpu.bram.write_bytes(UNMAPPED_BUS_ADDR, 1, 0)
-    with pytest.raises(MemoryAccessFault):
-        cpu.clint.read_bytes(UNMAPPED_BUS_ADDR, 4)
-    with pytest.raises(MemoryAccessFault):
-        cpu.clint.write_bytes(UNMAPPED_BUS_ADDR, 4, 0)
-    with pytest.raises(MemoryAccessFault):
-        cpu.uart0.read_bytes(UNMAPPED_BUS_ADDR, 1)
-    with pytest.raises(MemoryAccessFault):
-        cpu.uart0.write_bytes(UNMAPPED_BUS_ADDR, 1, 0)
-
-
-def test_cpu_mmio_width_traps_and_non_executable_fetches() -> None:
-    """Verify CPU traps on bad CLINT/UART0 widths and refuses non-executable instruction fetches."""
-    cpu = Oracle()
-    r_ptr, r_dst = 1, 2
-    bad_mmio_cases = [
-        (asm.load(LoadFunct3.LB, rd=r_dst, rs1=r_ptr, offset=0), CLINT_BASE, CLINT_BASE, TrapCause.LOAD_ACCESS_FAULT),
-        (asm.load(LoadFunct3.LH, rd=r_dst, rs1=r_ptr, offset=0), UART0_BASE, UART0_BASE, TrapCause.LOAD_ACCESS_FAULT),
-        (
-            asm.store(StoreFunct3.SB, rs2=0, rs1=r_ptr, offset=UartReg.STATUS),
-            UART0_BASE,
-            UART0_BASE + UartReg.STATUS,
-            TrapCause.STORE_ACCESS_FAULT,
-        ),
-        (
-            asm.store(StoreFunct3.SB, rs2=0, rs1=r_ptr, offset=UartReg.BAUDDIV),
-            UART0_BASE,
-            UART0_BASE + UartReg.BAUDDIV,
-            TrapCause.STORE_ACCESS_FAULT,
-        ),
-    ]
-    for bad_insn, ptr, fault_addr, expected_cause in bad_mmio_cases:
-        _assert_insn_trap(cpu, bad_insn, expected_cause, regs={r_ptr: ptr}, expected_mtval=fault_addr)
-
-    # Fetching from `UartReg.RXDATA` must trap WITHOUT popping queued RX FIFO
-    cpu.reset(reset_pc=UART0_BASE + UartReg.RXDATA)
-    cpu.push_uart_rx("A")
-    assert cpu.step().trap_cause == TrapCause.INSN_ACCESS_FAULT
-    assert cpu.read_u32(UART0_BASE + UartReg.RXDATA) == ord("A")
-
-    for non_exec_pc in (CLINT_BASE, MMIO_STUB_BASE, UNMAPPED_BUS_ADDR):
-        cpu.reset(reset_pc=non_exec_pc)
-        assert cpu.step().trap_cause == TrapCause.INSN_ACCESS_FAULT
 
 
 def test_xapex_custom_mac_dot_product_and_saturation() -> None:
@@ -1271,32 +502,32 @@ def test_illegal_instructions_and_misaligned_pc_traps() -> None:
     bad_misc_f3 = enc_i(0, 0, INVALID_MISC_MEM_FUNCT3, r_dst, Opcode.MISC_MEM)
     bad_zicsr_f3 = asm.csr_reg(RESERVED_ZICSR_FUNCT3, rd=r_dst, csr_addr=CsrAddr.MISA, rs1=0)
     ill = TrapCause.ILLEGAL_INSN
-    trap_cases = [
-        (asm.branch(BranchFunct3.BEQ, rs1=0, rs2=0, offset=2), 0, TrapCause.INSN_MISALIGNED, BOOT_ROM_BASE + 2),
-        (asm.jal(rd=r_dst, offset=2), 0, TrapCause.INSN_MISALIGNED, BOOT_ROM_BASE + 2),
-        (asm.jalr(rd=r_dst, rs1=r_base, offset=2), BRAM_BASE, TrapCause.INSN_MISALIGNED, BRAM_BASE + 2),
-        (bad_jalr_f3, BRAM_BASE, ill, None),
-        (bad_alu_f7, 0, ill, None),
-        (bad_mac_f3, 0, ill, None),
-        (bad_mac_f7, 0, ill, None),
-        (asm.branch(INVALID_BRANCH_FUNCT3, rs1=0, rs2=0, offset=4), 0, ill, None),
-        (asm.load(INVALID_FUNCT3, rd=r_dst, rs1=r_base, offset=0), BRAM_BASE, ill, None),
-        (asm.store(INVALID_FUNCT3, rs2=r_dst, rs1=r_base, offset=0), BRAM_BASE, ill, None),
-        (asm.shift_i(AluFunct3.SLL, rd=r_dst, rs1=0, shamt=0, funct7=Funct7.MULDIV), 0, ill, None),
-        (asm.shift_i(AluFunct3.SRL_SRA, rd=r_dst, rs1=0, shamt=0, funct7=Funct7.MULDIV), 0, ill, None),
-        (asm.alu_r(AluFunct3.SLL, rd=r_dst, rs1=0, rs2=0, funct7=Funct7.ALT), 0, ill, None),
-        (bad_misc_f3, 0, ill, None),
-        (SYSTEM_UNKNOWN_PRIV, 0, ill, None),
-        (bad_zicsr_f3, 0, ill, None),
-        (INVALID_INSN_WORD, 0, ill, None),
-    ]
-    for insn, base_val, expected_cause, mtval_override in trap_cases:
-        _assert_insn_trap(
+    trap_cases = (
+        TrapCase(asm.branch(BranchFunct3.BEQ, rs1=0, rs2=0, offset=2), 0, TrapCause.INSN_MISALIGNED, BOOT_ROM_BASE + 2),
+        TrapCase(asm.jal(rd=r_dst, offset=2), 0, TrapCause.INSN_MISALIGNED, BOOT_ROM_BASE + 2),
+        TrapCase(asm.jalr(rd=r_dst, rs1=r_base, offset=2), BRAM_BASE, TrapCause.INSN_MISALIGNED, BRAM_BASE + 2),
+        TrapCase(bad_jalr_f3, BRAM_BASE, ill),
+        TrapCase(bad_alu_f7, 0, ill),
+        TrapCase(bad_mac_f3, 0, ill),
+        TrapCase(bad_mac_f7, 0, ill),
+        TrapCase(asm.branch(INVALID_BRANCH_FUNCT3, rs1=0, rs2=0, offset=4), 0, ill),
+        TrapCase(asm.load(INVALID_FUNCT3, rd=r_dst, rs1=r_base, offset=0), BRAM_BASE, ill),
+        TrapCase(asm.store(INVALID_FUNCT3, rs2=r_dst, rs1=r_base, offset=0), BRAM_BASE, ill),
+        TrapCase(asm.shift_i(AluFunct3.SLL, rd=r_dst, rs1=0, shamt=0, funct7=Funct7.MULDIV), 0, ill),
+        TrapCase(asm.shift_i(AluFunct3.SRL_SRA, rd=r_dst, rs1=0, shamt=0, funct7=Funct7.MULDIV), 0, ill),
+        TrapCase(asm.alu_r(AluFunct3.SLL, rd=r_dst, rs1=0, rs2=0, funct7=Funct7.ALT), 0, ill),
+        TrapCase(bad_misc_f3, 0, ill),
+        TrapCase(SYSTEM_UNKNOWN_PRIV, 0, ill),
+        TrapCase(bad_zicsr_f3, 0, ill),
+        TrapCase(INVALID_INSN_WORD, 0, ill),
+    )
+    for case in trap_cases:
+        assert_insn_trap(
             cpu,
-            insn,
-            expected_cause,
-            regs={r_base: base_val, r_dst: 0x1234_5678},
-            expected_mtval=mtval_override,
+            case.insn,
+            case.expected_cause,
+            regs={r_base: case.base_val, r_dst: 0x1234_5678},
+            expected_mtval=case.mtval_override,
         )
 
 
@@ -1310,91 +541,3 @@ def test_run_after_ebreak_trap_dispatch() -> None:
     cpu.run(max_steps=2, stop_on_ebreak=False)
     assert cpu.halted
     assert cpu.regs[r_handler_ran] == 99
-
-
-def test_independent_golden_riscv_machine_code() -> None:
-    """Verify encoders and Oracle execution against independently hand-assembled RV32IM words."""
-    # Canonical 32-bit machine words derived directly from the RISC-V bitfield layout spec
-    raw_lui_x1 = 0x1234_50B7       # lui x1, 0x12345
-    raw_addi_x2_m1 = 0xFFF0_8113   # addi x2, x1, -1
-    raw_sub_x3 = 0x4020_81B3       # sub x3, x1, x2
-    raw_sw_x3_m4_x4 = 0xFE32_2E23  # sw x3, -4(x4)
-    raw_bne_m16 = 0xFE20_98E3      # bne x1, x2, -16 (sign+bit11+bits10..5+bits4..1)
-    raw_beq_p2052 = 0x0000_02E3    # beq x0, x0, +2052 (bit11=1, bits4..1=2)
-    raw_jal_x1_m4100 = 0xFFDF_E0EF  # jal x1, -4100 (bit20=1, bits19..12=0xFE, bit11=1)
-    raw_jal_x5_p2804 = 0x0050_22EF  # jal x5, +0x2804 (bits19..12=2, bit11=1, bits10..1=2)
-    raw_mac_clr_x6 = 0x0020_930B   # mac.clr x6, x1, x2
-
-    assert enc_u(0x1234_5000, rd=1, opcode=Opcode.LUI) == raw_lui_x1
-    assert enc_i(-1, rs1=1, funct3=AluFunct3.ADD_SUB, rd=2, opcode=Opcode.OP_IMM) == raw_addi_x2_m1
-    assert enc_r(Funct7.ALT, rs2=2, rs1=1, funct3=AluFunct3.ADD_SUB, rd=3, opcode=Opcode.OP) == raw_sub_x3
-    assert enc_s(-4, rs2=3, rs1=4, funct3=StoreFunct3.SW) == raw_sw_x3_m4_x4
-    assert enc_b(-16, rs2=2, rs1=1, funct3=BranchFunct3.BNE) == raw_bne_m16
-    assert enc_b(2052, rs2=0, rs1=0, funct3=BranchFunct3.BEQ) == raw_beq_p2052
-    assert enc_j(-4100, rd=1) == raw_jal_x1_m4100
-    assert enc_j(0x2804, rd=5) == raw_jal_x5_p2804
-    assert enc_mac(rd=6, rs1=1, rs2=2, funct3=MacFunct3.CLR) == raw_mac_clr_x6
-
-    # Execute raw hardcoded machine words directly without using any enc_* helper
-    cpu = Oracle(reset_pc=BRAM_BASE)
-    cpu.regs[4] = BRAM_BASE + 0x100
-    cpu.load_words(BRAM_BASE, [raw_lui_x1, raw_addi_x2_m1, raw_sub_x3, raw_sw_x3_m4_x4])
-    cpu.load_words(BRAM_BASE + 0x10, [raw_jal_x5_p2804])
-    cpu.load_words(BRAM_BASE + 0x10 + 0x2804, [raw_beq_p2052])
-    cpu.load_words(BRAM_BASE + 0x10 + 0x2804 + 2052, [INSN_EBREAK])
-    cpu.run()
-
-    assert cpu.regs[1] == 0x1234_5000
-    assert cpu.regs[2] == 0x1234_4FFF
-    assert cpu.regs[3] == 1
-    assert cpu.read_u32(BRAM_BASE + 0xFC) == 1
-    assert cpu.regs[5] == BRAM_BASE + 0x14
-    assert cpu.halted
-    assert cpu.mepc == BRAM_BASE + 0x10 + 0x2804 + 2052
-
-def test_bitfield_immformat_and_isa_codec_helpers() -> None:
-    """Verify `BitField` validation, `ImmFormat`/`decode_imm` round-trips, `Counter64`, `AluOp`, and `asm.mac`."""
-    with pytest.raises(ValueError):
-        BitField(3, 5)
-    with pytest.raises(ValueError):
-        BitField(32, 0)
-    with pytest.raises(ValueError):
-        BitField(5, -1)
-
-    f_hi = BitField(31, 24)
-    assert f_hi.width == 8
-    assert f_hi.mask == 0xFF
-    assert f_hi.extract(0xAB00_0000) == 0xAB
-    assert f_hi.place(0xAB) == 0xAB00_0000
-
-    i_word = asm.alu_i(AluFunct3.ADD_SUB, rd=1, rs1=2, imm=-123)
-    s_word = asm.store(StoreFunct3.SW, rs2=3, rs1=4, offset=-16)
-    b_word = asm.branch(BranchFunct3.BNE, rs1=1, rs2=2, offset=-2052)
-    u_word = asm.lui(rd=5, upper_bits=0x8000_1000)
-    j_word = asm.jal(rd=1, offset=-4100)
-    assert decode_imm(i_word) == -123
-    assert IMM_I.decode(i_word) == -123
-    assert decode_imm(s_word) == -16
-    assert IMM_S.decode(s_word) == -16
-    assert decode_imm(b_word) == -2052
-    assert IMM_B.decode(b_word) == -2052
-    assert decode_imm(u_word) == 0x8000_1000
-    assert IMM_U.decode(u_word) == 0x8000_1000
-    assert decode_imm(j_word) == -4100
-    assert IMM_J.decode(j_word) == -4100
-    assert decode_imm(asm.alu_r(AluFunct3.ADD_SUB, rd=1, rs1=2, rs2=3)) == 0
-
-    assert AluOp.from_fields(AluFunct3.ADD_SUB, alt=True) == AluOp.SUB
-    assert TrapCause.INT_M_TIMER.code == 7
-    assert unpack_i16_pair(pack_i16(-12, 34)) == (-12, 34)
-    assert asm.mac(rd=6, rs1=1, rs2=2, funct3=MacFunct3.CLR) == enc_mac(rd=6, rs1=1, rs2=2, funct3=MacFunct3.CLR)
-
-    ctr = Counter64(0x1122_3344_5566_7788)
-    assert ctr.read_half(hi=False) == 0x5566_7788
-    assert ctr.read_half(hi=True) == 0x1122_3344
-    ctr.write_half(0xDEAD_BEEF, hi=False)
-    ctr.write_half(0xCAFE_BABE, hi=True)
-    assert ctr.value == 0xCAFE_BABE_DEAD_BEEF
-    ctr.reset(MASK64)
-    ctr.tick()
-    assert ctr.value == 0

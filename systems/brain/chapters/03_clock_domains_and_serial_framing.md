@@ -206,10 +206,10 @@ $$
 Because $0 + 16D = 16 \cdot D$, after every $D$ clock cycles the remainder $a_D$ returns identically to $a_0 = 0$.
 For $D = 25$ at 2 Mbps, $(a_k \xrightarrow{q_k} a_{k+1})$ steps $0 \xrightarrow{0} 16$, $16 \xrightarrow{1} 7$, $7 \xrightarrow{0} 23$, $23 \xrightarrow{1} 14$, $\dots$, closing at $a_{25} = 0$ with 16 ticks.
 That guarantees **zero cumulative bit-rate error** ($0.00\%$) across every divisor $D \ge 16$ with individual tick jitter bounded below 1 system clock.
-Inside [`rx_bresenham_tick`](../rtl/periph/uart.sv#L300-L305), where $D$ is `eff_bauddiv = max(16, bauddiv_reg)`, signals `rx_os_acc`, `rx_os_tick`, and `rx_os_next` compute $a_k$, $q_k$, and $a_{k+1}$ without 33-bit overflow by subtracting `MIN_OS_DIV` (`16`):
+Inside [`rx_bresenham_tick`](../rtl/periph/uart_rx.sv#L65-L70), where $D$ is `eff_bauddiv = max(16, bauddiv_reg)`, signals `rx_os_acc`, `rx_os_tick`, and `rx_os_next` compute $a_k$, $q_k$, and $a_{k+1}$ without 33-bit overflow by subtracting `MIN_OS_DIV` (`16`):
 
 <!-- book-sync: rx_bresenham_tick -->
-<<< @/systems/brain/rtl/periph/uart.sv#L300-L305
+<<< @/systems/brain/rtl/periph/uart_rx.sv#L65-L70
 
 **Takeaway**: Standard 8N1 frames plus 16x oversampling tolerate up to $\pm 4.61\%$ oscillator mismatch, and a 32-bit Bresenham fractional accumulator eliminates integer-truncation drift across both 115,200 baud and 2 Mbps links.
 
@@ -220,28 +220,28 @@ Adding 16-byte TX and RX **First-In, First-Out** (FIFO) queues decouples process
 
 ### Circular FIFO Pointers, Occupancy Count, and Synthesis
 
-Each queue pairs a 16-entry byte array (`tx_mem` or `rx_mem`) with 4-bit wraparound indices `wr_ptr` and `rd_ptr` plus a 5-bit occupancy counter `count` spanning `0..16`.
+Each queue instantiates [`sync_fifo.sv`](../rtl/periph/sync_fifo.sv), pairing a 16-entry byte array (`mem`) with 4-bit wraparound indices `wr_ptr` and `rd_ptr` plus a 5-bit occupancy counter `count` spanning `0..16`.
 Using an explicit `count` register eliminates the classic circular-buffer ambiguity where `wr_ptr == rd_ptr` occurs both when empty (`count == 0`) and when full (`count == 16`).
 
 Step through `Push`, `Pop`, `Fill`, and `Simultaneous Push + Pop` to observe how `wr_ptr`, `rd_ptr`, and `count` update without colliding:
 
 <CircularFifoVisualizer />
 
-Consider the boundary case in [`rx_fifo_ctrl`](../rtl/periph/uart.sv#L213-L236) when the RX FIFO is full (`count == 16`).
-Suppose software reads `RXDATA` (`rx_pop = 1`) on the exact clock edge when a newly finished frame arrives (`rx_push_valid = 1`).
-Both operations must complete on that edge without pulsing `rx_overrun`, the 1-cycle overflow flag raised when `rx_push_valid` meets `rx_full && !rx_pop`.
-Defining `rx_push_en = rx_push_valid && (!rx_full || rx_pop)` enforces that simultaneous handoff while keeping `rx_count` unchanged when both assert together:
+Consider the boundary case in [`fifo_ctrl`](../rtl/periph/sync_fifo.sv#L79-L102) when the RX FIFO is full (`count == 16`).
+Suppose software reads `RXDATA` (`pop_valid = 1`) on the exact clock edge when a newly finished frame arrives (`push_valid = 1`).
+Both operations must complete on that edge without pulsing `rx_overrun` (`push_drop`), the 1-cycle overflow flag raised when `push_valid` meets `full && !pop_en`.
+Setting `ALLOW_FULL_PUSH_ON_POP = 1'b1` on `u_rx_fifo` in [`uart.sv`](../rtl/periph/uart.sv) enables `push_en = push_valid && (!full || (ALLOW_FULL_PUSH_ON_POP && pop_en))`, completing the simultaneous handoff while keeping `count` unchanged when both assert together:
 
-<!-- book-sync: rx_fifo_ctrl -->
-<<< @/systems/brain/rtl/periph/uart.sv#L213-L236
+<!-- book-sync: fifo_ctrl -->
+<<< @/systems/brain/rtl/periph/sync_fifo.sv#L79-L102
 
-Just as [Chapter 2](02_combinational_and_sequential_logic.md#fpga-lookup-table-ram-vs-flip-flop-arrays) omitted bulk array resets on `regfile.sv`, `tx_mem` and `rx_mem` omit per-byte reset loops.
+Just as [Chapter 2](02_combinational_and_sequential_logic.md#fpga-lookup-table-ram-vs-flip-flop-arrays) omitted bulk array resets on `regfile.sv`, `mem` inside `sync_fifo.sv` omits per-byte reset loops.
 Whereas Chapter 2's 1,024-bit `regfile` crossed Gowin's LUT-RAM threshold and mapped to `RAM16SDP4`, each 128-bit `16 x 8` FIFO sits below that threshold.
-Yosys therefore maps `tx_mem` and `rx_mem` onto compact `DFFE` flip-flop banks while resetting only the pointers and counts.
+Yosys therefore maps both the TX and RX `mem` arrays onto compact `DFFE` flip-flop banks while resetting only the pointers and counts.
 
 ### Full-Duplex TX/RX State Machines and MMIO Contract
 
-Independent TX and RX finite-state machines run concurrently inside [`uart`](../rtl/periph/uart.sv) so outgoing transmissions never block incoming frames:
+Independent [`uart_tx`](../rtl/periph/uart_tx.sv) and [`uart_rx`](../rtl/periph/uart_rx.sv) finite-state machines run concurrently inside [`uart`](../rtl/periph/uart.sv) so outgoing transmissions never block incoming frames:
 - **Transmitter (`TX_IDLE`, `TX_START`, `TX_DATA`, `TX_STOP`)**: Pops front byte (`tx_head`) when `!tx_empty`, drives registered `tx_pin`, shifts `D0..D7` LSB-first every `eff_bauddiv` clocks, and holds Stop (`1'b1`).
 - **Receiver (`RX_IDLE`, `RX_START`, `RX_DATA`, `RX_STOP`, `RX_WAIT_IDLE`)**: Triggers on `!rx_sync`, checks Start at tick `7`, shifts 8 data bits every 16 ticks, and flags Stop errors.
 
@@ -274,21 +274,21 @@ Before waiting for the full RISC-V processor core, we wrap `cdc_sync` and `uart`
 It passes pushbutton `rst_n_async` through a `cdc_sync` reset bridge and pairs combinational MMIO mux `echo_mmio_drive` (`uart_bus_addr`, `uart_bus_we`, `uart_bus_wdata`) with sequential FSM `echo_fsm_seq`:
 
 <!-- book-sync: echo_fsm_seq['case (echo_state)'..'endcase'] -->
-<<< @/systems/brain/rtl/uart_echo_top.sv#L139-L159
+<<< @/systems/brain/rtl/uart_echo_top.sv#L135-L159
 
 When `uart_bus_ready` is high and `STATUS` reports both `RX_VALID` (`Bit 2`) and `TX_READY` (`Bit 0`), `ECHO_READ` latches `RXDATA` into `echo_byte` while `echo_mmio_drive` drives a zero-wait `TXDATA` write on `ECHO_WRITE`.
 Two LED outputs report live hardware status: `led_tx_active = !tx_idle_status` glows while TX is active or `TX_EMPTY` is low, and sticky `led_rx_err` latches `rx_frame_err || rx_overrun`.
 
 ### Cocotb Simulation and Gowin Synthesis Audit
 
-[`test_uart.py`](../tb/test_uart.py) compiles `cdc_sync.sv`, `uart.sv`, `uart_echo_top.sv`, and [`uart_tb_top.sv`](../tb/uart_tb_top.sv) under Verilator (`-Wall`) and runs five test groups covering eight verification scenarios:
+[`test_uart.py`](../tb/test_uart.py) compiles `cdc_sync.sv`, `sync_fifo.sv`, `uart_tx.sv`, `uart_rx.sv`, `uart.sv`, `uart_echo_top.sv`, and [`uart_tb_top.sv`](../tb/uart_tb_top.sv) under Verilator (`-Wall`) and runs five test groups covering eight verification scenarios:
 1. **CDC and Reset Bridge**: Confirms immediate async reset assertion (`1 -> 0` and `0 -> 1`), exact 2-rising-edge synchronous reset release, and 2-cycle `d_async -> q_sync` pipeline latency.
 2. **Oracle MMIO Parity**: Verifies reset defaults, unmapped-offset zero reads, read-only `STATUS`, `BAUDDIV = 0 -> 1` clamping (16-cycle floor TX check), and destructive `RXDATA` pops lockstep against [`Oracle`](../sim/oracle.py#L373-L819).
 3. **115,200 and 2 Mbps Loopback**: Checks exact LSB-first TX bit widths and RX recovery across `0x00`, `0x55`, `0xAA`, `0xFF`, and `'A'` (`0x41`).
 4. **Clock Drift, Glitches, and Framing Errors**: Injects back-to-back zero-idle frames at $\pm 3.5\%$ remote baud mismatch, sub-half-bit low glitches (120 ns at 2 Mbps), and missing Stop bits:
 
 <!-- book-sync: test_uart_clock_drift_and_glitch_rejection['for factor in'..'assert await watcher is True'] -->
-<<< @/systems/brain/tb/test_uart.py#L357-L377
+<<< @/systems/brain/tb/test_uart.py#L285-L305
 
 5. **FIFO Capacity, Simultaneous Push+Pop, Mid-Flight Reset, Full Duplex, and Echo**: Verifies 16-byte limits, `rx_overrun`, same-cycle push+pop, mid-frame reset recovery, 2 Mbps full duplex, and 27 MHz `uart_echo_top` echo.
 

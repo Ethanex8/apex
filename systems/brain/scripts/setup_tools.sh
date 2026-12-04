@@ -72,7 +72,7 @@ detect_platform() {
 # Return 0 iff all required OSS CAD Suite binaries are installed and executable.
 has_oss_cad_bins() {
   local bin
-  for bin in verilator yosys nextpnr-himbaechel iverilog; do
+  for bin in verilator yosys nextpnr-himbaechel gowin_pack iverilog; do
     [[ -x "${OSS_CAD_DIR}/bin/${bin}" ]] || return 1
   done
 }
@@ -80,7 +80,7 @@ has_oss_cad_bins() {
 # Download and extract the prebuilt OSS CAD Suite tarball into `.tools/` if the
 # required simulator/FPGA binaries are missing or the requested tag changed.
 install_oss_cad_suite() {
-  local platform tag stamp asset_name url archive_path tag_file
+  local platform tag stamp asset_name url archive_path tag_file cmd
   platform="$(detect_platform)"
   tag="${OSS_CAD_TAG:-${PINNED_TAG}}"
   tag_file="${OSS_CAD_DIR}/.oss_cad_tag"
@@ -89,6 +89,13 @@ install_oss_cad_suite() {
     echo "[setup_tools] oss-cad-suite (${tag}) already installed at ${OSS_CAD_DIR}"
     return 0
   fi
+
+  for cmd in curl tar; do
+    if ! command -v "${cmd}" >/dev/null 2>&1; then
+      echo "ERROR: '${cmd}' is required to fetch and extract OSS CAD Suite." >&2
+      exit 1
+    fi
+  done
 
   stamp="${tag//-/}"
   asset_name="oss-cad-suite-${platform}-${stamp}.tgz"
@@ -106,7 +113,7 @@ install_oss_cad_suite() {
   rm -f "${archive_path}"
 
   if ! has_oss_cad_bins; then
-    echo "ERROR: required binaries (verilator, yosys, nextpnr-himbaechel, iverilog) not found after extract" >&2
+    echo "ERROR: required binaries (verilator, yosys, nextpnr-himbaechel, gowin_pack, iverilog) not found after extract" >&2
     exit 1
   fi
   printf '%s\n' "${tag}" > "${tag_file}"
@@ -155,6 +162,7 @@ verify_tools() {
   v_verilator="$(verilator --version)"
   v_yosys="$(yosys -V)"
   v_nextpnr="$(nextpnr-himbaechel --version 2>&1)"
+  gowin_pack -h >/dev/null 2>&1
   v_iverilog="$(iverilog -V)"
   v_pytest="$(pytest --version)"
   v_cocotb="$("${VENV_DIR}/bin/python" -c 'import cocotb, pytest_cov, yaml; print(cocotb.__version__)')"
@@ -162,6 +170,7 @@ verify_tools() {
   echo "  verilator         : ${v_verilator%%$'\n'*}"
   echo "  yosys             : ${v_yosys%%$'\n'*}"
   echo "  nextpnr-himbaechel: ${v_nextpnr%%$'\n'*}"
+  echo "  gowin_pack        : $(command -v gowin_pack)"
   echo "  iverilog          : ${v_iverilog%%$'\n'*}"
   echo "  pytest            : ${v_pytest%%$'\n'*}"
   echo "  cocotb            : ${v_cocotb%%$'\n'*}"

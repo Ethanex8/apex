@@ -55,7 +55,7 @@ Each subdirectory owns one layer of the stack:
 Run the `brain` verification suite from the repository root after bootstrapping tools with `bash systems/brain/scripts/setup_tools.sh`:
 
 ```bash
-uv run --with-requirements requirements-dev.txt pytest --cov=systems/brain/sim --cov-fail-under=95 systems/brain/tb/test_oracle.py
+uv run --with-requirements requirements-dev.txt pytest --cov=systems/brain/sim --cov-fail-under=95 systems/brain/tb/test_isa.py systems/brain/tb/test_bus.py systems/brain/tb/test_csrs.py systems/brain/tb/test_oracle.py
 make -C systems/brain/tb MODULE=test_alu
 yosys -q -p "read_verilog -sv systems/brain/rtl/core/alu.sv; synth_gowin -top alu; check -assert"
 ```
