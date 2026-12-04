@@ -23,7 +23,9 @@ import TrapChoreographyDiagram from './components/brain01/TrapChoreographyDiagra
 import CmosGateVisualizer from './components/brain02/CmosGateVisualizer.vue'
 import MuxCriticalPathDiagram from './components/brain02/MuxCriticalPathDiagram.vue'
 import FpgaFabricMatrixDiagram from './components/brain02/FpgaFabricMatrixDiagram.vue'
+import FpgaLogicTileDiagram from './components/brain02/FpgaLogicTileDiagram.vue'
 import FpgaLutVisualizer from './components/brain02/FpgaLutVisualizer.vue'
+import FpgaSwitchMatrixDiagram from './components/brain02/FpgaSwitchMatrixDiagram.vue'
 import HalfFullAdderDiagram from './components/brain02/HalfFullAdderDiagram.vue'
 import RippleCarryVisualizer from './components/brain02/RippleCarryVisualizer.vue'
 import CarryLookaheadTreeVisualizer from './components/brain02/CarryLookaheadTreeVisualizer.vue'
@@ -74,7 +76,9 @@ const THEME_COMPONENTS: Record<string, Component> = {
   CmosGateVisualizer,
   MuxCriticalPathDiagram,
   FpgaFabricMatrixDiagram,
+  FpgaLogicTileDiagram,
   FpgaLutVisualizer,
+  FpgaSwitchMatrixDiagram,
   HalfFullAdderDiagram,
   RippleCarryVisualizer,
   CarryLookaheadTreeVisualizer,

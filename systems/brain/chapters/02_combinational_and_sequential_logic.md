@@ -6,13 +6,13 @@ Every arithmetic sum, bit shift, and branch comparison inside those instructions
 
 After completing this chapter, you will be able to:
 - Model voltage-controlled switches, complementary **CMOS** logic gates, and lumped $RC$ fan-in delay along a circuit's critical path.
-- Map stateless logic onto programmable **FPGA** lookup tables and write latch-free combinational **SystemVerilog** (`always_comb`).
+- Map stateless logic onto **FPGA** lookup tables, logic tiles, and switch-matrix routing, and write latch-free combinational **SystemVerilog** (`always_comb`).
 - Compare ripple-carry, hierarchical carry-lookahead, and dedicated FPGA carry-chain adders quantitatively.
 - Unify subtraction, signed (`SLT`) and unsigned (`SLTU`) comparisons, and reversible logarithmic bit shifts inside one 32-bit **ALU**.
 - Store and time processor state across clock ticks using flip-flops, setup/hold windows, a 32x32 register file, and instruction immediate wiring.
 
-The first five sections construct and verify the stateless 32-bit **Arithmetic Logic Unit** (ALU) in [`alu.sv`](../rtl/core/alu.sv) and [`test_alu.py`](../tb/test_alu.py).
-They move from physical transistor switches and FPGA lookup cells into carry chains, unified comparators, and a reversible barrel shifter.
+The first six sections construct and verify the stateless 32-bit **Arithmetic Logic Unit** (ALU) in [`alu.sv`](../rtl/core/alu.sv) and [`test_alu.py`](../tb/test_alu.py).
+They move from physical transistor switches into programmable FPGA fabric, SystemVerilog synthesis, carry chains, unified comparators, and a reversible barrel shifter.
 The final three sections add clocked flip-flops, setup/hold timing budgets, the dual-port register file in [`regfile.sv`](../rtl/core/regfile.sv), and immediate bit-slice wiring in [`imm_gen.sv`](../rtl/core/imm_gen.sv).
 
 The diagram below previews the three parallel datapath units and output multiplexer inside [`alu.sv`](../rtl/core/alu.sv):
@@ -83,26 +83,103 @@ Inspect the discrete four-gate 2-to-1 MUX (20 transistors: one 2T NOT, two 6T AN
 
 Even when `sel = 1` selects the faster `b` branch, the structural `~sel & a` path (dashed red) remains the worst-case critical path setting $t_{\text{pd}}$.
 
-### Programmable FPGA Logic Cells
 
-Instead of fabricating custom silicon masks for every gate, our Gowin GW2A **Field-Programmable Gate Array**, or FPGA, arranges identical **Configurable Logic Tiles** inside a grid of **programmable switch-matrix** routing channels.
-Hardened memory blocks, 18x18 multipliers, a global clock network, and perimeter I/O buffers share the same die alongside those tiles.
-Each tile pairs 4-input lookup tables (**LUT4s**), intra-tile merge multiplexers (`MUX2_LUT5`..`MUX2_LUT8`) for 5-to-8-input functions, hardwired carry logic, and 1-bit registers.
-Unlike custom metal traces inside a dedicated chip, crossing an inter-tile switch-matrix junction adds sub-nanosecond wire and switch resistance delay (typically 0.3–0.6 ns per hop).
+**Takeaway**: CMOS resistance-capacitance fan-in limits push circuits toward shallow gate trees whose slowest end-to-end transistor chain fixes propagation delay $t_{\text{pd}}$.
 
-Toggle between `Inter-Tile Switch-Matrix Route` and `Intra-Tile Local Merge` to see how keeping logic inside one tile avoids slow switch-matrix hops:
+## 2. Programmable FPGA Architecture and Combinational RTL
 
-<FpgaFabricMatrixDiagram />
+Custom silicon etches fixed transistor masks for one circuit.
+Our Gowin GW2A **Field-Programmable Gate Array** (FPGA) fabric instead builds reconfigurable hardware from programmable memory cells, uniform logic tiles, and switchable wire grids.
+Mapping every FPGA component directly onto Section 1's transistors, multiplexers, and $RC$ delay explains how SystemVerilog compiles onto silicon without custom fabrication.
 
-Inside each tile, a **LUT4** stores a 16-row truth table in 16 memory bits and feeds inputs `I3..I0` into a 16-to-1 multiplexer to read out `F` in one fixed pass.
-Consequently, a 24-transistor 3-input odd-parity XOR and a 6-transistor AND gate each fit inside one LUT4 with identical lookup latency.
+### Configuration SRAM and Lookup Tables
 
-Switch across `2-Input AND`, `2-Input XOR`, `2-to-1 MUX`, and `3-Input Odd Parity` to see circuits spanning 6 to 24 transistors compile into one uniform LUT4 cell:
+Custom **Application-Specific Integrated Circuits** (**ASICs**) wire logic gates permanently in metal layers during factory manufacturing.
+An FPGA instead builds general hardware configured by millions of volatile 1-bit **Static Random-Access Memory** (**SRAM**) cells loaded from a power-up **bitstream**.
+Each **configuration SRAM** cell pairs two cross-coupled CMOS inverters (4 transistors) with 2 access switches (6 transistors total) to hold one steady bit while powered.
+
+Rather than wiring discrete `AND`, `OR`, and `XOR` gates together at runtime, a programmable chip implements arbitrary truth tables using **lookup tables** (**LUTs**).
+On our Gowin GW2A device, each 4-input lookup table (**LUT4**) stores all 16 rows of a 4-variable truth table inside 16 configuration SRAM cells.
+Those 16 memory bits feed a 4-stage binary tree of 15 two-input multiplexers (`8 + 4 + 2 + 1 = 15`), built from Section 1's exact 2-to-1 MUX primitive.
+Input bit `I0` steers the first 8 multiplexers to halve 16 candidate rows down to 8, `I1` halves 8 to 4, `I2` halves 4 to 2, and `I3` selects final output `F`.
+
+Because every 4-input function travels through the same four multiplexer stages, gate transistor complexity disappears inside the table:
+- A 6-transistor 2-input `AND` writes `[1]` only at rows matching `I1 = 1, I0 = 1`, occupying one LUT4.
+- A 12-transistor 2-to-1 `MUX` selects `I0` when `I2 = 0` or `I1` when `I2 = 1` (written `I2 ? I1 : I0`) across the 16 SRAM bits, occupying one LUT4.
+- A 24-transistor 3-input odd-parity `XOR` (`I2 ^ I1 ^ I0`) sets eight of the 16 SRAM bits to `1` (one per adjacent `I0` pair), fitting one LUT4.
+
+Choosing $k = 4$ inputs balances logic capacity against exponential multiplexer growth across the chip.
+An $n$-input LUT requires $2^n$ SRAM cells and $2^n - 1$ two-input multiplexers: LUT4 uses 16 bits, LUT6 jumps $4\times$ to 64 bits, and LUT8 jumps $16\times$ to 256 bits.
+Most real circuit nodes depend on four or fewer signals, so wide 6-input or 8-input LUTs would leave most SRAM bits idle.
+When a circuit genuinely needs 5 to 8 inputs, Gowin tiles pair neighboring LUT4 outputs through dedicated intra-tile merge multiplexers (`MUX2_LUT5` through `MUX2_LUT8`) instead of bloating every base cell.
+
+Switch across `2-Input AND`, `2-Input XOR`, `2-to-1 MUX`, and `3-Input Odd Parity` and toggle `I3..I0` to trace the active SRAM cell through all four 2-to-1 MUX stages:
 
 <FpgaLutVisualizer />
 
-### Combinational Logic in SystemVerilog
+### Configurable Logic Tile Anatomy
 
+Zooming out one level from an individual LUT4 reveals the repeating building block tiled across the chip, called a **Configurable Logic Tile** (Gowin's **Configurable Function Unit**, or **CFU**).
+Each tile packs four **Configurable Logic Sections** (`CLS0` through `CLS3`) alongside an input-selection crossbar that taps surrounding routing wires.
+Sections `CLS0` through `CLS2` each pair two LUT4s with hardwired carry logic and two optional 1-bit flip-flops, while `CLS3` supplies two combinational LUT4s without flip-flops.
+One tile therefore provides 8 LUT4s and 6 flip-flops (`4:3` LUT-to-register ratio), scaling across 2,592 tiles on the GW2A-LV18 to 20,736 LUT4s and 15,552 flip-flops.
+
+Inside `CLS0` through `CLS2`, each LUT4 output feeds both an optional 1-bit clocked storage register and a local **bypass multiplexer**.
+One SRAM configuration bit steers that bypass MUX so `F` exits straight to routing (`sel = 0`) or registers on a rising clock edge (`sel = 1`).
+Pairing LUT4s and registers directly inside the same slice turns a single tile into three hardware roles depending only on configuration bits:
+- **Combinational and Pipelined Logic**: Individual LUT4s, `MUX2_LUT5`–`MUX2_LUT8` trees, or LUT-plus-register pipeline stages.
+- **Dedicated Carry Arithmetic**: Fast column carry multiplexers (`CIN` to `COUT`) wired directly between adjacent sections for binary adders.
+- **Distributed Memory**: Four LUT4 SRAM banks repurposed as a compact writable 16x4 memory cell when needed.
+
+Select `4-In Combinational`, `Registered Output`, `5-In Merge (MUX2_LUT5)`, and `Carry-Chain Slice` to trace how configuration SRAM bits rewire `CLS0` inside one logic tile:
+
+<FpgaLogicTileDiagram />
+
+### Programmable Interconnect and Switch Matrices
+
+Thousands of logic tiles sit inside a Manhattan grid of horizontal and vertical metal **routing tracks** grouped in tiered spans—single-tile neighbor hops, medium 2-to-4-tile spans, and long cross-chip buses.
+At tile edges, a **Connection Box** (**CB**) uses programmable multiplexers to tap passing tracks into tile inputs and drive tile outputs back onto chosen tracks.
+Where horizontal and vertical channels cross, a **programmable switch matrix** (**SM**) selects which track segments connect around corners or continue straight across.
+
+Every programmable junction inside a switch matrix is built from **SRAM-controlled nMOS pass transistors** (paired with directional line buffers on long spans).
+Applying Section 1's lumped $RC$ model explains why routing delay dominates FPGA timing budgets:
+- **Series Switch Resistance ($R_{\text{sw}}$)**: Turning a pass transistor ON inserts its conducting channel resistance in series with the copper wire segment.
+- **Parasitic Drain Capacitance ($C_{\text{sw}}$)**: Even OFF transistors attached to the same wire hang their drain capacitance onto that metal node.
+
+Crossing a single inter-tile switch-matrix junction adds roughly 0.3–0.6 ns of $R_{\text{sw}} C_{\text{sw}}$ and wire delay, whereas an intra-tile local wire adds only tens of picoseconds.
+Chaining just a few distant switch-matrix hops therefore takes longer than evaluating a 4-input LUT itself, which pushes placement tools to pack tightly coupled logic into neighboring tiles.
+
+Select a routing preset or click individual SRAM bits (`WE`, `NS`, `WN`, `WS`, `EN`, `ES`) to see conducting nMOS channels route `West` while junction drains load the track:
+
+<FpgaSwitchMatrixDiagram />
+
+### Whole-Chip Floorplan and Hardened Resources
+
+Building wide multipliers or kilobyte memories solely from LUT4s and switch matrices would consume hundreds of tiles and burn tens of nanoseconds in routing.
+Modern FPGAs therefore embed dedicated custom-CMOS islands directly inside the programmable tile array, matching our Gowin GW2A-LV18 floorplan:
+- **Programmable Tile Grid**: 2,592 logic tiles supplying 20,736 LUT4s and 15,552 flip-flops for flexible control logic, datapath muxes, and state machines.
+- **46 Hardened Block SRAMs (BSRAM)**: Dedicated 18-Kbit static memory blocks arranged in columns (103.5 KB total) serving single-cycle instruction memory, data memory, and neural network weights.
+- **48 Hardened 18x18 DSP Multipliers**: Dedicated custom-CMOS multiplier-accumulators computing fast products and Chapter 1's neural `mac` dot products in one cycle.
+- **4 Phase-Locked Loops (PLLs) and Global Clock Tree**: Dedicated low-skew metal clock spines distributing `clk` simultaneously to all 15,552 flip-flops without traversing switch matrices.
+- **8 Perimeter I/O Banks**: Programmable voltage translators (1.2 V to 3.3 V), pin drive buffers, and pad registers bridging the 1.0 V core fabric to external board traces.
+
+Comparing fixed custom silicon against reconfigurable fabric clarifies why `brain` uses an FPGA for rapid prototyping while relying on hardened memory and DSP islands for speed:
+
+| Hardware Dimension | Custom CMOS Silicon (ASIC) | Gowin GW2A FPGA Fabric |
+| :--- | :--- | :--- |
+| **Gate Implementation** | Fixed etched pMOS/nMOS transistor masks per gate | Uniform 16-bit SRAM LUT4s (four 2-to-1 MUX stages per lookup) |
+| **Signal Interconnect** | Direct custom metal traces with zero switch resistance | Connection boxes and nMOS switch matrices ($0.3\text{–}0.6\text{ ns}$ per hop) |
+| **Memory and Multiply** | Custom SRAM macros and multiplier trees anywhere on die | Hardened BSRAM (103.5 KB) and 18x18 DSP columns plus LUT memory |
+| **Clock Distribution** | Tuned custom metal clock trees | Hardened PLLs feeding dedicated low-skew global clock spines |
+| **Turnaround Cost** | Months and high mask cost; immutable after fabrication | Seconds to recompile an SRAM bitstream and test on real pins |
+
+Toggle between `Inter-Tile Switch-Matrix Route` and `Intra-Tile Local Merge` on the chip floorplan to relate logic tiles, hardened columns, I/O banks, and switch matrices:
+
+<FpgaFabricMatrixDiagram />
+
+### Combinational SystemVerilog and FPGA Compilation
+
+With physical FPGA hardware established, we express combinational hardware cleanly in **SystemVerilog** so tools map our equations directly onto LUT4s, local muxes, and carry spines.
 SystemVerilog models combinational wires using the 4-state `logic` type (`0`, `1`, unknown `X`, and undriven `Z`), ordered MSB-first as `logic [31:0]` for Bits 31..0.
 Exact bit-width constants use `<width>'<base><value>` notation, such as `1'b0` for a 1-bit binary zero or `32'd0` for a 32-bit decimal zero.
 Simple wire equations use **continuous assignment** (`assign`) alongside the inline ternary multiplexer (`assign y = sel ? b : a;`), while multi-branch conditionals use an `always_comb` block with immediate `=` assignments.
@@ -115,11 +192,22 @@ Assigning an explicit default at the top of `always_comb` (`y = 1'b0;`) and clos
 <!-- book-sync: alu["module alu".."ALU module port list"] -->
 <<< @/systems/brain/rtl/core/alu.sv#L30-L36
 
-This stateless port contract fixes all external pins before we build the adder, shifter, and bitwise bank inside.
+Turning that SystemVerilog description into a working chip image runs through three deterministic build-time compilation stages before power-up:
 
-**Takeaway**: CMOS resistance-capacitance fan-in limits push circuits toward shallow gate trees, while FPGA lookup tiles trade individual transistor counts for uniform truth-table latency and low-hop local routing.
+```mermaid
+flowchart TD
+    SV["SystemVerilog RTL<br/>alu.sv, always_comb"] --> SYN["Yosys Synthesis<br/>LUT4, MUX2, Carry"]
+    SYN --> PNR["nextpnr Place & Route<br/>Tiles + Switch Matrix"]
+    PNR --> BIT["SRAM Bitstream<br/>Program GW2A-LV18"]
+```
 
-## 2. Binary Adders and Carry Propagation
+First, **synthesis** (**Yosys**) lowers Boolean expressions and `case` trees into Gowin lookup-table primitives (LUT4), intra-tile `MUX2_LUT5..8` trees, and carry cells.
+Second, **place-and-route** (**nextpnr**) assigns each cell to a physical `(x, y)` tile and programs routing SRAM bits to meet our 20 ns (50 MHz) budget.
+Third, bitstream packing serializes every LUT truth table, bypass bit, and switch-matrix bit into the configuration image loaded into the FPGA on boot.
+
+**Takeaway**: An FPGA builds reconfigurable circuits from 16-bit SRAM LUT4 MUX trees, 8-LUT/6-DFF logic tiles, nMOS switch matrices, and hardened BSRAM/DSP islands, compiled from latch-free SystemVerilog into an SRAM bitstream.
+
+## 3. Binary Adders and Carry Propagation
 
 Addition drives address offsets, loop increments, subtraction, and ordered comparisons inside every instruction.
 Mapping addition onto gates exposes why serial carry chaining slows wide words and why FPGAs ship dedicated carry spines.
@@ -232,7 +320,7 @@ Toggle `CIN[0]` and input bits in the FPGA carry-chain schematic to trace operan
 
 **Takeaway**: Hierarchical lookahead cuts carry delay from $O(N)$ to $O(\log N)$ on custom silicon, while FPGA carry spines beat general-routed lookahead trees by bypassing the switch matrix between adjacent bits.
 
-## 3. Unified Subtraction and Comparisons
+## 4. Unified Subtraction and Comparisons
 
 Supporting `SUB`, signed `SLT`, and unsigned `SLTU` needs neither a separate subtractor nor separate magnitude comparators.
 Extending one 32-bit adder by one carry-in bit and one extra top output bit performs addition, subtraction, and both RISC-V comparisons on a single datapath.
@@ -298,7 +386,7 @@ Together, [`adder_subtractor`](../rtl/core/alu.sv#L67-L80) produces `sum`, `lt_s
 
 **Takeaway**: One 33-bit adder/subtractor spine handles `ADD`, `SUB`, unsigned `SLTU` (via inverted carry-out), and signed `SLT` (via overflow-corrected sign bit) with only a few extra gates.
 
-## 4. Logarithmic Barrel Shifter
+## 5. Logarithmic Barrel Shifter
 
 RV32I executes three variable-distance bit shifts: logical left (`SLL`), logical right (`SRL`), and arithmetic right (`SRA`), across shift distances 0..31.
 Stepping one bit per cycle wastes up to 31 clock ticks, whereas wiring direct 32-to-1 multiplexers per output bit costs $32 \times 31 = 992$ 2-to-1 switches per direction.
@@ -334,14 +422,14 @@ Trace the 8-lane `SLL` mode in the reversible shifter schematic to see outer bit
 
 <BarrelShifterVisualizer />
 
-The [`barrel_shifter`](../rtl/core/alu.sv#L96-L115) block in [`alu.sv`](../rtl/core/alu.sv) implements all three shift instructions in 20 lines:
+The [`barrel_shifter`](../rtl/core/alu.sv#L96-L115) block in [`alu.sv`](../rtl/core/alu.sv) uses local parameter `XLEN = 32` to implement all three shift instructions in 20 lines:
 
 <!-- book-sync: barrel_shifter -->
 <<< @/systems/brain/rtl/core/alu.sv#L96-L115
 
 **Takeaway**: Binary decomposition shrinks variable shifts from $O(N^2)$ to $O(N \log N)$ switches in $\log_2 N$ stages, and bit-reversal input/output crossovers reuse that same cascade for left shifts.
 
-## 5. Complete ALU Integration and Verification
+## 6. Complete ALU Integration and Verification
 
 Combining our 33-bit adder/subtractor, reversible 5-stage barrel shifter, and a 32-bit bitwise gate bank completes the combinational ALU.
 Aligning its operation selector directly with RISC-V instruction bits keeps downstream decoding minimal while simulation checks lockstep equivalence against [Chapter 1](01_isa_and_binary_arithmetic.md)'s Python oracle.
@@ -358,7 +446,7 @@ In SystemVerilog, `$signed(a) >>> b[4:0]` denotes a sign-preserving arithmetic r
 | `4'b0000` | `ALU_ADD` | 33-bit Adder | `a + b` |
 | `4'b1000` | `ALU_SUB` | 33-bit Adder | `a + ~b + 1` |
 | `4'b0001` | `ALU_SLL` | Barrel Shifter | `a << b[4:0]` |
-| `4'b0010` | `ALU_SLT` | 33-bit Adder | `{31'd0, sum[31] ^ V}` |
+| `4'b0010` | `ALU_SLT` | 33-bit Adder | `{31'd0, sum[31] ^ signed_overflow}` |
 | `4'b0011` | `ALU_SLTU` | 33-bit Adder | `{31'd0, ~carry_out}` |
 | `4'b0100` | `ALU_XOR` | Bitwise Bank | `a ^ b` |
 | `4'b0101` | `ALU_SRL` | Barrel Shifter | `a >> b[4:0]` |
@@ -382,13 +470,13 @@ Pre-assigning `result = 32'd0` ahead of `case (op)` inside [`result_mux`](../rtl
 
 To verify [`alu.sv`](../rtl/core/alu.sv) rigorously, [`Makefile`](../tb/Makefile) compiles the SystemVerilog via **Verilator** (`-Wall`) into native C++ driven by Python coroutines under **Cocotb**.
 Each test drives `op`, `a`, and `b`, then advances simulated time by 1 ns so Verilator evaluates all combinational wires.
-It checks `result` and `zero` against pure Python math (`expected_alu`), and cross-checks `result` against real instruction execution inside [`Oracle`](../sim/oracle.py#L373-L819).
-Because Verilator checks zero-delay functional equivalence, physical clock-period timing is verified separately after FPGA placement and routing.
+It checks `result` and `zero` against pure Python math (`expected_alu`), and cross-checks `result` against real instruction execution using [`oracle_alu_eval`](../tb/test_alu.py#L130-L138):
 
 <!-- book-sync: oracle_alu_eval -->
 <<< @/systems/brain/tb/test_alu.py#L130-L138
 
-Inside [`oracle_alu_eval`](../tb/test_alu.py#L130-L138), each check packs an authentic `Opcode.OP` instruction word and steps [`Oracle.step()`](../sim/oracle.py#L761-L801) to confirm bit-exact wire equality.
+Inside [`oracle_alu_eval`](../tb/test_alu.py#L130-L138), each check packs an authentic `OP` instruction word via `OP_TO_RV32I` and steps [`Oracle.step()`](../sim/oracle.py#L761-L801) to confirm bit-exact wire equality.
+Because Verilator checks zero-delay functional equivalence, physical clock-period timing is verified separately after FPGA placement and routing.
 Running `make -C systems/brain/tb MODULE=test_alu` tests carry/overflow corners (`0xFFFF_FFFF + 1`, `INT32_MIN - 1`), all 81 `SLT`/`SLTU` boundary pairs, shift distances 0..31, and bitwise truth tables.
 It also drives randomized `Oracle` lockstep vectors and a reserved-opcode latch guard that places non-zero `ALU_ADD` output right before every unused `op` code.
 Synthesis with Yosys (`synth_gowin -top alu`) maps [`adder_subtractor`](../rtl/core/alu.sv#L67-L80) onto the FPGA's dedicated carry-slice chain and compiles [`barrel_shifter`](../rtl/core/alu.sv#L96-L115) plus [`result_mux`](../rtl/core/alu.sv#L120-L135) onto LUT4 and local MUX tiles.
@@ -396,7 +484,7 @@ That netlist audit also confirms zero inferred latches and zero unintended clock
 
 **Takeaway**: Encoding `op = {alt, funct3}` lets one stateless SystemVerilog module cover all ten RV32I ALU operations while Cocotb + Verilator lockstep and Yosys synthesis confirm functional equivalence and latch-free hardware mapping.
 
-## 6. Clocked Storage and Setup/Hold Timing
+## 7. Clocked Storage and Setup/Hold Timing
 
 Our combinational ALU recomputes continuously whenever wires `a`, `b`, or `op` toggle, so connecting its output directly back into its inputs would race uncontrollably around the loop.
 To turn fast combinational logic into a disciplined instruction loop, `brain` captures settled results only on discrete ticks of a shared **clock** (`clk`) signal using edge-triggered **sequential circuits**.
@@ -451,10 +539,10 @@ Using `<=` strictly inside `always_ff` and `=` strictly inside `always_comb` ens
 
 **Takeaway**: Master-slave D flip-flops isolate state between rising edges, imposing a clock-dependent maximum-delay setup bound alongside a clock-independent minimum-delay hold bound, modeled faithfully with `<=` inside `always_ff`.
 
-## 7. Dual-Port Register File and FPGA Memory Synthesis
+## 8. Dual-Port Register File and FPGA Memory Synthesis
 
 [Chapter 1](01_isa_and_binary_arithmetic.md#program-counter-hardwired-zero-and-abi-roles) defined the processor's 32 architectural integer registers (`x0`–`x31`) with `x0` permanently zero and `x1`–`x31` writable.
-Turning that contract into silicon pairs synchronous storage from Section 6 with two combinational read multiplexers and targeted FPGA memory synthesis.
+Turning that contract into silicon pairs synchronous storage from Section 7 with two combinational read multiplexers and targeted FPGA memory synthesis.
 
 ### Dual-Port Read, Clocked Write, and Hardwired Zero
 
@@ -494,7 +582,7 @@ Hardened BRAM tiles, by contrast, add a one-cycle synchronous read delay, so we 
 
 **Takeaway**: Guarding synchronous writes with `we && (rd != 5'd0)`, keeping reads strictly pre-edge, and omitting bulk register-file reset allows compact FPGA LUT-RAM synthesis without single-cycle combinational loops.
 
-## 8. Immediate Bit-Slice Wiring and Sequential Verification
+## 9. Immediate Bit-Slice Wiring and Sequential Verification
 
 ALU instructions, memory offsets, and branch targets frequently replace the second register `rdata2` with a constant embedded inside the 32-bit instruction word.
 Extracting that constant in parallel with register reads requires zero arithmetic gates—only pure bit-slice wiring into one opcode multiplexer.
@@ -529,18 +617,18 @@ Because the sign wire sits uniformly at `insn[31]` across every immediate format
 ### Clocked Testbench and Oracle Lockstep Verification
 
 To verify [`regfile.sv`](../rtl/core/regfile.sv) and [`imm_gen.sv`](../rtl/core/imm_gen.sv) together under Verilator (`-Wall`), [`regfile_imm_top.sv`](../tb/regfile_imm_top.sv) wraps both modules for [`test_regfile_imm.py`](../tb/test_regfile_imm.py).
-Extending Section 5's combinational testbench into clocked time, [`test_regfile_imm.py`](../tb/test_regfile_imm.py) launches a 20 ns (50 MHz) Cocotb `Clock` coroutine (`CLK_PERIOD_NS = 20`) and checks both **pre-edge** stability and **post-edge** capture:
+Extending Section 6's combinational testbench into clocked time, [`test_regfile_imm.py`](../tb/test_regfile_imm.py) launches a 20 ns (50 MHz) Cocotb `Clock` coroutine (`CLK_PERIOD_NS = 20`) and checks both **pre-edge** stability and **post-edge** capture:
 
 <!-- book-sync: test_regfile_write_enable_and_edge_timing['dut.rf_rs1.value = WRITE_TEST_REG'..'assert post_edge == PAT_X5_NEW'] -->
 <<< @/systems/brain/tb/test_regfile_imm.py#L286-L299
 
-Seven automated test suites in `make -C systems/brain/tb MODULE=test_regfile_imm` exercise every invariant:
+Seven automated Cocotb tests in `make -C systems/brain/tb MODULE=test_regfile_imm` exercise every invariant across three groups:
 1. **Hardwired Zero & Register Isolation**: Confirms `x0` ignores `we = 1` writes, `x1`–`x31` retain distinct patterns without address aliasing, and dual read ports handle matching or distinct indices.
 2. **Pre-Edge Isolation & Shadow Lockstep**: Verifies `we = 0` holds state, staged `wdata` stays invisible before `posedge rf_clk`, and 500 random cycles match Python before and after every edge.
 3. **Immediate Boundaries & Oracle Equivalence**: Tests negative/positive extremes across all five formats, checks non-immediate/reserved opcodes after all-ones inputs (zero latch retention), and compares 500 randomized instructions against [`Oracle`](../sim/oracle.py#L373-L819).
 
 For `Oracle` lockstep, byte memory operations (`LB`, `SB`) test unaligned and boundary 12-bit offsets without word-alignment traps, while writeback checks target non-zero `rd`.
-Similarly, `JALR`, `BRANCH`, and `JAL` check `Oracle.step()` on 4-byte-aligned targets, because [`Oracle._jump_to`](../sim/oracle.py#L609-L617) traps 2-byte offsets under 32-bit instruction alignment while `oracle.py` checks all immediate bits.
+Similarly, `JALR`, `BRANCH`, and `JAL` check `Oracle.step()` on 4-byte-aligned targets, because [`Oracle._jump_to`](../sim/oracle.py#L609-L617) traps 2-byte offsets under 32-bit instruction alignment while `isa.decode_imm` checks all immediate bits (including 2-byte offsets).
 Finally, running Yosys (`synth_gowin -top regfile` and `synth_gowin -top imm_gen` with `check -assert`) confirms zero latches across both designs and verifies that [`regfile.sv`](../rtl/core/regfile.sv) maps directly to `RAM16SDP4` distributed LUT-RAM primitives.
 
 **Takeaway**: Pure bit-slice routing extracts all five RISC-V immediates with zero arithmetic gates, while pre-edge/post-edge Cocotb clocking, `Oracle` lockstep, and Yosys synthesis confirm sequential correctness and clean FPGA mapping.
@@ -550,9 +638,10 @@ Finally, running Yosys (`synth_gowin -top regfile` and `synth_gowin -top imm_gen
 Core mental models and hardware invariants across combinational and sequential CPU building blocks:
 
 - **Lumped $RC$ fan-in limits**: Series transistors add resistance ($k R$) and parallel drains add capacitance ($(k+1) C_d$), making wide single-stage gates quadratically slower and pushing circuits toward shallow trees.
-- **FPGA LUT4 vs. custom silicon**: A Gowin LUT4 computes any 4-input function in one fixed lookup pass regardless of CMOS transistor count, while switch-matrix hops dominate inter-tile delay.
+- **FPGA LUT4 MUX trees**: Each 16-bit SRAM LUT4 unfolds into 15 two-input multiplexers across 4 stages, giving every $\le 4$-input function identical lookup latency inside 8-LUT/6-DFF logic tiles.
+- **Switch-matrix $RC$ routing dominance**: Crossing an SRAM-gated nMOS switch matrix inserts series resistance ($R_{\text{sw}}$) and drain capacitance ($C_{\text{sw}}$), making inter-tile hops slower than LUT evaluation and motivating hardened BSRAM/DSP islands.
 - **Why FPGAs ship carry spines**: Custom silicon builds $O(\log N)$ lookahead trees, whereas FPGAs wire hardwired column carry multiplexers that bypass the programmable switch matrix between adjacent bits.
-- **One 33-bit adder/subtractor**: Toggling `is_sub` reuses one carry spine for `ADD`, `SUB`, `SLTU` (`~carry_out`), and `SLT` (`sum[31] ^ V`).
+- **One 33-bit adder/subtractor**: Toggling `is_sub` reuses one carry spine for `ADD`, `SUB`, `SLTU` (`~carry_out`), and `SLT` (`sum[31] ^ signed_overflow`).
 - **Mirror-reversible barrel shifter**: Five power-of-two stages cut shifter area from 992 to 160 switches, and outer bit-reversal crossovers reuse that right-shift cascade for `SLL`.
 - **Setup vs. hold timing asymmetry**: Slowing $T_{\text{clk}}$ cures setup violations ($T_{\text{clk}} \ge t_{\text{pcq}} + t_{\text{pd}} + t_{\text{setup}}$), whereas hold margin ($t_{\text{ccq}} + t_{\text{cd}} \ge t_{\text{hold}}$) is clock-independent and depends only on minimum path delay.
 - **Read-before-write register file & LUT-RAM**: Omitting combinational write-through prevents same-cycle feedback loops, and omitting bulk register-file reset lets FPGA synthesis map `x1`–`x31` onto compact `RAM16SDP4` LUT-RAM.

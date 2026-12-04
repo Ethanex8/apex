@@ -56,6 +56,12 @@ prose_terms:
   - DSP
   - LUT
   - LUT4
+  - ASIC
+  - BSRAM
+  - CFU
+  - CLS
+  - PLL
+  - PLLs
   - MMIO
   - FIFO
   - FIFOs
