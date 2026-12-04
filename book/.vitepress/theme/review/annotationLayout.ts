@@ -2,7 +2,7 @@
  * Purpose: Compute document-relative CSS pixel coordinates for PR review margin markers
  *          (diff gutter bars, per-block `+` comment buttons, and thread marker chips).
  * Usage:   Called by `PrReviewOverlay.vue` (`collectBlockAnnotations`, `collectThreadMarkers`)
- *          during layout measurement and verified in `review.test.mts`.
+ *          during layout measurement and verified in `layoutAndHelpers.test.mts`.
  * Invariants:
  *   - Margin gutter bars and desktop `+` buttons clamp horizontally against `.vp-doc`'s outer
  *     left edge (`Math.min(blockRect.left, docLeft)`) so indented `<li>`/`<blockquote>` outside

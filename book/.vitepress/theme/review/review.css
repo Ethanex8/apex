@@ -483,3 +483,14 @@
   line-height: 1.4;
   color: var(--vp-c-text-2);
 }
+
+.apex-msg-body {
+  white-space: pre-wrap;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.apex-msg-body.is-compact {
+  font-size: 13px;
+  line-height: 1.45;
+}

@@ -49,7 +49,9 @@ jobs:
       - name: Run VitePress TypeScript unit tests (review, plugins & hardware libs)
         run: >
           node --test
-          book/.vitepress/theme/review/review.test.mts
+          book/.vitepress/theme/review/layoutAndHelpers.test.mts
+          book/.vitepress/theme/review/githubClient.test.mts
+          book/.vitepress/theme/review/composables.test.mts
           book/.vitepress/plugins/plugins.test.mts
           book/.vitepress/theme/lib/hardwareLib.test.mts
 

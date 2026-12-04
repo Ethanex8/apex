@@ -1,6 +1,6 @@
 /**
  * Purpose: Canonical TypeScript domain types for the VitePress PR preview review overlay and GitHub client.
- * Usage: Imported by `sourceMapper.ts`, `overlayHelpers.ts`, `githubClient.ts`, `PrReviewOverlay.vue`, and `review.test.mts`.
+ * Usage: Imported by `sourceMapper.ts`, `overlayHelpers.ts`, `githubClient.ts`, `PrReviewOverlay.vue`, and the `review/*.test.mts` suites.
  * Invariants: Line coordinates are 1-based inclusive: `CommentTarget` / `DraftComment` enforce positive integers (`>= 1`, using `1` for synthetic PR/file scopes), while thread targets/threads use `null` when absent.
  */
 
