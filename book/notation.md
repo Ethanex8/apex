@@ -17,4 +17,4 @@ Canonical mathematical symbols, operator conventions, and plain-English prose te
 
 ## Plain-English Technical Terms
 
-The acronyms and proper nouns below appear in plain text without code backticks (90 registered terms in [`docs/notation.yaml`](../docs/notation.yaml)).
+The acronyms and proper nouns below appear in plain text without code backticks (96 registered terms in [`docs/notation.yaml`](../docs/notation.yaml)).
