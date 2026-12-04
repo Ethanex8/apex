@@ -1,4 +1,10 @@
+/**
+ * Purpose: VitePress theme entrypoint registering global textbook hardware visualizers and symbols.
+ * Usage: Loaded automatically by VitePress when rendering `.vitepress/theme`.
+ * Invariants: Keys in `THEME_COMPONENTS` match the Vue tag names used across textbook chapters and markdown plugins.
+ */
 import DefaultTheme from 'vitepress/theme'
+import type { Component } from 'vue'
 import type { Theme } from 'vitepress'
 import Layout from './Layout.vue'
 import MermaidDiagram from './MermaidDiagram.vue'
@@ -47,53 +53,59 @@ import HwSvgDefs from './components/symbols/HwSvgDefs.vue'
 import BitToggleRow from './components/symbols/BitToggleRow.vue'
 import './custom.css'
 
+const THEME_COMPONENTS: Record<string, Component> = {
+  MermaidDiagram,
+  MosfetSymbol,
+  LogicGateSymbol,
+  HwSvgDefs,
+  BitToggleRow,
+  CpuLoopDiagram,
+  UnsignedClockRing,
+  ModularRingAdder,
+  SignExtensionWidener,
+  RightShiftComparator,
+  RiscvBitfieldDecoder,
+  OracleStepTracer,
+  RiscvFormatMatrix,
+  XapexMacDatapath,
+  MemoryMapDiagram,
+  LittleEndianByteLanes,
+  TrapChoreographyDiagram,
+  CmosGateVisualizer,
+  MuxCriticalPathDiagram,
+  FpgaFabricMatrixDiagram,
+  FpgaLutVisualizer,
+  HalfFullAdderDiagram,
+  RippleCarryVisualizer,
+  CarryLookaheadTreeVisualizer,
+  FpgaCarryChainVisualizer,
+  AdderSubtractorMuxDiagram,
+  UnsignedBorrowThresholdDiagram,
+  AluComparatorDiagram,
+  BarrelShifterCascadeDiagram,
+  BarrelShifterVisualizer,
+  AluDatapathExplorer,
+  LatchVsFlipFlopDiagram,
+  ClockTimingBudgetVisualizer,
+  RegfileExplorer,
+  ImmediateWireRouter,
+  UartSystemOverviewDiagram,
+  MetastableHillDiagram,
+  MetastabilityExplorer,
+  SynchronizerTopologyDiagram,
+  ResetBridgeTimingDiagram,
+  UartFrameExplorer,
+  OversamplingDriftVisualizer,
+  CircularFifoVisualizer,
+  UartFsmDiagram,
+}
+
 export default {
   extends: DefaultTheme,
   Layout,
   enhanceApp({ app }) {
-    app.component('MermaidDiagram', MermaidDiagram)
-    app.component('MosfetSymbol', MosfetSymbol)
-    app.component('LogicGateSymbol', LogicGateSymbol)
-    app.component('HwSvgDefs', HwSvgDefs)
-    app.component('BitToggleRow', BitToggleRow)
-    app.component('CpuLoopDiagram', CpuLoopDiagram)
-    app.component('UnsignedClockRing', UnsignedClockRing)
-    app.component('ModularRingAdder', ModularRingAdder)
-    app.component('SignExtensionWidener', SignExtensionWidener)
-    app.component('RightShiftComparator', RightShiftComparator)
-    app.component('RiscvBitfieldDecoder', RiscvBitfieldDecoder)
-    app.component('OracleStepTracer', OracleStepTracer)
-    app.component('RiscvFormatMatrix', RiscvFormatMatrix)
-    app.component('XapexMacDatapath', XapexMacDatapath)
-    app.component('MemoryMapDiagram', MemoryMapDiagram)
-    app.component('LittleEndianByteLanes', LittleEndianByteLanes)
-    app.component('TrapChoreographyDiagram', TrapChoreographyDiagram)
-    app.component('CmosGateVisualizer', CmosGateVisualizer)
-    app.component('MuxCriticalPathDiagram', MuxCriticalPathDiagram)
-    app.component('FpgaFabricMatrixDiagram', FpgaFabricMatrixDiagram)
-    app.component('FpgaLutVisualizer', FpgaLutVisualizer)
-    app.component('HalfFullAdderDiagram', HalfFullAdderDiagram)
-    app.component('RippleCarryVisualizer', RippleCarryVisualizer)
-    app.component('CarryLookaheadTreeVisualizer', CarryLookaheadTreeVisualizer)
-    app.component('FpgaCarryChainVisualizer', FpgaCarryChainVisualizer)
-    app.component('AdderSubtractorMuxDiagram', AdderSubtractorMuxDiagram)
-    app.component('UnsignedBorrowThresholdDiagram', UnsignedBorrowThresholdDiagram)
-    app.component('AluComparatorDiagram', AluComparatorDiagram)
-    app.component('BarrelShifterCascadeDiagram', BarrelShifterCascadeDiagram)
-    app.component('BarrelShifterVisualizer', BarrelShifterVisualizer)
-    app.component('AluDatapathExplorer', AluDatapathExplorer)
-    app.component('LatchVsFlipFlopDiagram', LatchVsFlipFlopDiagram)
-    app.component('ClockTimingBudgetVisualizer', ClockTimingBudgetVisualizer)
-    app.component('RegfileExplorer', RegfileExplorer)
-    app.component('ImmediateWireRouter', ImmediateWireRouter)
-    app.component('UartSystemOverviewDiagram', UartSystemOverviewDiagram)
-    app.component('MetastableHillDiagram', MetastableHillDiagram)
-    app.component('MetastabilityExplorer', MetastabilityExplorer)
-    app.component('SynchronizerTopologyDiagram', SynchronizerTopologyDiagram)
-    app.component('ResetBridgeTimingDiagram', ResetBridgeTimingDiagram)
-    app.component('UartFrameExplorer', UartFrameExplorer)
-    app.component('OversamplingDriftVisualizer', OversamplingDriftVisualizer)
-    app.component('CircularFifoVisualizer', CircularFifoVisualizer)
-    app.component('UartFsmDiagram', UartFsmDiagram)
+    for (const [name, component] of Object.entries(THEME_COMPONENTS)) {
+      app.component(name, component)
+    }
   },
 } satisfies Theme

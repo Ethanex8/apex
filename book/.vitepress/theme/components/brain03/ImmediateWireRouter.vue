@@ -6,9 +6,13 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { fmtHex32Underscore as hex32, toU32 } from '../../lib/bitFormat.ts'
+import { decodeRv32Immediate, type Rv32ImmKind } from '../../lib/rv32Isa.ts'
 
-type ImmFmt = 'I' | 'S' | 'B' | 'U' | 'J'
+/** Supported RV32I immediate format selector in `<ImmediateWireRouter />`. */
+type ImmFmt = Rv32ImmKind
 
+/** Color-coded bit-slice wire segment routed from instruction bits to immediate bits. */
 interface SliceWire {
   insnRange: string
   immRange: string
@@ -19,6 +23,7 @@ interface SliceWire {
   w2: number
 }
 
+/** Complete format description and example instruction words for one immediate encoding. */
 interface FormatMeta {
   fmt: ImmFmt
   label: string
@@ -108,35 +113,10 @@ const selectedFmt = ref<ImmFmt>('B')
 const signNeg = ref<boolean>(true)
 
 const meta = computed<FormatMeta>(() => FORMATS.find((f) => f.fmt === selectedFmt.value) ?? FORMATS[0])
-const insnWord = computed(() => (signNeg.value ? meta.value.negWord : meta.value.posWord) >>> 0)
+const insnWord = computed(() => toU32(signNeg.value ? meta.value.negWord : meta.value.posWord))
 
-function signExtend(val: number, bits: number): number {
-  const sbit = 1 << (bits - 1)
-  const mask = (1 << bits) - 1
-  const v = val & mask
-  return (v ^ sbit) - sbit
-}
-
-const immSigned = computed(() => {
-  const w = insnWord.value
-  const f = meta.value.fmt
-  if (f === 'I') return signExtend(w >>> 20, 12)
-  if (f === 'S') return signExtend(((w >>> 25) << 5) | ((w >>> 7) & 0x1f), 12)
-  if (f === 'B') {
-    const raw = (((w >>> 31) & 1) << 12) | (((w >>> 7) & 1) << 11) | (((w >>> 25) & 0x3f) << 5) | (((w >>> 8) & 0xf) << 1)
-    return signExtend(raw, 13)
-  }
-  if (f === 'U') return (w & 0xffff_f000) | 0
-  const rawJ = (((w >>> 31) & 1) << 20) | (((w >>> 12) & 0xff) << 12) | (((w >>> 20) & 1) << 11) | (((w >>> 21) & 0x3ff) << 1)
-  return signExtend(rawJ, 21)
-})
-
-const immUnsigned = computed(() => immSigned.value >>> 0)
-
-function hex32(val: number): string {
-  const u = val >>> 0
-  return `0x${u.toString(16).toUpperCase().padStart(8, '0').replace(/(.{4})(.{4})/, '$1_$2')}`
-}
+const immSigned = computed(() => decodeRv32Immediate(insnWord.value, meta.value.fmt))
+const immUnsigned = computed(() => toU32(immSigned.value))
 </script>
 
 <template>

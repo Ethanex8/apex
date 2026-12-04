@@ -7,6 +7,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import yaml from 'js-yaml'
 import type { DefaultTheme } from 'vitepress'
+import { mapRepoPathToBookRoute } from './bookRoutes.mts'
 
 /** Metadata for one textbook chapter entry inside `roadmap.yaml` `book.parts[].chapters`. */
 interface BookChapter {
@@ -81,6 +82,23 @@ function loadValidatedRoadmap(resolvedRoot: string): RoadmapData {
       }
     }
   }
+  if (data.book.appendices !== undefined) {
+    if (!Array.isArray(data.book.appendices)) {
+      throw new Error(`Invalid appendices list in ${roadmapPath}: expected array`)
+    }
+    for (const app of data.book.appendices) {
+      if (
+        !app ||
+        typeof app.title !== 'string' ||
+        !app.title.trim() ||
+        typeof app.path !== 'string' ||
+        !app.path.trim() ||
+        !mapRepoPathToBookRoute(app.path)
+      ) {
+        throw new Error(`Invalid appendix entry in ${roadmapPath}: ${JSON.stringify(app)}`)
+      }
+    }
+  }
   return data as RoadmapData
 }
 
@@ -142,8 +160,10 @@ export function buildTextbookSidebar(repoRoot: string): DefaultTheme.SidebarItem
   for (const app of data.book.appendices ?? []) {
     const appPath = path.join(resolvedRoot, app.path)
     if (fs.existsSync(appPath)) {
-      const cleanRoute = '/' + app.path.replace(/^systems\//, '').replace(/\.md$/, '')
-      appendixItems.push({ text: app.title, link: cleanRoute })
+      const cleanRoute = mapRepoPathToBookRoute(app.path)
+      if (cleanRoute) {
+        appendixItems.push({ text: app.title, link: cleanRoute })
+      }
     }
   }
   if (appendixItems.length > 0) {

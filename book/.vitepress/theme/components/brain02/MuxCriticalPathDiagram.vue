@@ -1,4 +1,8 @@
-<!-- Four-gate 2-to-1 MUX schematic highlighting permanent 3-stage structural critical path alongside active data selection. -->
+<!--
+  Purpose: Four-gate 2-to-1 MUX schematic highlighting permanent 3-stage structural critical path alongside active data selection.
+  Usage:   Embedded as <MuxCriticalPathDiagram /> in Chapter 2 Section 1.
+  Outputs: Interactive sel/a/b toggles with active-branch vs. structural critical-path SVG overlay.
+-->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import HwSvgDefs from '../symbols/HwSvgDefs.vue'
@@ -183,7 +187,7 @@ const isBranchA = computed(() => selVal.value === 0)
           :y="66"
           :width="58"
           :height="42"
-          :stroke="isBranchA ? 'var(--hw-sig-active)' : 'var(--hw-sig-active)'"
+          stroke="var(--hw-sig-active)"
           :label="isBranchA ? '3' : '2'"
         />
 

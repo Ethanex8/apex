@@ -7,13 +7,16 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { fmtHex32Underscore as fmtHex32, fmtHexDigits } from '../../lib/bitFormat.ts'
+import { XAPEX_FUNCT3, type XapexFunct3 } from '../../lib/rv32Isa.ts'
 import HwSvgDefs from '../symbols/HwSvgDefs.vue'
 import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
+/** Sample dual-int16 MAC preset exercising accumulation, clear, bias set, readback, and saturation. */
 interface MacPreset {
   label: string
   insn: string
-  funct3: 0 | 1 | 2 | 3
+  funct3: XapexFunct3
   rd: number
   priorAcc: number
   rs1Scalar?: number
@@ -31,7 +34,7 @@ const presets: MacPreset[] = [
   {
     label: '1. Neuron Dot (mac)',
     insn: 'mac x11, x2, x3',
-    funct3: 0,
+    funct3: XAPEX_FUNCT3.MAC,
     rd: 11,
     priorAcc: 1000,
     a0: 10,
@@ -43,7 +46,7 @@ const presets: MacPreset[] = [
   {
     label: '2. Discard x0 (mac.clr)',
     insn: 'mac.clr x0, x3, x4',
-    funct3: 1,
+    funct3: XAPEX_FUNCT3.CLR,
     rd: 0,
     priorAcc: 2147483647,
     a0: 3,
@@ -55,7 +58,7 @@ const presets: MacPreset[] = [
   {
     label: '3. Preload Bias (mac.set)',
     insn: 'mac.set x10, x1',
-    funct3: 2,
+    funct3: XAPEX_FUNCT3.SET,
     rd: 10,
     priorAcc: 999,
     rs1Scalar: -1024,
@@ -68,7 +71,7 @@ const presets: MacPreset[] = [
   {
     label: '4. Read Back (mac.get)',
     insn: 'mac.get x12',
-    funct3: 3,
+    funct3: XAPEX_FUNCT3.GET,
     rd: 12,
     priorAcc: 930,
     a0: 0,
@@ -80,7 +83,7 @@ const presets: MacPreset[] = [
   {
     label: '5. +Sat Clamp: (−32768)²',
     insn: 'mac.clr x10, x1, x1',
-    funct3: 1,
+    funct3: XAPEX_FUNCT3.CLR,
     rd: 10,
     priorAcc: 0,
     a0: -32768,
@@ -92,7 +95,7 @@ const presets: MacPreset[] = [
   {
     label: '6. −Sat Clamp (INT32_MIN)',
     insn: 'mac x11, x5, x1',
-    funct3: 0,
+    funct3: XAPEX_FUNCT3.MAC,
     rd: 11,
     priorAcc: -2147418112,
     a0: 32767,
@@ -106,26 +109,22 @@ const presets: MacPreset[] = [
 const selectedIdx = ref(0)
 const cur = computed(() => presets[selectedIdx.value])
 
+/** Pack lower and upper signed 16-bit lane values into `0xHHHH_LLLL`. */
 function fmtPacked(lo: number, hi: number): string {
-  const loHex = (lo & 0xffff).toString(16).toUpperCase().padStart(4, '0')
-  const hiHex = (hi & 0xffff).toString(16).toUpperCase().padStart(4, '0')
-  return `0x${hiHex}_${loHex}`
+  return `0x${fmtHexDigits(hi & 0xffff, 4)}_${fmtHexDigits(lo & 0xffff, 4)}`
 }
 
-function fmtHex32(val: number): string {
-  return `0x${(val >>> 0).toString(16).toUpperCase().padStart(8, '0').replace(/(.{4})(.{4})/, '$1_$2')}`
-}
-
+/** Format an integer with locale thousands separators. */
 function fmtNum(n: number): string {
   return n.toLocaleString('en-US')
 }
 
 const trace = computed(() => {
   const c = cur.value
-  const isMac = c.funct3 === 0 || c.funct3 === 1
-  const isClr = c.funct3 === 1
-  const isSet = c.funct3 === 2
-  const isGet = c.funct3 === 3
+  const isMac = c.funct3 === XAPEX_FUNCT3.MAC || c.funct3 === XAPEX_FUNCT3.CLR
+  const isClr = c.funct3 === XAPEX_FUNCT3.CLR
+  const isSet = c.funct3 === XAPEX_FUNCT3.SET
+  const isGet = c.funct3 === XAPEX_FUNCT3.GET
   const p0 = isMac ? c.a0 * c.b0 : 0
   const p1 = isMac ? c.a1 * c.b1 : 0
   const baseAcc = isClr ? 0 : c.priorAcc

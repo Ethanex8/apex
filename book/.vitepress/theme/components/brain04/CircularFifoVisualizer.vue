@@ -6,9 +6,10 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { fmtHexByte } from '../../lib/bitFormat.ts'
 
 const DEPTH = 16
-const slots = ref<(string | null)[]>(Array.from({ length: DEPTH }, (_, i) => (i < 3 ? `0x${(0x41 + i).toString(16).toUpperCase()}` : null)))
+const slots = ref<(string | null)[]>(Array.from({ length: DEPTH }, (_, i) => (i < 3 ? fmtHexByte(0x41 + i) : null)))
 const wrPtr = ref<number>(3)
 const rdPtr = ref<number>(0)
 const count = ref<number>(3)
@@ -18,12 +19,13 @@ const lastNote = ref<string>('Initialized with 3 queued bytes (0x41..0x43).')
 const isEmpty = computed(() => count.value === 0)
 const isFull = computed(() => count.value === DEPTH)
 
+/** Enqueue next byte at `wrPtr` unless FIFO is already full. */
 function pushByte(): void {
   if (isFull.value) {
     lastNote.value = 'Push blocked: FIFO is full (count = 16); incoming byte dropped / overrun.'
     return
   }
-  const tag = `0x${nextByte.value.toString(16).toUpperCase().padStart(2, '0')}`
+  const tag = fmtHexByte(nextByte.value)
   const copy = [...slots.value]
   copy[wrPtr.value] = tag
   slots.value = copy
@@ -33,6 +35,7 @@ function pushByte(): void {
   lastNote.value = `Pushed ${tag}: wr_ptr wrapped to ${wrPtr.value}, count = ${count.value}.`
 }
 
+/** Dequeue oldest byte from `rdPtr` unless FIFO is empty. */
 function popByte(): void {
   if (isEmpty.value) {
     lastNote.value = 'Pop ignored: FIFO is empty (count = 0).'
@@ -47,13 +50,14 @@ function popByte(): void {
   lastNote.value = `Popped ${popped}: rd_ptr wrapped to ${rdPtr.value}, count = ${count.value}.`
 }
 
+/** Execute simultaneous pop (`rdPtr`) and push (`wrPtr`) preserving constant occupancy. */
 function pushAndPop(): void {
   if (isEmpty.value) {
     pushByte()
     return
   }
   const popped = slots.value[rdPtr.value]
-  const tag = `0x${nextByte.value.toString(16).toUpperCase().padStart(2, '0')}`
+  const tag = fmtHexByte(nextByte.value)
   const copy = [...slots.value]
   copy[rdPtr.value] = null
   copy[wrPtr.value] = tag
@@ -64,10 +68,11 @@ function pushAndPop(): void {
   lastNote.value = `Simultaneous pop (${popped}) + push (${tag}): count stays ${count.value}!`
 }
 
+/** Fill remaining empty slots up to `DEPTH` to demonstrate full pointer equality (`wrPtr === rdPtr`). */
 function fillFifo(): void {
   const copy = [...slots.value]
   while (count.value < DEPTH) {
-    const tag = `0x${nextByte.value.toString(16).toUpperCase().padStart(2, '0')}`
+    const tag = fmtHexByte(nextByte.value)
     copy[wrPtr.value] = tag
     wrPtr.value = (wrPtr.value + 1) % DEPTH
     count.value += 1
@@ -77,6 +82,7 @@ function fillFifo(): void {
   lastNote.value = 'Filled to 16 entries: wr_ptr == rd_ptr with count = 16 (FIFO full).'
 }
 
+/** Reset pointers, slots, and byte generator to empty initial state. */
 function resetFifo(): void {
   slots.value = Array.from({ length: DEPTH }, () => null)
   wrPtr.value = 0

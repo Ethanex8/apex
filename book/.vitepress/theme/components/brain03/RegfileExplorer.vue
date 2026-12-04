@@ -6,9 +6,12 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { fmtHex32Underscore as hex32, toU32 } from '../../lib/bitFormat.ts'
 import HwSvgDefs from '../symbols/HwSvgDefs.vue'
 
+/** Subset of RV32I GPR indices exposed inside the interactive register file panel. */
 const WATCHED_REGS = [0, 1, 2, 5, 6] as const
+/** Union of watched register numbers shown in `<RegfileExplorer />`. */
 type WatchedReg = (typeof WATCHED_REGS)[number]
 
 const regBank = ref<Record<WatchedReg, number>>({
@@ -25,19 +28,13 @@ const rd = ref<WatchedReg>(1)
 const we = ref<0 | 1>(1)
 const wdata = ref<number>(0x0000_000b)
 const lastEvent = ref<string>('Ready: pre-edge reads show current stored state.')
-const prevRead1 = ref<number>(0x0000_000a)
-
-function hex32(val: number): string {
-  const u = val >>> 0
-  return `0x${u.toString(16).toUpperCase().padStart(8, '0').replace(/(.{4})(.{4})/, '$1_$2')}`
-}
 
 const rdata1 = computed(() => (rs1.value === 0 ? 0 : regBank.value[rs1.value]))
 const rdata2 = computed(() => (rs2.value === 0 ? 0 : regBank.value[rs2.value]))
 const writeActive = computed(() => we.value === 1 && rd.value !== 0)
 
+/** Commit a synchronous rising-edge write to `rd` when `we === 1` and `rd !== 0`. */
 function tickEdge(): void {
-  prevRead1.value = rdata1.value
   if (we.value === 0) {
     lastEvent.value = `posedge clk: we=0 held x${rd.value} unchanged at ${hex32(regBank.value[rd.value])}.`
     return
@@ -47,10 +44,11 @@ function tickEdge(): void {
     return
   }
   const before = regBank.value[rd.value]
-  regBank.value = { ...regBank.value, [rd.value]: wdata.value >>> 0 }
+  regBank.value = { ...regBank.value, [rd.value]: toU32(wdata.value) }
   lastEvent.value = `posedge clk: x${rd.value} updated ${hex32(before)} -> ${hex32(wdata.value)}.`
 }
 
+/** Load one of the four textbook read/write/x0-guard scenarios into control inputs. */
 function loadPreset(kind: 'addi' | 'x0' | 'dual' | 'we0'): void {
   regBank.value = {
     0: 0x0000_0000,
@@ -88,7 +86,6 @@ function loadPreset(kind: 'addi' | 'x0' | 'dual' | 'we0'): void {
     wdata.value = 0xbad0_0000
     lastEvent.value = 'Write gated off (we=0): rising edge leaves x5 untouched.'
   }
-  prevRead1.value = rdata1.value
 }
 </script>
 

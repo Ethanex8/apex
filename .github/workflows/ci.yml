@@ -46,8 +46,12 @@ jobs:
           book-base: /${{ github.event.repository.name }}/
           ref-name: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.ref_name }}
 
-      - name: Run PR inline review TypeScript unit tests
-        run: node --test book/.vitepress/theme/review/review.test.mts
+      - name: Run VitePress TypeScript unit tests (review, plugins & hardware libs)
+        run: >
+          node --test
+          book/.vitepress/theme/review/review.test.mts
+          book/.vitepress/plugins/plugins.test.mts
+          book/.vitepress/theme/lib/hardwareLib.test.mts
 
       - name: Run headless Chromium visual, Mermaid SVG, and contrast gate
         run: |

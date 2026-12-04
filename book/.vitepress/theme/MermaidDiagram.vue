@@ -1,6 +1,16 @@
 <script setup lang="ts">
+/**
+ * Purpose: Client-only Mermaid diagram renderer reacting to dark/light theme toggles and prop changes.
+ * Usage: Emitted by `lineTransclusionPlugin` for ```mermaid fenced blocks as `<MermaidDiagram code="..." />`.
+ * Invariants: Sequence tokens cancel superseded or unmounted async renders so stale SVGs never overwrite newer frames.
+ */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useData } from 'vitepress'
+
+const MERMAID_FONT_FAMILY =
+  'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'
+
+let nextDiagramSeq = 0
 
 const props = defineProps<{
   code: string
@@ -12,20 +22,26 @@ const effectiveDark = computed(() => isDark.value || isHtmlDark.value)
 const svgHtml = ref<string>('')
 const errorMsg = ref<string>('')
 let classObserver: MutationObserver | null = null
+let activeRenderSeq = 0
+let isUnmounted = false
 
-async function renderChart() {
-  if (typeof window === 'undefined') return
+/** Lazy-load Mermaid on client, apply active theme variables, and render SVG safely with sequence cancellation. */
+async function renderChart(): Promise<void> {
+  if (typeof window === 'undefined' || isUnmounted) return
+  const renderSeq = ++activeRenderSeq
   try {
+    // Lazy-load Mermaid on the client only so SSR/Node test imports remain lightweight.
     const mermaidMod = await import('mermaid')
+    if (isUnmounted || renderSeq !== activeRenderSeq) return
     const mermaid = mermaidMod.default
     mermaid.initialize({
       startOnLoad: false,
       theme: effectiveDark.value ? 'dark' : 'neutral',
       securityLevel: 'strict',
-      fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+      fontFamily: MERMAID_FONT_FAMILY,
       themeVariables: {
         fontSize: '14px',
-        fontFamily: 'Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+        fontFamily: MERMAID_FONT_FAMILY,
       },
       flowchart: {
         useMaxWidth: true,
@@ -46,11 +62,13 @@ async function renderChart() {
       },
     })
     const decoded = decodeURIComponent(props.code)
-    const id = `mermaid-${Math.random().toString(36).slice(2, 10)}`
+    const id = `mermaid-${++nextDiagramSeq}`
     const { svg } = await mermaid.render(id, decoded)
+    if (isUnmounted || renderSeq !== activeRenderSeq) return
     svgHtml.value = svg
     errorMsg.value = ''
   } catch (err) {
+    if (isUnmounted || renderSeq !== activeRenderSeq) return
     errorMsg.value = err instanceof Error ? err.message : String(err)
   }
 }
@@ -65,11 +83,12 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  isUnmounted = true
   classObserver?.disconnect()
   classObserver = null
 })
 
-watch(effectiveDark, () => {
+watch([effectiveDark, () => props.code], () => {
   renderChart()
 })
 </script>

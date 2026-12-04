@@ -1,22 +1,15 @@
+/**
+ * Purpose: Markdown-it plugin resolving inline repo code links and published textbook cross-links inside compiled pages.
+ * Usage: Registered in `book/.vitepress/config.mts` via `repoCodeLinksPlugin(md, REPO_ROOT)`.
+ * Invariants: Maps published textbook pages via `mapRepoPathToBookRoute`; non-book repository files (including excluded `systems/<sys>/README.md`) link to GitHub blob URLs on the active branch.
+ */
 import fs from 'node:fs'
 import path from 'node:path'
 import type MarkdownIt from 'markdown-it'
+import { GITHUB_REPO_URL, mapRepoPathToBookRoute } from '../bookRoutes.mts'
 
 const GITHUB_REF = process.env.GITHUB_REF_NAME || 'main'
-const GITHUB_BLOB_BASE = `https://github.com/Ethanex8/apex/blob/${GITHUB_REF}`
-
-function mapRepoPathToBookRoute(repoRel: string): string | null {
-  if (repoRel === 'book/index.md') return '/'
-  if (repoRel === 'VISION.md') return '/vision'
-
-  const sysReadme = repoRel.match(/^systems\/([a-z0-9_-]+)\/README\.md$/)
-  if (sysReadme) return `/${sysReadme[1]}/`
-
-  const sysChapter = repoRel.match(/^systems\/([a-z0-9_-]+)\/chapters\/([^/]+)\.md$/)
-  if (sysChapter) return `/${sysChapter[1]}/${sysChapter[2]}`
-
-  return null
-}
+const GITHUB_BLOB_BASE = `${GITHUB_REPO_URL}/blob/${GITHUB_REF}`
 
 /**
  * Rewrites relative links inside Markdown chapters and system READMEs:

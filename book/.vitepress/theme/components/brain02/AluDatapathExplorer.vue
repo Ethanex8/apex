@@ -6,37 +6,25 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import {
+  ALU_CONTROL_TABLE,
+  ALU_OP,
+  type AluControlMeta,
+  evalAdderSubtractor33,
+  evalAlu32,
+} from '../../lib/alu32.ts'
+import { fmtHex32Underscore as hex32 } from '../../lib/bitFormat.ts'
 import HwSvgDefs from '../symbols/HwSvgDefs.vue'
 import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
-type UnitKind = 'adder' | 'shifter' | 'logic' | 'reserved'
-
-interface AluOpMeta {
-  code: number
-  codeBin: string
-  name: string
-  unit: UnitKind
-}
-
-const OPS: AluOpMeta[] = [
-  { code: 0b0000, codeBin: "4'b0000", name: 'ADD', unit: 'adder' },
-  { code: 0b1000, codeBin: "4'b1000", name: 'SUB', unit: 'adder' },
-  { code: 0b0010, codeBin: "4'b0010", name: 'SLT', unit: 'adder' },
-  { code: 0b0011, codeBin: "4'b0011", name: 'SLTU', unit: 'adder' },
-  { code: 0b0001, codeBin: "4'b0001", name: 'SLL', unit: 'shifter' },
-  { code: 0b0101, codeBin: "4'b0101", name: 'SRL', unit: 'shifter' },
-  { code: 0b1101, codeBin: "4'b1101", name: 'SRA', unit: 'shifter' },
-  { code: 0b0100, codeBin: "4'b0100", name: 'XOR', unit: 'logic' },
-  { code: 0b0110, codeBin: "4'b0110", name: 'OR', unit: 'logic' },
-  { code: 0b0111, codeBin: "4'b0111", name: 'AND', unit: 'logic' },
-  { code: 0b1111, codeBin: "4'b1111", name: 'RESERVED', unit: 'reserved' },
-]
-
+/** Preset 32-bit operand pair exercising carry, overflow, shift sign-fill, and masks. */
 interface OperandPreset {
   label: string
   a: number
   b: number
 }
+
+const OPS = ALU_CONTROL_TABLE
 
 const OPERAND_PRESETS: OperandPreset[] = [
   { label: 'Carry Wrap (0xFFFF_FFFF, 1)', a: 0xffff_ffff, b: 1 },
@@ -49,59 +37,33 @@ const OPERAND_PRESETS: OperandPreset[] = [
 const selectedOpIdx = ref<number>(0)
 const selectedOperandIdx = ref<number>(0)
 
-const activeOp = computed<AluOpMeta>(() => OPS[selectedOpIdx.value])
+const activeOp = computed<AluControlMeta>(() => OPS[selectedOpIdx.value])
 const activeOperands = computed<OperandPreset>(() => OPERAND_PRESETS[selectedOperandIdx.value])
 
-function hex32(val: number): string {
-  const u = val >>> 0
-  return `0x${u.toString(16).toUpperCase().padStart(8, '0').replace(/(.{4})(.{4})/, '$1_$2')}`
-}
-
 const evaluated = computed(() => {
-  const a = activeOperands.value.a >>> 0
-  const b = activeOperands.value.b >>> 0
-  const code = activeOp.value.code
-  const shamt = b & 0x1f
+  const { a, b } = activeOperands.value
+  const opName = activeOp.value.name
+  const isSub = opName === ALU_OP.SUB || opName === ALU_OP.SLT || opName === ALU_OP.SLTU
+  const adder = evalAdderSubtractor33(a, b, isSub)
 
-  const isSub = code === 0b1000 || code === 0b0010 || code === 0b0011
-  const bEff = isSub ? (~b) >>> 0 : b
-  const sum33 = BigInt(a) + BigInt(bEff) + (isSub ? 1n : 0n)
-  const sum = Number(sum33 & 0xffff_ffffn)
-  const carryOut = Number((sum33 >> 32n) & 1n)
-  const aMsb = (a >>> 31) & 1
-  const bMsb = (b >>> 31) & 1
-  const nFlag = (sum >>> 31) & 1
-  const vFlag = (aMsb ^ bMsb) & (nFlag ^ aMsb)
-  const ltSigned = nFlag ^ vFlag
-  const ltUnsigned = carryOut ^ 1
+  const shiftOp =
+    opName === ALU_OP.SLL || opName === ALU_OP.SRL || opName === ALU_OP.SRA ? opName : ALU_OP.SRL
+  const logicOp =
+    opName === ALU_OP.XOR || opName === ALU_OP.OR || opName === ALU_OP.AND ? opName : ALU_OP.AND
 
-  const shiftVal =
-    code === 0b0001
-      ? (a << shamt) >>> 0
-      : code === 0b1101
-        ? ((a | 0) >> shamt) >>> 0
-        : a >>> shamt
-
-  const logicVal =
-    code === 0b0100 ? (a ^ b) >>> 0 : code === 0b0110 ? (a | b) >>> 0 : (a & b) >>> 0
-
-  let result = 0
-  if (code === 0b0000 || code === 0b1000) result = sum
-  else if (code === 0b0010) result = ltSigned
-  else if (code === 0b0011) result = ltUnsigned
-  else if (code === 0b0001 || code === 0b0101 || code === 0b1101) result = shiftVal
-  else if (code === 0b0100 || code === 0b0110 || code === 0b0111) result = logicVal
-  else result = 0
+  const shiftEval = evalAlu32(shiftOp, a, b)
+  const logicEval = evalAlu32(logicOp, a, b)
+  const result = opName === 'RESERVED' ? 0 : evalAlu32(opName, a, b).result
 
   return {
-    a,
-    b,
-    shamt,
-    sum,
-    ltSigned,
-    ltUnsigned,
-    shiftVal,
-    logicVal,
+    a: adder.aU,
+    b: adder.bU,
+    shamt: shiftEval.shamt,
+    sum: adder.sum32,
+    ltSigned: adder.ltSigned ? 1 : 0,
+    ltUnsigned: adder.ltUnsigned ? 1 : 0,
+    shiftVal: shiftEval.result,
+    logicVal: logicEval.result,
     result,
     zero: result === 0 ? 1 : 0,
   }
@@ -248,7 +210,7 @@ const evaluated = computed(() => {
           sum={{ hex32(evaluated.sum) }}
         </text>
         <text x="310" y="72" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
-          <template v-if="activeOp.code === 0b1000 || activeOp.code === 0b0010 || activeOp.code === 0b0011">
+          <template v-if="activeOp.name === ALU_OP.SUB || activeOp.name === ALU_OP.SLT || activeOp.name === ALU_OP.SLTU">
             lt_s={{ evaluated.ltSigned }} · lt_u={{ evaluated.ltUnsigned }}
           </template>
           <template v-else>

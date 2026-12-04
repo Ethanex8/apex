@@ -8,14 +8,25 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { fmtBin } from '../../lib/bitFormat.ts'
 import BitToggleRow from '../symbols/BitToggleRow.vue'
 
+/** Supported 8-bit barrel shifter modes. */
 type ShiftOp = 'SLL' | 'SRL' | 'SRA'
 
+/** Interactive byte input preset. */
 interface BytePreset {
   label: string
   val: number
 }
+
+const LANE_DESC = [7, 6, 5, 4, 3, 2, 1, 0]
+const FILL_BUS_Y = 42
+// Upper vacated-lane fill bitmasks when each shift stage (>>1, >>2, >>4) injects fill_bit=1.
+const STAGE0_FILL_MASK = 0x80
+const STAGE1_FILL_MASK = 0xc0
+const STAGE2_FILL_MASK = 0xf0
+const BYTE_MASK = 0xff
 
 const presets: BytePreset[] = [
   { label: '0x03 (0000_0011)', val: 0b0000_0011 },
@@ -27,6 +38,7 @@ const mode = ref<ShiftOp>('SLL')
 const inputByte = ref<number>(presets[0].val)
 const shamt = ref<number>(2)
 
+/** Reverse bit order of an 8-bit value (`bit i -> bit 7-i`) so SLL shares the right-shift core. */
 function reverseBits8(val: number): number {
   let out = 0
   for (let i = 0; i < 8; i++) {
@@ -35,13 +47,51 @@ function reverseBits8(val: number): number {
   return out
 }
 
+/** Format an 8-bit integer as `bbbb_bbbb`. */
 function bin8(val: number): string {
-  const raw = (val & 0xff).toString(2).padStart(8, '0')
+  const raw = fmtBin(val & BYTE_MASK, 8)
   return `${raw.slice(0, 4)}_${raw.slice(4)}`
 }
 
+/** Map 0-indexed lane bit (`7..0`) to vertical SVG wire y-coordinate. */
 function laneY(bitIdx: number): number {
   return 68 + (7 - bitIdx) * 24
+}
+
+/** Compute per-lane SVG wire coordinates for one power-of-two shift stage (`>>dist`). */
+function buildStageWires(activeBit: number, dist: number, srcWord: number, fillBit: number) {
+  return LANE_DESC.map((destBit) => {
+    if (!activeBit) {
+      return {
+        destBit,
+        srcY: laneY(destBit),
+        destY: laneY(destBit),
+        isFill: false,
+        bitVal: (srcWord >> destBit) & 1,
+      }
+    }
+    const srcBit = destBit + dist
+    if (srcBit < 8) {
+      return {
+        destBit,
+        srcY: laneY(srcBit),
+        destY: laneY(destBit),
+        isFill: false,
+        bitVal: (srcWord >> srcBit) & 1,
+      }
+    }
+    return { destBit, srcY: FILL_BUS_Y, destY: laneY(destBit), isFill: true, bitVal: fillBit }
+  })
+}
+
+/** Compute bit-reversal wiring (straight passthrough for right shifts, symmetric flip for SLL). */
+function buildReverseWires(word: number, isLeft: boolean) {
+  return LANE_DESC.map((bit) => ({
+    srcBit: bit,
+    srcY: laneY(bit),
+    destY: laneY(isLeft ? 7 - bit : bit),
+    bitVal: (word >> bit) & 1,
+  }))
 }
 
 const trace = computed(() => {
@@ -54,46 +104,10 @@ const trace = computed(() => {
   const b1 = (shamt.value >> 1) & 1
   const b2 = (shamt.value >> 2) & 1
 
-  const fill1 = fillBit ? 0x80 : 0x00
-  const fill2 = fillBit ? 0xc0 : 0x00
-  const fill4 = fillBit ? 0xf0 : 0x00
-
-  const s0 = b0 ? ((shiftIn >> 1) | fill1) & 0xff : shiftIn
-  const s1 = b1 ? ((s0 >> 2) | fill2) & 0xff : s0
-  const s2 = b2 ? ((s1 >> 4) | fill4) & 0xff : s1
+  const s0 = b0 ? ((shiftIn >> 1) | (fillBit ? STAGE0_FILL_MASK : 0)) & BYTE_MASK : shiftIn
+  const s1 = b1 ? ((s0 >> 2) | (fillBit ? STAGE1_FILL_MASK : 0)) & BYTE_MASK : s0
+  const s2 = b2 ? ((s1 >> 4) | (fillBit ? STAGE2_FILL_MASK : 0)) & BYTE_MASK : s1
   const shiftOut = isLeft ? reverseBits8(s2) : s2
-
-  const lanes = [7, 6, 5, 4, 3, 2, 1, 0]
-
-  const buildStageWires = (activeBit: number, dist: number, srcWord: number) =>
-    lanes.map((destBit) => {
-      if (!activeBit) {
-        return {
-          destBit,
-          srcY: laneY(destBit),
-          destY: laneY(destBit),
-          isFill: false,
-          bitVal: (srcWord >> destBit) & 1,
-        }
-      }
-      const srcBit = destBit + dist
-      if (srcBit < 8) {
-        return {
-          destBit,
-          srcY: laneY(srcBit),
-          destY: laneY(destBit),
-          isFill: false,
-          bitVal: (srcWord >> srcBit) & 1,
-        }
-      }
-      return {
-        destBit,
-        srcY: 42,
-        destY: laneY(destBit),
-        isFill: true,
-        bitVal: fillBit,
-      }
-    })
 
   return {
     isLeft,
@@ -107,22 +121,12 @@ const trace = computed(() => {
     s1,
     s2,
     shiftOut,
-    lanes,
-    revWires: lanes.map((bit) => ({
-      srcBit: bit,
-      srcY: laneY(bit),
-      destY: laneY(isLeft ? 7 - bit : bit),
-      bitVal: (inputByte.value >> bit) & 1,
-    })),
-    unrevWires: lanes.map((bit) => ({
-      srcBit: bit,
-      srcY: laneY(bit),
-      destY: laneY(isLeft ? 7 - bit : bit),
-      bitVal: (s2 >> bit) & 1,
-    })),
-    stage0Wires: buildStageWires(b0, 1, shiftIn),
-    stage1Wires: buildStageWires(b1, 2, s0),
-    stage2Wires: buildStageWires(b2, 4, s1),
+    lanes: LANE_DESC,
+    revWires: buildReverseWires(inputByte.value, isLeft),
+    unrevWires: buildReverseWires(s2, isLeft),
+    stage0Wires: buildStageWires(b0, 1, shiftIn, fillBit),
+    stage1Wires: buildStageWires(b1, 2, s0, fillBit),
+    stage2Wires: buildStageWires(b2, 4, s1, fillBit),
   }
 })
 </script>

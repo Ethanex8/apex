@@ -6,11 +6,15 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { evalAdderSubtractor33 } from '../../lib/alu32.ts'
+import { fmtHex32Underscore as hex32, toI32 as toSigned32 } from '../../lib/bitFormat.ts'
 import HwSvgDefs from '../symbols/HwSvgDefs.vue'
 import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
+/** Active comparator/subtractor output mode shown in the datapath MUX. */
 type CmpMode = 'SLT' | 'SLTU' | 'SUB'
 
+/** Preset operand pair demonstrating signed overflow vs. unsigned borrow behavior. */
 interface CmpPreset {
   label: string
   a: number
@@ -56,42 +60,22 @@ const mode = ref<CmpMode>('SLT')
 
 const activePreset = computed<CmpPreset>(() => presets[selectedPresetIdx.value])
 
-function hex32(val: number): string {
-  const u = val >>> 0
-  return `0x${u.toString(16).toUpperCase().padStart(8, '0').replace(/(.{4})(.{4})/, '$1_$2')}`
-}
-
-function toSigned32(val: number): number {
-  return val | 0
-}
-
 const evalState = computed(() => {
-  const a = activePreset.value.a >>> 0
-  const b = activePreset.value.b >>> 0
-  const bInv = (~b) >>> 0
-  // Keep exact 33rd carry-out bit without 32-bit JS truncation.
-  const sum33 = BigInt(a) + BigInt(bInv) + 1n
-  const sum = Number(sum33 & 0xffff_ffffn)
-  const carryOut = Number((sum33 >> 32n) & 1n)
-  const aMsb = (a >>> 31) & 1
-  const bMsb = (b >>> 31) & 1
-  const nFlag = (sum >>> 31) & 1
-  const vFlag = (aMsb ^ bMsb) & (nFlag ^ aMsb)
-  const ltSigned = nFlag ^ vFlag
-  const ltUnsigned = carryOut ^ 1
-  const result = mode.value === 'SLT' ? ltSigned : mode.value === 'SLTU' ? ltUnsigned : sum
-  const zero = result === 0 ? 1 : 0
+  const res = evalAdderSubtractor33(activePreset.value.a, activePreset.value.b, true)
+  const ltSigned = res.ltSigned ? 1 : 0
+  const ltUnsigned = res.ltUnsigned ? 1 : 0
+  const result = mode.value === 'SLT' ? ltSigned : mode.value === 'SLTU' ? ltUnsigned : res.sum32
   return {
-    a,
-    b,
-    sum,
-    carryOut,
-    nFlag,
-    vFlag,
+    a: res.aU,
+    b: res.bU,
+    sum: res.sum32,
+    carryOut: res.carryOut,
+    nFlag: res.signSum,
+    vFlag: res.vFlag,
     ltSigned,
     ltUnsigned,
     result,
-    zero,
+    zero: result === 0 ? 1 : 0,
   }
 })
 </script>
