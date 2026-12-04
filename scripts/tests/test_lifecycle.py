@@ -27,6 +27,8 @@ import step
 import sync_book
 import yaml
 
+from tests.conftest import write_text
+
 
 def _sample_book() -> dict:
     """Return a valid two-part, two-chapter book manifest covering `alpha-01` and `beta-01`."""
@@ -143,7 +145,7 @@ def _patch_tmp_repo(tmp_path: Path, mp: pytest.MonkeyPatch, data: dict) -> Path:
 
 
 def test_validate_roadmap_dag_and_yaml_loader(tmp_path: Path) -> None:
-    """Verify valid roadmaps pass, DAG cycles/self/unknown deps fail, and `_load_roadmap` guards bad YAML."""
+    """Verify valid roadmaps pass, DAG cycles/self/unknown deps fail, and `load_roadmap` guards bad YAML."""
     data = _sample_roadmap()
     assert build.validate_roadmap(data) == []
 
@@ -160,15 +162,15 @@ def test_validate_roadmap_dag_and_yaml_loader(tmp_path: Path) -> None:
     assert "Unknown dependency 'ghost'" in "\n".join(build.validate_roadmap(unk_dep))
 
     with pytest.raises(ValueError, match="not found"):
-        build._load_roadmap(tmp_path / "missing.yaml")
+        build.load_roadmap(tmp_path / "missing.yaml")
     bad_yaml = tmp_path / "bad.yaml"
     bad_yaml.write_text("systems: [unclosed\n", encoding="utf-8")
     with pytest.raises(ValueError, match="Failed to parse"):
-        build._load_roadmap(bad_yaml)
+        build.load_roadmap(bad_yaml)
     scalar_yaml = tmp_path / "scalar.yaml"
     scalar_yaml.write_text("- just\n- a\n- list\n", encoding="utf-8")
     with pytest.raises(ValueError, match="must be a YAML mapping"):
-        build._load_roadmap(scalar_yaml)
+        build.load_roadmap(scalar_yaml)
 
 
 def test_validate_roadmap_system_and_phase_errors() -> None:
@@ -235,6 +237,8 @@ def test_validate_roadmap_step_and_type_errors() -> None:
         "Invalid approved_date 'not-a-date'",
         "Step numbers must be sequential",
         "Couch step 'verification' must start with",
+        "expected one of ['bench', 'couch']",
+        "expected one of ['approved', 'in_review', 'pending']",
     ):
         assert expected in joined
 
@@ -243,10 +247,10 @@ def test_metrics_badges_and_dynamic_markdown_rendering() -> None:
     """Verify progress bars, badge errors, active/completed queues, and dynamic step counts."""
     assert build.render_progress_bar(50.0, width=10) == "█████░░░░░"
     assert build.status_badge("in_review") == "🔍 In Review"
-    with pytest.raises(ValueError, match="Invalid step status"):
+    with pytest.raises(ValueError, match=r"Invalid step status.*'approved', 'in_review', 'pending'"):
         build.status_badge("unknown")
     assert build.mode_badge("couch") == "🛋️ Couch"
-    with pytest.raises(ValueError, match="Invalid step mode"):
+    with pytest.raises(ValueError, match=r"Invalid step mode.*'bench', 'couch'"):
         build.mode_badge("teleport")
 
     data = _sample_roadmap()
@@ -310,7 +314,7 @@ def test_build_main_modes_and_invariant_order(
 
 def test_validate_book_outline_top_and_part_errors() -> None:
     """Verify Roman numerals, top-level book validation, and part schema error reporting."""
-    assert [build._int_to_roman(n) for n in (1, 4, 5, 9, 10)] == ["I", "IV", "V", "IX", "X"]
+    assert [build.int_to_roman(n) for n in (1, 4, 5, 9, 10)] == ["I", "IV", "V", "IX", "X"]
 
     no_book = _sample_roadmap()
     no_book["book"] = "bad"
@@ -463,3 +467,32 @@ def test_step_cli_reset_completion_and_atomic_rollback(
         mutated["steps"][0]["title"] = "Should roll back"
         assert step.save_and_rebuild(mutated) == 1
         assert yaml_path.read_text(encoding="utf-8") == before
+
+
+def test_build_notation_appendices_and_stale_rules(tmp_path: Path) -> None:
+    """Verify notation rendering, appendix duplicate/system checks, and stale audited_rules warnings."""
+    not_yaml = write_text(
+        tmp_path / "docs" / "notation.yaml",
+        "title: Book Notation\nsymbols:\n  - symbol: '\\land'\n    code_form: '&'\n    meaning: AND\n    introduced_in: ch-01\nprose_terms:\n  - ISA\n",
+    )
+    assert "| $\\land$ | `&` | AND | `ch-01` |" in build.render_notation_md(not_yaml)
+    bad_book = {
+        "book": {
+            "parts": [],
+            "appendices": [
+                {"id": "app-1", "system": "ghost", "title": "", "path": ""},
+                {"id": "app-1", "system": "brain", "title": "Ref", "path": "ref.md"},
+            ],
+        }
+    }
+    app_errs: list[str] = []
+    build.validate_book_appendices(bad_book["book"], {"brain": {}}, app_errs)
+    assert any("Unknown appendix system" in e for e in app_errs)
+    assert any("duplicate appendix id" in e.lower() for e in app_errs)
+
+    write_text(tmp_path / "systems" / "brain" / "chapters" / "01_first.md", "# First\n")
+    stale_data = {
+        "book": {"parts": [{"system": "brain", "chapters": [{"id": "ch-01", "slug": "01_first", "audited_rules": "00000000"}]}]}
+    }
+    assert len(build.collect_stale_chapter_warnings(stale_data, tmp_path)) == 1
+

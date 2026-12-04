@@ -212,6 +212,8 @@ def test_build_review_plan_edge_cases_and_cli(
     giant_plan = build_review_plan.build_review_plan(chap, root_dir=tmp_path, target_lines=10)
     assert len(giant_plan.shards) == 2
     monkeypatch.setattr(build_review_plan, "ROOT_DIR", tmp_path)
+    default_root_plan = build_review_plan.build_review_plan(chap)
+    assert default_root_plan.chapter == "chap.md"
     assert build_review_plan.main(["--chapter", str(chap), "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["slug"] == "chap"
     assert build_review_plan.main(["--chapter", str(chap)]) == 0

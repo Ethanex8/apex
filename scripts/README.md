@@ -31,9 +31,9 @@ All automation under `scripts/` keeps CLI interfaces CWD-independent. Scripts ma
 
 ## Internal Libraries
 
-| Script | Deps | Purpose |
+| Module / Package | Deps | Purpose |
 | :--- | :---: | :--- |
-| [`_common.py`](_common.py) | stdlib | Shared root discovery, `roadmap.yaml` outline parser, Markdown fence/math scanner, YAML frontmatter splitter, `git`/`gh` wrappers, and CLI error/JSON helpers. |
-| [`code_anchors.py`](code_anchors.py) | stdlib | AST- and parser-based 1-indexed `(start, end)` symbol/span resolver for Python, SystemVerilog, C/H/Assembly, and Shell; powers `sync_book.py` and `check_book.py`. |
+| [`lib/`](lib/) | stdlib (`pyyaml` in `roadmap_build`) | Shared scoped enums, canonical paths, Markdown/frontmatter scanners, stdlib `roadmap.yaml` parser, `git`/`gh` wrappers, CLI helpers, plus `anchors/`, `book_lint/`, `book_sync.py`, `chapter_index/`, `code_lint/`, `feedback/`, `review_plan/`, `roadmap_build/`, and `visual_lint/` submodules. |
+| [`code_anchors.py`](code_anchors.py) | stdlib | Thin public re-export facade over [`lib/anchors/`](lib/anchors/) for 1-indexed `(start, end)` symbol/span resolution. |
 
 Unit tests live in [`scripts/tests/`](tests/) and run via `uv run --with-requirements requirements-dev.txt pytest`.
