@@ -142,19 +142,14 @@ test('repoCodeLinksPlugin resolves chapter links locally and maps excluded/code 
     return tok.attrGet('href') ?? ''
   }
 
+  const expectedBlobBase = `https://github.com/Ethanex8/apex/blob/${process.env.GITHUB_REF_NAME || 'main'}`
   assert.equal(runHref('./02_alu_and_gates.md'), '/brain/02_alu_and_gates')
-  assert.match(
-    runHref('../README.md#L10'),
-    /^https:\/\/github\.com\/Ethanex8\/apex\/blob\/[^/]+\/systems\/brain\/README\.md#L10$/,
-  )
-  assert.match(
+  assert.equal(runHref('../README.md#L10'), `${expectedBlobBase}/systems/brain/README.md#L10`)
+  assert.equal(
     runHref('../fpga/tang_primer_20k/README.md'),
-    /^https:\/\/github\.com\/Ethanex8\/apex\/blob\/[^/]+\/systems\/brain\/fpga\/tang_primer_20k\/README\.md$/,
+    `${expectedBlobBase}/systems/brain/fpga/tang_primer_20k/README.md`,
   )
-  assert.match(
-    runHref('../sim/oracle.py'),
-    /^https:\/\/github\.com\/Ethanex8\/apex\/blob\/[^/]+\/systems\/brain\/sim\/oracle\.py$/,
-  )
+  assert.equal(runHref('../sim/oracle.py'), `${expectedBlobBase}/systems/brain/sim/oracle.py`)
   assert.equal(runHref('https://example.com'), 'https://example.com')
 })
 
