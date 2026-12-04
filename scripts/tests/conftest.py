@@ -1,8 +1,8 @@
 """Shared fixtures, filesystem builders, git helpers, and `gh` stubs for `scripts/tests/`.
 
 Purpose:
-  Centralize repeated test setup (`write_text`, `init_git_repo`, `FakeGhRunner`,
-  `gql_threads_payload`, `patch_watch_pr_baseline`, and `fake_import_no_playwright`)
+  Centralize repeated test setup (`write_text`, `init_git_repo`, `FakeProc`,
+  `FakeGhRunner`, `gql_threads_payload`, `FakeClock`, and `fake_import_no_playwright`)
   and keep `scripts/` on `sys.path` without per-file path boilerplate.
 
 Usage:
@@ -22,13 +22,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import pytest
-
 SCRIPTS_DIR = Path(__file__).resolve().parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
-
-import watch_pr_feedback  # noqa: E402 — loaded after ensuring scripts/ precedes tests on sys.path
 
 _REAL_IMPORT = builtins.__import__
 
@@ -80,7 +76,9 @@ class FakeProc(subprocess.CompletedProcess[str]):
 class FakeGhRunner:
     """Callable `subprocess.run` stub serving canned `gh` CLI JSON payloads by endpoint suffix."""
 
-    def __init__(self, responses: dict[str, str], *, graphql_payload: str | None = None) -> None:
+    def __init__(
+        self, responses: dict[str, str], *, graphql_payload: str | None = None
+    ) -> None:
         """Store canned endpoint suffix -> stdout JSON payload mapping and optional GraphQL payload."""
         self.responses = responses
         self.graphql_payload = graphql_payload
@@ -119,22 +117,22 @@ def gql_threads_payload(
     })
 
 
-def patch_watch_pr_baseline(
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    state: str = "open",
-    merged: bool = False,
-    merged_at: str | None = None,
-) -> None:
-    """Stub baseline `watch_pr_feedback` dependencies (sleep, repo slug, REST endpoints, PR object)."""
-    monkeypatch.setattr(watch_pr_feedback.time, "sleep", lambda _sec: None)
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "normalize_pr_feedback", lambda _r, _p, **_k: [])
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "fetch_gh_json", lambda _e: [])
-    monkeypatch.setattr(watch_pr_feedback.harvest_feedback, "resolve_repo_slug", lambda r: r or "Ethanex8/apex")
-    pr_obj: dict[str, object] = {"state": state, "merged": merged}
-    if merged_at is not None:
-        pr_obj["merged_at"] = merged_at
-    monkeypatch.setattr(watch_pr_feedback, "fetch_gh_object", lambda _e: pr_obj)
+class FakeClock:
+    """Deterministic monotonic clock and sleep accumulator for watcher interval/timeout tests."""
+
+    def __init__(self, initial_s: float = 0.0) -> None:
+        """Initialize fake monotonic timestamp at `initial_s` with zero sleeps recorded."""
+        self.now = initial_s
+        self.sleeps: list[float] = []
+
+    def monotonic(self) -> float:
+        """Return current synthetic monotonic timestamp in seconds."""
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        """Advance synthetic monotonic clock by `seconds` and record sleep call."""
+        self.sleeps.append(seconds)
+        self.now += seconds
 
 
 def fake_import_no_playwright(name: str, *args: Any, **kwargs: Any) -> Any:

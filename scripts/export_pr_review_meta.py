@@ -23,18 +23,14 @@ import subprocess
 import sys
 from pathlib import Path
 
-from _common import (
-    ROOT_DIR,
-    parse_hunk_new_span,
-    run_git,
-    validate_repo_slug,
-    write_json_output,
-)
+from lib.cli import write_json_output
+from lib.paths import ROOT_DIR
+from lib.vcs import parse_hunk_new_span, run_git, validate_repo_slug
 
 SHA_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 
 
-def _merge_intervals(line_numbers: list[int]) -> list[list[int]]:
+def merge_intervals(line_numbers: list[int]) -> list[list[int]]:
     """Collapse sorted or unsorted 1-indexed line numbers into inclusive `[start, end]` ranges."""
     if not line_numbers:
         return []
@@ -48,7 +44,7 @@ def _merge_intervals(line_numbers: list[int]) -> list[list[int]]:
     return ranges
 
 
-def _extract_new_path(raw_header: str) -> str | None:
+def extract_new_path(raw_header: str) -> str | None:
     """Return normalized repo-relative path from a `+++ b/<path>` diff header, or None for `/dev/null`."""
     cleaned = raw_header.strip()
     if cleaned == "/dev/null":
@@ -70,8 +66,8 @@ def _finalize_file_entry(
     if current_path is None:
         return
     files[current_path] = {
-        "commentable": _merge_intervals(commentable),
-        "added": _merge_intervals(added),
+        "commentable": merge_intervals(commentable),
+        "added": merge_intervals(added),
     }
 
 
@@ -93,7 +89,7 @@ def parse_unified_diff_ranges(diff_text: str) -> dict[str, dict[str, list[list[i
             in_hunk = False
             continue
         if line.startswith("+++ "):
-            current_path = _extract_new_path(line[4:])
+            current_path = extract_new_path(line[4:])
             in_hunk = False
             continue
         if line.startswith("--- ") and not in_hunk:
@@ -111,8 +107,6 @@ def parse_unified_diff_ranges(diff_text: str) -> dict[str, dict[str, list[list[i
         elif line.startswith(" "):
             commentable.append(new_line)
             new_line += 1
-        elif line.startswith(("-", "\\")):
-            continue
 
     _finalize_file_entry(files, current_path, commentable, added)
     return files
@@ -164,7 +158,9 @@ def export_pr_review_meta(
 
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point for writing PR diff hunk metadata JSON."""
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--pr", type=int, required=True, help="Pull request number.")
     parser.add_argument("--repo", required=True, help="GitHub repository slug (owner/repo).")
     parser.add_argument("--base-sha", required=True, help="PR base commit SHA.")
@@ -174,7 +170,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        payload = export_pr_review_meta(args.pr, args.repo, args.base_sha, args.head_sha, args.repo_root)
+        payload = export_pr_review_meta(
+            args.pr, args.repo, args.base_sha, args.head_sha, args.repo_root
+        )
     except (RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

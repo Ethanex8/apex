@@ -27,7 +27,9 @@ from typing import NamedTuple
 
 import build
 import yaml
-from _common import ROOT_DIR, print_error_list
+from lib.cli import print_error_list
+from lib.enums import StepStatus
+from lib.paths import ROOT_DIR
 
 ROADMAP_YAML_PATH = ROOT_DIR / "roadmap.yaml"
 
@@ -140,13 +142,13 @@ def cmd_next(args: argparse.Namespace) -> int:
     candidates = [
         s
         for s in data.get("steps", [])
-        if (not target_sys or s["system"] == target_sys) and s["status"] != "approved"
+        if (not target_sys or s["system"] == target_sys) and s["status"] != StepStatus.APPROVED
     ]
     if not candidates:
         print("All matching steps are approved!")
         return 0
 
-    st = next((s for s in candidates if s["status"] == "in_review"), candidates[0])
+    st = next((s for s in candidates if s["status"] == StepStatus.IN_REVIEW), candidates[0])
     print(f"Step ID         : {st['id']} ({st['mode']}, {st['status']})")
     print(f"System / Phase  : {st['system']} / {st['phase']}")
     if chap_info := find_book_chapter(data, st["id"]):
@@ -175,7 +177,7 @@ def cmd_review(args: argparse.Namespace) -> int:
     if not st:
         print(f"ERROR: Unknown step '{args.step_id}'", file=sys.stderr)
         return 1
-    st["status"] = "in_review"
+    st["status"] = str(StepStatus.IN_REVIEW)
     st["approved_date"] = None
     st["commit"] = None
     if args.pr:
@@ -208,7 +210,7 @@ def cmd_approve(args: argparse.Namespace) -> int:
         print(f"ERROR: Invalid date '{adate}' (expected YYYY-MM-DD)", file=sys.stderr)
         return 1
 
-    st["status"] = "approved"
+    st["status"] = str(StepStatus.APPROVED)
     st["approved_date"] = adate
     if args.commit:
         st["commit"] = args.commit.strip()
@@ -225,7 +227,7 @@ def cmd_reset(args: argparse.Namespace) -> int:
     if not st:
         print(f"ERROR: Unknown step '{args.step_id}'", file=sys.stderr)
         return 1
-    st["status"] = "pending"
+    st["status"] = str(StepStatus.PENDING)
     st["pr_url"] = None
     st["commit"] = None
     st["approved_date"] = None

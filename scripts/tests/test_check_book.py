@@ -20,6 +20,7 @@ from pathlib import Path
 import build
 import check_book
 import pytest
+from lib.book_lint.prose import validate_template_and_budget
 
 from tests.conftest import write_text
 
@@ -464,8 +465,8 @@ def test_mandatory_chapter_template_v1_gate() -> None:
     """Verify real chapters (>40 lines) fail if missing chapter-template: v1 while <=40-line stubs stay exempt."""
     long_lines = ["# Chapter 9 Test", "", "Short sentence.", ""] + [f"Line {idx} text." for idx in range(42)]
     errs_long: list[str] = []
-    check_book._validate_template_and_budget(long_lines, Path("systems/brain/chapters/09_test.md"), errs_long, [], False)
+    validate_template_and_budget(long_lines, Path("systems/brain/chapters/09_test.md"), errs_long, [], False)
     assert any("Missing required '<!-- chapter-template: v1 -->'" in e for e in errs_long)
     errs_short: list[str] = []
-    check_book._validate_template_and_budget(["# Short Test", "", "Short sentence."], Path("systems/brain/chapters/09_stub.md"), errs_short, [], False)
+    validate_template_and_budget(["# Short Test", "", "Short sentence."], Path("systems/brain/chapters/09_stub.md"), errs_short, [], False)
     assert errs_short == []
