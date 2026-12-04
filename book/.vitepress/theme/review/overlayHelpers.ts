@@ -1,6 +1,6 @@
 /**
  * Purpose: Pure routing, draft validation/creation, thread status, and DOM-predicate helpers for `PrReviewOverlay.vue`.
- * Usage: Imported by `PrReviewOverlay.vue` at runtime and tested directly under `node --test` in `review.test.mts`.
+ * Usage: Imported by `PrReviewOverlay.vue` at runtime and tested directly under `node --test` in `layoutAndHelpers.test.mts`.
  * Invariants: All functions are browser-DOM-optional and side-effect-free (no DOM, storage, or network mutations; ID/timestamp helpers sample clock/random); invalid stored drafts fail closed.
  */
 
@@ -22,6 +22,8 @@ export const POPOVER_ABOVE_OFFSET_PX = 8
 export const POPOVER_BELOW_OFFSET_PX = 36
 export const AUTH_REFRESH_COOLDOWN_MS = 15_000
 export const ANON_REFRESH_COOLDOWN_MS = 60_000
+export const PR_SUMMARY_PATH = 'PR Summary'
+export const PR_CONVERSATION_PATH = 'PR Conversation'
 
 const ALLOWED_DRAFT_MODES = new Set<CommentTarget['mode']>(['inline', 'file', 'issue'])
 const ALLOWED_DRAFT_KINDS = new Set<NonNullable<DraftComment['kind']>>(['comment', 'reply', 'resolve'])

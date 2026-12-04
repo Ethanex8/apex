@@ -1,14 +1,19 @@
 /**
  * Purpose: Map browser DOM text selections, blocks, and comment clicks to exact repository source lines.
- * Usage: Imported by PrReviewOverlay.vue and unit tests in review.test.mts.
+ * Usage: Imported by PrReviewOverlay.vue and unit tests in layoutAndHelpers.test.mts.
  * Invariants: Line numbers are 1-based; diff-bounded inline comments clamp cleanly within hunk intervals.
  */
+import { PR_CONVERSATION_PATH, PR_SUMMARY_PATH } from './overlayHelpers.ts'
 import type {
   CommentTarget,
   CommentTargetMode,
   DiffFileMeta,
   LineInterval,
 } from './types.ts'
+
+const DEFAULT_QUOTE_MAX_CHARS = 180
+const SECTION_TITLE_MAX_CHARS = 90
+const BLOCK_QUOTE_MAX_CHARS = 120
 
 /** Classified GitHub PR review routing mode and clamped API line bounds. */
 export interface TargetModeClassification {
@@ -17,6 +22,27 @@ export interface TargetModeClassification {
   apiLine: number
 }
 
+/** Normalize raw start/end bounds into ordered 1-based inclusive `[start, end]` coordinates. */
+function clampLineSpan(startLine: number, endLine: number): [number, number] {
+  const cleanStart = Number.isFinite(startLine) ? Math.trunc(startLine) : 1
+  const cleanEnd = Number.isFinite(endLine) ? Math.trunc(endLine) : cleanStart
+  const safeStart = Math.max(1, Math.min(cleanStart, cleanEnd))
+  const safeEnd = Math.max(safeStart, cleanStart, cleanEnd)
+  return [safeStart, safeEnd]
+}
+
+/** Parse positive 1-indexed `[srcLine, srcEnd]` bounds from an annotated `[data-src-line]` DOM element. */
+export function parseElementLineSpan(el: {
+  dataset?: { srcLine?: string; srcEnd?: string }
+}): [number, number] | null {
+  const start = Number.parseInt(el.dataset?.srcLine ?? '', 10)
+  if (!Number.isInteger(start) || start < 1) return null
+  const rawEnd = Number.parseInt(el.dataset?.srcEnd ?? String(start), 10)
+  const end = Number.isInteger(rawEnd) && rawEnd >= start ? rawEnd : start
+  return [start, end]
+}
+
+/** Return the first interval containing `line`, or `null` when none covers it. */
 function findIntervalContaining(
   intervals: LineInterval[],
   line: number,
@@ -39,10 +65,7 @@ export function classifyTargetMode(
   endLine: number,
   files: Record<string, DiffFileMeta>,
 ): TargetModeClassification {
-  const cleanStart = Number.isFinite(startLine) ? startLine : 1
-  const cleanEnd = Number.isFinite(endLine) ? endLine : cleanStart
-  const safeStart = Math.max(1, Math.min(cleanStart, cleanEnd))
-  const safeEnd = Math.max(safeStart, cleanStart, cleanEnd)
+  const [safeStart, safeEnd] = clampLineSpan(startLine, endLine)
   const fileMeta = files[path]
   if (!fileMeta) {
     return { mode: 'issue', apiStartLine: safeStart, apiLine: safeEnd }
@@ -91,23 +114,22 @@ export function isRangeInAddedDiff(
 ): boolean {
   const fileMeta = files[path]
   if (!fileMeta) return false
-  const cleanStart = Number.isFinite(startLine) ? startLine : 1
-  const cleanEnd = Number.isFinite(endLine) ? endLine : cleanStart
-  const safeStart = Math.max(1, Math.min(cleanStart, cleanEnd))
-  const safeEnd = Math.max(safeStart, cleanStart, cleanEnd)
+  const [safeStart, safeEnd] = clampLineSpan(startLine, endLine)
   for (const [aStart, aEnd] of fileMeta.added) {
     if (safeStart <= aEnd && safeEnd >= aStart) return true
   }
   return false
 }
 
-export function normalizeQuote(raw: string, maxLen = 180): string {
+/** Collapse whitespace and truncate `raw` with an ellipsis at `maxLen` characters. */
+export function normalizeQuote(raw: string, maxLen = DEFAULT_QUOTE_MAX_CHARS): string {
   if (maxLen <= 0) return ''
   const compact = raw.replace(/\s+/g, ' ').trim()
   if (compact.length <= maxLen) return compact
   return `${compact.slice(0, maxLen - 1).trimEnd()}…`
 }
 
+/** Walk ancestors inside `docRoot` to find the nearest enclosing `[data-src-line]` block outside overlay controls. */
 function findEnclosingSourceBlock(
   node: Node | null,
   docRoot: Element,
@@ -123,6 +145,7 @@ function findEnclosingSourceBlock(
   return null
 }
 
+/** Return the normalized text of the closest preceding Markdown heading inside `docRoot`. */
 function findSectionTitle(blockEl: HTMLElement, docRoot: Element): string {
   const headings = Array.from(docRoot.querySelectorAll('h1, h2, h3, h4')).filter(
     (h) => !h.closest('.apex-review-ui'),
@@ -135,7 +158,7 @@ function findSectionTitle(blockEl: HTMLElement, docRoot: Element): string {
       (pos & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 ||
       (pos & Node.DOCUMENT_POSITION_CONTAINS) !== 0
     ) {
-      latest = normalizeQuote(h.textContent?.replace(/\u200b/g, '') ?? '', 90)
+      latest = normalizeQuote(h.textContent?.replace(/\u200b/g, '') ?? '', SECTION_TITLE_MAX_CHARS)
     } else {
       break
     }
@@ -143,6 +166,7 @@ function findSectionTitle(blockEl: HTMLElement, docRoot: Element): string {
   return latest
 }
 
+/** Resolve the exact 1-based source line at `(container, offset)` using embedded `<wbr data-apex-line>` markers. */
 function resolveLineAtBoundary(
   blockEl: HTMLElement,
   container: Node,
@@ -163,7 +187,7 @@ function resolveLineAtBoundary(
   let matched = fallbackLine
   for (const wbr of wbrs) {
     const lineAttr = Number.parseInt(wbr.getAttribute('data-apex-line') ?? '', 10)
-    if (Number.isNaN(lineAttr)) continue
+    if (!Number.isInteger(lineAttr) || lineAttr < 1) continue
     try {
       // comparePoint returns <= 0 when `wbr` appears at or before the caret point.
       if (pointRange.comparePoint(wbr, 0) <= 0) {
@@ -178,6 +202,7 @@ function resolveLineAtBoundary(
   return matched
 }
 
+/** Extract cleaned human-readable text from a DOM `Range`, stripping assistive MathML and overlay controls. */
 function extractRangeQuote(range: Range): string {
   const frag = range.cloneContents()
   const scratch = document.createElement('div')
@@ -189,6 +214,7 @@ function extractRangeQuote(range: Range): string {
   return normalizeQuote((scratch.textContent ?? '').replace(/\u200b/g, ''))
 }
 
+/** Classify an annotated DOM block into a reviewer-friendly category badge label. */
 export function detectBlockKind(blockEl: HTMLElement): string {
   if (blockEl.classList.contains('apex-review-widget')) return 'Interactive Widget'
   if (blockEl.classList.contains('apex-review-math')) return 'Equation'
@@ -230,14 +256,10 @@ export function resolveSelectionTarget(
     endBlock = startBlock
   }
 
-  const startBase = Number.parseInt(startBlock.dataset.srcLine ?? '', 10)
-  if (Number.isNaN(startBase)) return null
-  const parsedStartEnd = Number.parseInt(startBlock.dataset.srcEnd ?? String(startBase), 10)
-  const startBlockEnd = Number.isNaN(parsedStartEnd) ? startBase : Math.max(startBase, parsedStartEnd)
-  const parsedEndBase = Number.parseInt(endBlock.dataset.srcLine ?? String(startBase), 10)
-  const endBase = Number.isNaN(parsedEndBase) ? startBase : parsedEndBase
-  const parsedEndEnd = Number.parseInt(endBlock.dataset.srcEnd ?? String(endBase), 10)
-  const endBlockEnd = Number.isNaN(parsedEndEnd) ? endBase : Math.max(endBase, parsedEndEnd)
+  const startSpan = parseElementLineSpan(startBlock)
+  if (!startSpan) return null
+  const [startBase, startBlockEnd] = startSpan
+  const [endBase, endBlockEnd] = parseElementLineSpan(endBlock) ?? startSpan
 
   const startLine = resolveLineAtBoundary(
     startBlock,
@@ -285,10 +307,9 @@ export function resolveBlockTarget(
   files: Record<string, DiffFileMeta>,
 ): CommentTarget | null {
   if (!pageRepoPath) return null
-  const startLine = Number.parseInt(blockEl.dataset.srcLine ?? '', 10)
-  if (Number.isNaN(startLine)) return null
-  const endLine = Number.parseInt(blockEl.dataset.srcEnd ?? String(startLine), 10)
-  const safeEnd = Number.isNaN(endLine) ? startLine : Math.max(startLine, endLine)
+  const span = parseElementLineSpan(blockEl)
+  if (!span) return null
+  const [startLine, safeEnd] = span
 
   const blockKind = detectBlockKind(blockEl)
   const widgetTitle = blockEl.querySelector('.hw-widget-title')?.textContent
@@ -299,7 +320,7 @@ export function resolveBlockTarget(
     blockEl.textContent ||
     blockKind
 
-  const quote = normalizeQuote(rawLabel.replace(/\u200b/g, ''), 120) || blockKind
+  const quote = normalizeQuote(rawLabel.replace(/\u200b/g, ''), BLOCK_QUOTE_MAX_CHARS) || blockKind
   const classified = classifyTargetMode(pageRepoPath, startLine, safeEnd, files)
 
   return {
@@ -326,7 +347,7 @@ export function findAnchorElementForLine(
     docRoot.querySelectorAll<HTMLElement>('[data-src-line]'),
   ).filter((el) => !el.closest('.apex-review-ui'))
   if (candidates.length === 0) return null
-  if (line === null || line <= 0) return candidates[0]
+  if (line === null || !Number.isInteger(line) || line <= 0) return candidates[0]
 
   let bestExact: HTMLElement | null = null
   let bestSpan = Number.POSITIVE_INFINITY
@@ -334,10 +355,9 @@ export function findAnchorElementForLine(
   let nearestStart = -1
 
   for (const el of candidates) {
-    const start = Number.parseInt(el.dataset.srcLine ?? '', 10)
-    if (!Number.isInteger(start) || start <= 0) continue
-    const parsedEnd = Number.parseInt(el.dataset.srcEnd ?? String(start), 10)
-    const end = Number.isInteger(parsedEnd) && parsedEnd >= start ? parsedEnd : start
+    const parsed = parseElementLineSpan(el)
+    if (!parsed) continue
+    const [start, end] = parsed
     if (line >= start && line <= end) {
       const span = end - start
       if (span <= bestSpan) {
@@ -372,7 +392,7 @@ export async function buildGitHubDiffUrl(
     const hex = Array.from(new Uint8Array(digest))
       .map((b) => b.toString(16).padStart(2, '0'))
       .join('')
-    const lineAnchor = line && line > 0 ? `R${line}` : ''
+    const lineAnchor = line && Number.isInteger(line) && line > 0 ? `R${line}` : ''
     return `${base}#diff-${hex}${lineAnchor}`
   } catch {
     return base
@@ -383,7 +403,7 @@ export async function buildGitHubDiffUrl(
  * Returns true when `repoPath` refers to a repository file rather than a generic PR bucket.
  */
 export function isJumpableThreadPath(repoPath: string): boolean {
-  return Boolean(repoPath && repoPath !== 'PR Summary' && repoPath !== 'PR Conversation')
+  return Boolean(repoPath && repoPath !== PR_SUMMARY_PATH && repoPath !== PR_CONVERSATION_PATH)
 }
 
 /**
