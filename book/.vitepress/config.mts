@@ -7,6 +7,13 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
+import {
+  BOOK_REWRITES,
+  GITHUB_REPO_URL,
+  SERIF_CLASS_NAME,
+  SERIF_STORAGE_KEY,
+} from './bookRoutes.mts'
+import { lineTransclusionPlugin } from './plugins/lineTransclusion.mts'
 import { repoCodeLinksPlugin } from './plugins/repoCodeLinks.mts'
 import { sourceLineMapPlugin } from './plugins/sourceLineMap.mts'
 import { buildTextbookSidebar } from './roadmapSidebar.mts'
@@ -51,19 +58,23 @@ function loadPrReviewMeta(): PrReviewMeta {
   if (!parsed.enabled) return empty
   const repo = typeof parsed.repo === 'string' ? parsed.repo.trim() : ''
   const prNumber = typeof parsed.prNumber === 'number' ? parsed.prNumber : Number.NaN
-  if (!repo || !Number.isInteger(prNumber) || prNumber <= 0) {
-    throw new Error(`Enabled PR review metadata in ${metaPath} requires non-empty repo and positive integer prNumber`)
+  const headSha = typeof parsed.headSha === 'string' ? parsed.headSha.trim() : ''
+  if (!repo || !Number.isInteger(prNumber) || prNumber <= 0 || !headSha) {
+    throw new Error(
+      `Enabled PR review metadata in ${metaPath} requires non-empty repo, headSha, and positive integer prNumber`,
+    )
+  }
+  if (typeof parsed.files !== 'object' || parsed.files === null || Array.isArray(parsed.files)) {
+    throw new Error(`Invalid PR review metadata in ${metaPath}: files must be an object map`)
   }
   return {
     enabled: true,
     repo,
     prNumber,
     baseSha: typeof parsed.baseSha === 'string' ? parsed.baseSha : '',
-    headSha: typeof parsed.headSha === 'string' ? parsed.headSha : '',
+    headSha,
     prUrl: typeof parsed.prUrl === 'string' ? parsed.prUrl : `https://github.com/${repo}/pull/${prNumber}`,
-    files: (typeof parsed.files === 'object' && parsed.files !== null && !Array.isArray(parsed.files)
-      ? parsed.files
-      : {}) as PrReviewMeta['files'],
+    files: parsed.files as PrReviewMeta['files'],
   }
 }
 
@@ -83,7 +94,7 @@ export default defineConfig({
       'script',
       {},
       // Apply serif typography synchronously before Vue hydration to prevent flash of unstyled/sans text; unset defaults to serif.
-      "try{const s=localStorage.getItem('apex-book-serif');if(s===null||s==='1')document.documentElement.classList.add('book-serif-mode')}catch{}",
+      `try{const s=localStorage.getItem('${SERIF_STORAGE_KEY}');if(s===null||s==='1')document.documentElement.classList.add('${SERIF_CLASS_NAME}')}catch{}`,
     ],
   ],
 
@@ -103,22 +114,17 @@ export default defineConfig({
     '.github/**',
     '.tools/**',
     '.venv/**',
+    '.pytest_cache/**',
     'scripts/**',
     'book/node_modules/**',
     'book/.vitepress/**',
-    'systems/*/README.md',
+    'systems/**/README.md',
     '**/BOM.md',
     '**/REVIEW_CHECKLIST.md',
     '**/node_modules/**',
   ],
 
-  rewrites: {
-    'book/index.md': 'index.md',
-    'book/notation.md': 'notation.md',
-    'VISION.md': 'vision.md',
-    'systems/:sys/chapters/:chapter.md': ':sys/:chapter.md',
-    'systems/:sys/reference/:doc.md': ':sys/reference/:doc.md',
-  },
+  rewrites: BOOK_REWRITES,
 
   markdown: {
     math: true,
@@ -140,65 +146,7 @@ export default defineConfig({
     /** Register repository source links, strict `#L` line-slice fences, Mermaid containers, and PR line-map attrs. */
     config: (md) => {
       repoCodeLinksPlugin(md, REPO_ROOT)
-
-      const defaultFence =
-        md.renderer.rules.fence ??
-        ((tokens, idx, options, _env, self) => self.renderToken(tokens, idx, options))
-
-      /** Render transcluded source line ranges, Mermaid SVGs, or default highlighted code blocks. */
-      md.renderer.rules.fence = (tokens, idx, options, env, self) => {
-        const token = tokens[idx] as typeof tokens[number] & { src?: [string, string] }
-
-        // Support exact 1-indexed line-range transclusions:
-        // <<< @/systems/brain/sim/oracle.py#L138-L144
-        if (token.src) {
-          const [srcPath, regionName] = token.src
-          const lineMatch = regionName?.match(/^L(\d+)(?:-L?(\d+))?$/)
-          // Catch malformed `#L...` line selectors (e.g., `#L`, `#L10-abc`) without blocking named `#L...` regions such as `#Loop`.
-          if (srcPath && regionName && /^L(?:\d|[^a-zA-Z]|$)/.test(regionName) && !lineMatch) {
-            throw new Error(`Malformed line transclusion selector #${regionName} for ${srcPath}`)
-          }
-          if (srcPath && lineMatch) {
-            if (!fs.existsSync(srcPath)) {
-              throw new Error(`Transclusion source file not found: ${srcPath}#${regionName}`)
-            }
-            const startLine = Number.parseInt(lineMatch[1], 10)
-            const endLine = lineMatch[2] ? Number.parseInt(lineMatch[2], 10) : startLine
-            const rawText = fs.readFileSync(srcPath, 'utf-8').replace(/\r\n/g, '\n')
-            const rawLines = rawText.split('\n')
-            const allLines = rawText.endsWith('\n') ? rawLines.slice(0, -1) : rawLines
-            if (startLine < 1 || endLine < startLine || endLine > allLines.length) {
-              throw new Error(
-                `Invalid transclusion range #${regionName} for ${srcPath} (${allLines.length} lines)`,
-              )
-            }
-            // Register the source file with VitePress HMR so edits trigger live rebuilds.
-            if (env?.includes && Array.isArray(env.includes)) {
-              env.includes.push(srcPath)
-            }
-            token.content = allLines.slice(startLine - 1, endLine).join('\n') + '\n'
-            const baseName = path.basename(srcPath)
-            const rangeLabel = startLine === endLine ? `L${startLine}` : `L${startLine}–L${endLine}`
-            token.info = token.info.replace(
-              /\[([^\]]+)\]/,
-              `[${baseName} (${rangeLabel})]`,
-            )
-            if (/:line-numbers\b/.test(token.info)) {
-              token.info = token.info.replace(/:line-numbers(?:=\d+)?/, `:line-numbers=${startLine}`)
-            } else {
-              token.info = `${token.info.trim()} :line-numbers=${startLine}`
-            }
-            // Clear `token.src` so VitePress's downstream snippet processor does not overwrite our slice.
-            delete token.src
-          }
-        }
-
-        if (token.info.trim() === 'mermaid') {
-          const encoded = encodeURIComponent(token.content)
-          return `<MermaidDiagram code="${encoded}" />\n`
-        }
-        return defaultFence(tokens, idx, options, env, self)
-      }
+      lineTransclusionPlugin(md)
 
       if (PR_REVIEW_META.enabled) {
         sourceLineMapPlugin(md)
@@ -254,7 +202,7 @@ export default defineConfig({
     },
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/Ethanex8/apex' },
+      { icon: 'github', link: GITHUB_REPO_URL },
     ],
 
     docFooter: {

@@ -5,8 +5,10 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { BYTE_BITS, fmtHex32Underscore, signExtend, toI32, toU32 } from '../../lib/bitFormat.ts'
 import HwSvgDefs from '../symbols/HwSvgDefs.vue'
 
+/** Supported RISC-V little-endian integer load widths and sign modes. */
 type LoadOp = 'lb' | 'lbu' | 'lh' | 'lhu' | 'lw'
 
 const ops: { id: LoadOp; label: string; width: 1 | 2 | 4 }[] = [
@@ -26,11 +28,6 @@ const lanes = [
 
 const selectedOp = ref<LoadOp>('lb')
 const selectedOffset = ref<number>(1)
-
-function hex32(val: number): string {
-  const u = val >>> 0
-  return `0x${u.toString(16).toUpperCase().padStart(8, '0').replace(/(.{4})(.{4})/, '$1_$2')}`
-}
 
 const activeOp = computed(() => ops.find((o) => o.id === selectedOp.value) ?? ops[0])
 
@@ -53,28 +50,28 @@ const resultState = computed(() => {
   const activeOffsets: number[] = []
   for (let i = 0; i < width; i += 1) {
     const byteVal = lanes[off + i].val
-    raw |= byteVal << (8 * i)
+    raw |= byteVal << (BYTE_BITS * i)
     activeOffsets.push(off + i)
   }
 
-  let widened = raw >>> 0
+  let widened = toU32(raw)
   let signedMode = false
   if (op.id === 'lb') {
-    widened = ((raw & 0x80) !== 0 ? (raw | 0xffff_ff00) : raw) >>> 0
+    widened = toU32(signExtend(raw, 8))
     signedMode = true
   } else if (op.id === 'lh') {
-    widened = ((raw & 0x8000) !== 0 ? (raw | 0xffff_0000) : raw) >>> 0
+    widened = toU32(signExtend(raw, 16))
     signedMode = true
   } else if (op.id === 'lw') {
     signedMode = true
   }
 
-  const sVal = widened | 0
-  const uVal = widened >>> 0
+  const sVal = toI32(widened)
+  const uVal = toU32(widened)
   const decText = signedMode ? `${sVal} (signed) · ${uVal} (unsigned)` : `${uVal} (zero-extended)`
   return {
     aligned: true,
-    rdHex: hex32(widened),
+    rdHex: fmtHex32Underscore(widened),
     decText,
     activeOffsets,
   }

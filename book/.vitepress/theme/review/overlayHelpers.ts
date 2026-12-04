@@ -4,6 +4,7 @@
  * Invariants: All functions are browser-DOM-optional and side-effect-free (no DOM, storage, or network mutations; ID/timestamp helpers sample clock/random); invalid stored drafts fail closed.
  */
 
+import { mapRepoPathToBookRoute } from '../../bookRoutes.mts'
 import type {
   CommentTarget,
   DraftComment,
@@ -35,11 +36,7 @@ export interface BlockLike {
 
 /** Map a repository markdown path to its published VitePress textbook route, or `null` when non-book. */
 export function mapRepoPathToRoute(repoPath: string): string | null {
-  if (repoPath === 'book/index.md') return '/'
-  if (repoPath === 'VISION.md') return '/vision'
-  const chapter = repoPath.match(/^systems\/([a-z0-9_-]+)\/chapters\/([^/]+)\.md$/)
-  if (chapter) return `/${chapter[1]}/${chapter[2]}`
-  return null
+  return mapRepoPathToBookRoute(repoPath)
 }
 
 /** Format a 1-indexed inclusive source range (`L12` or `L12–L18`). */

@@ -7,6 +7,7 @@
 import { defineAsyncComponent, defineComponent, onErrorCaptured, onMounted, onUnmounted, ref } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import prReviewMeta from 'virtual:apex-pr-review'
+import { SERIF_CLASS_NAME, SERIF_STORAGE_KEY } from '../bookRoutes.mts'
 import InChapterSidebarNav from './InChapterSidebarNav.vue'
 
 const { Layout } = DefaultTheme
@@ -32,8 +33,6 @@ const OverlayBoundary = defineComponent({
   },
 })
 
-const SERIF_STORAGE_KEY = 'apex-book-serif'
-const SERIF_CLASS_NAME = 'book-serif-mode'
 const MAX_PROGRESS_PCT = 100
 
 const progress = ref(0)

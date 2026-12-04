@@ -6,6 +6,7 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { fmtHexByte, signExtend } from '../../lib/bitFormat.ts'
 import BitToggleRow from '../symbols/BitToggleRow.vue'
 
 const bits4 = ref<number>(0b1011)
@@ -20,7 +21,7 @@ const presets = [
 
 const signBit = computed(() => (bits4.value >> 3) & 1)
 const u4 = computed(() => bits4.value & 0xf)
-const s4 = computed(() => (signBit.value ? u4.value - 16 : u4.value))
+const s4 = computed(() => signExtend(u4.value, 4))
 
 const zextBits = computed(() =>
   Array.from({ length: 8 }, (_, idx) => {
@@ -37,13 +38,15 @@ const sextBits = computed(() =>
 )
 
 const zextU8 = computed(() => u4.value)
-const sextU8 = computed(() => (signBit.value ? 0xf0 | u4.value : u4.value))
+const sextU8 = computed(() => signExtend(u4.value, 4) & 0xff)
 const sextS8 = computed(() => s4.value)
 
+/** Format a small signed integer with explicit `+` prefix when positive. */
 function fmtSigned(v: number): string {
   return v > 0 ? `+${v}` : `${v}`
 }
 
+/** Map 0-indexed bit position (`7..0`) to horizontal SVG column center coordinate. */
 function laneX(bitPos: number): number {
   return 28 + (7 - bitPos) * 36
 }
@@ -63,10 +66,10 @@ function laneX(bitPos: number): number {
         4-Bit: U₄={{ u4 }} · S₄={{ fmtSigned(s4) }}
       </span>
       <span class="hw-mono" style="font-weight: 700; color: var(--hw-sig-ctrl)">
-        Zero-Ext → 0x{{ zextU8.toString(16).toUpperCase().padStart(2, '0') }} (U₈={{ zextU8 }}, S₈={{ fmtSigned(zextU8) }})
+        Zero-Ext → {{ fmtHexByte(zextU8) }} (U₈={{ zextU8 }}, S₈={{ fmtSigned(zextU8) }})
       </span>
       <span class="hw-mono" style="font-weight: 700; color: var(--hw-sig-a)">
-        Sign-Ext → 0x{{ sextU8.toString(16).toUpperCase().padStart(2, '0') }} (S₈={{ fmtSigned(sextS8) }})
+        Sign-Ext → {{ fmtHexByte(sextU8) }} (S₈={{ fmtSigned(sextS8) }})
       </span>
     </div>
 
@@ -144,7 +147,7 @@ function laneX(bitPos: number): number {
         </g>
 
         <text x="154" y="179" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          U₈ = {{ zextU8 }} (0x{{ zextU8.toString(16).toUpperCase().padStart(2, '0') }}) · S₈ = {{ fmtSigned(zextU8) }}
+          U₈ = {{ zextU8 }} ({{ fmtHexByte(zextU8) }}) · S₈ = {{ fmtSigned(zextU8) }}
         </text>
         <text x="154" y="198" text-anchor="middle" font-size="10" font-weight="600" :fill="signBit ? 'var(--hw-sig-critical)' : 'var(--hw-sig-a)'">
           {{ signBit ? 'Preserves U₄, shifts negative S₄ by +16' : 'Non-negative: preserves both U₄ and S₄' }}
@@ -212,7 +215,7 @@ function laneX(bitPos: number): number {
         </g>
 
         <text x="154" y="179" text-anchor="middle" font-size="11" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
-          S₈ = {{ fmtSigned(sextS8) }} (0x{{ sextU8.toString(16).toUpperCase().padStart(2, '0') }}) · U₈ = {{ sextU8 }}
+          S₈ = {{ fmtSigned(sextS8) }} ({{ fmtHexByte(sextU8) }}) · U₈ = {{ sextU8 }}
         </text>
         <text x="154" y="198" text-anchor="middle" font-size="10" font-weight="600" fill="var(--hw-sig-a)">
           Preserves signed S₄ = {{ fmtSigned(s4) }} across all widths

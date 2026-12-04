@@ -1,8 +1,15 @@
+<!--
+  Purpose: Interactive 32-bit RV32I base format matrix comparing pinned rs1/rs2/rd/funct3/opcode columns across R/I/S/B/U/J formats.
+  Usage:   Embedded as <RiscvFormatMatrix /> in Chapter 1.
+  Outputs: Filterable 6-row bit-column alignment grid with format inspection strip.
+-->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 
+/** Column highlight filter mode in `<RiscvFormatMatrix />`. */
 type FilterMode = 'all' | 'regs' | 'sign' | 'imms'
 
+/** One contiguous bit-column slice inside a format row. */
 interface FormatCell {
   label: string
   range: string
@@ -11,6 +18,7 @@ interface FormatCell {
   kind: 'imm' | 'sign' | 'rs2' | 'rs1' | 'funct3' | 'rd' | 'opcode'
 }
 
+/** Complete 32-bit format row definition. */
 interface FormatRow {
   id: string
   title: string
@@ -126,10 +134,12 @@ const ROW_H = 38
 const ROW_GAP = 6
 const TOP_Y = 24
 
+/** Compute SVG left x coordinate for 1-indexed instruction bit column `bit`. */
 function bitX(bit: number): number {
   return LABEL_W + (31 - bit) * COL_W
 }
 
+/** Return true if a format cell belongs to the currently active filter mode. */
 function isHighlighted(kind: FormatCell['kind']): boolean {
   if (filterMode.value === 'all') return true
   if (filterMode.value === 'regs') return kind === 'rs1' || kind === 'rs2' || kind === 'rd'
@@ -137,6 +147,7 @@ function isHighlighted(kind: FormatCell['kind']): boolean {
   return kind === 'imm' || kind === 'sign'
 }
 
+/** Resolve semantic CSS color variable for one instruction field role. */
 function cellColor(kind: FormatCell['kind']): string {
   switch (kind) {
     case 'sign':

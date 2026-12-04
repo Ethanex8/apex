@@ -7,13 +7,35 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { fmtHexDigits } from '../../lib/bitFormat.ts'
 import HwSvgDefs from '../symbols/HwSvgDefs.vue'
 import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
+/** Interactive 16-bit operand preset exercising 0..4 lookahead block carries. */
 interface TreePreset {
   label: string
   a: number
   b: number
+}
+
+/** Per-bit Generate (`g_i`) and Propagate (`p_i`) signals inside a 4-bit block. */
+interface BitPG {
+  bit: number
+  ai: number
+  bi: number
+  gi: number
+  pi: number
+}
+
+/** 4-bit Carry-Lookahead block summary with group `G*` and `P*` signals. */
+interface BlockPG {
+  blk: number
+  range: string
+  a4: number
+  b4: number
+  bitsAsc: BitPG[]
+  gGroup: number
+  pGroup: number
 }
 
 const presets: TreePreset[] = [
@@ -23,92 +45,81 @@ const presets: TreePreset[] = [
   { label: 'Mixed G/P (0x1A2F + 0x05D1)', a: 0x1a2f, b: 0x05d1 },
 ]
 
+const BLOCK_X_POSITIONS = [552, 386, 220, 54] // Block 3 left .. Block 0 right
+const BOUNDARY_PIN_X = [628, 504, 380, 256] // c0, c4, c8, c12 pin centers
+const C16_PIN_X = 132
+
 const selectedPresetIdx = ref<number>(0)
 const selectedBlock = ref<number>(0)
 
 const activePreset = computed<TreePreset>(() => presets[selectedPresetIdx.value])
 
+/** Format a 16-bit value as `0xXXXX`. */
 function hex4(val: number): string {
-  return `0x${(val & 0xffff).toString(16).toUpperCase().padStart(4, '0')}`
+  return `0x${fmtHexDigits(val & 0xffff, 4)}`
+}
+
+/** Compute per-bit and group Generate/Propagate signals for 4-bit lookahead block `blk`. */
+function computeBlockPG(a16: number, b16: number, blk: number): BlockPG {
+  const a4 = (a16 >> (blk * 4)) & 0x0f
+  const b4 = (b16 >> (blk * 4)) & 0x0f
+  const bitsAsc: BitPG[] = []
+  let pGroup = 1
+  for (let i = 0; i < 4; i++) {
+    const ai = (a4 >> i) & 1
+    const bi = (b4 >> i) & 1
+    const gi = ai & bi
+    const pi = ai ^ bi
+    pGroup &= pi
+    bitsAsc.push({ bit: i, ai, bi, gi, pi })
+  }
+  const gGroup =
+    bitsAsc[3].gi |
+    (bitsAsc[3].pi & bitsAsc[2].gi) |
+    (bitsAsc[3].pi & bitsAsc[2].pi & bitsAsc[1].gi) |
+    (bitsAsc[3].pi & bitsAsc[2].pi & bitsAsc[1].pi & bitsAsc[0].gi)
+
+  return { blk, range: `Bits ${blk * 4 + 3}..${blk * 4}`, a4, b4, bitsAsc, gGroup, pGroup }
+}
+
+/** Combine resolved block carry-in `c_{4*blk}` with `G_i`/`P_i` to produce bit carries and sums. */
+function enrichLookaheadBlock(blkObj: BlockPG, idx: number, blockCarries: number[]) {
+  const cIn = blockCarries[idx]
+  const carries = [cIn]
+  const sums: number[] = []
+  for (let i = 0; i < 4; i++) {
+    const bitObj = blkObj.bitsAsc[i]
+    sums.push(bitObj.pi ^ carries[i])
+    carries.push(bitObj.gi | (bitObj.pi & carries[i]))
+  }
+  const bits = blkObj.bitsAsc
+    .map((bitObj, i) => ({ ...bitObj, cHere: carries[i], cNext: carries[i + 1], si: sums[i] }))
+    .reverse()
+  const sum4 = sums[0] | (sums[1] << 1) | (sums[2] << 2) | (sums[3] << 3)
+  return {
+    ...blkObj,
+    cIn,
+    cOut: blockCarries[idx + 1],
+    bits,
+    sum4,
+    x: BLOCK_X_POSITIONS[idx],
+  }
 }
 
 const tree = computed(() => {
   const a = activePreset.value.a & 0xffff
   const b = activePreset.value.b & 0xffff
-  const blocks = []
-
-  for (let blk = 0; blk < 4; blk++) {
-    const a4 = (a >> (blk * 4)) & 0x0f
-    const b4 = (b >> (blk * 4)) & 0x0f
-    const bits = []
-    let pGroup = 1
-    for (let i = 0; i < 4; i++) {
-      const ai = (a4 >> i) & 1
-      const bi = (b4 >> i) & 1
-      const gi = ai & bi
-      const pi = ai ^ bi
-      pGroup &= pi
-      bits.push({ bit: i, ai, bi, gi, pi })
-    }
-    const gGroup =
-      bits[3].gi |
-      (bits[3].pi & bits[2].gi) |
-      (bits[3].pi & bits[2].pi & bits[1].gi) |
-      (bits[3].pi & bits[2].pi & bits[1].pi & bits[0].gi)
-
-    blocks.push({
-      blk,
-      range: `Bits ${blk * 4 + 3}..${blk * 4}`,
-      a4,
-      b4,
-      bitsAsc: bits,
-      gGroup,
-      pGroup,
-    })
-  }
-
+  const blocks = [0, 1, 2, 3].map((blk) => computeBlockPG(a, b, blk))
   const blockCarries = [0]
   for (let blk = 0; blk < 4; blk++) {
-    const prevC = blockCarries[blk]
-    blockCarries.push(blocks[blk].gGroup | (blocks[blk].pGroup & prevC))
+    blockCarries.push(blocks[blk].gGroup | (blocks[blk].pGroup & blockCarries[blk]))
   }
-
-  const enrichedBlocks = blocks
-    .map((blkObj, idx) => {
-      const cIn = blockCarries[idx]
-      const carries = [cIn]
-      const sums = []
-      for (let i = 0; i < 4; i++) {
-        const bitObj = blkObj.bitsAsc[i]
-        sums.push(bitObj.pi ^ carries[i])
-        carries.push(bitObj.gi | (bitObj.pi & carries[i]))
-      }
-      const bitsWithSum = blkObj.bitsAsc
-        .map((bitObj, i) => ({
-          ...bitObj,
-          cHere: carries[i],
-          cNext: carries[i + 1],
-          si: sums[i],
-        }))
-        .reverse()
-      const sum4 = sums[0] | (sums[1] << 1) | (sums[2] << 2) | (sums[3] << 3)
-      return {
-        ...blkObj,
-        cIn,
-        cOut: blockCarries[idx + 1],
-        bits: bitsWithSum,
-        sum4,
-        x: [552, 386, 220, 54][idx], // Block 3 left .. Block 0 right
-      }
-    })
-    .reverse()
-
-  const detail = enrichedBlocks.find((b) => b.blk === selectedBlock.value) ?? enrichedBlocks[0]
-  const sum16 = (a + b) & 0xffff
+  const enrichedBlocks = blocks.map((blkObj, idx) => enrichLookaheadBlock(blkObj, idx, blockCarries)).reverse()
+  const detail = enrichedBlocks.find((blk) => blk.blk === selectedBlock.value) ?? enrichedBlocks[0]
   return {
     a,
     b,
-    sum16,
+    sum16: (a + b) & 0xffff,
     c16: blockCarries[4],
     blockCarries,
     blocks: enrichedBlocks,
@@ -274,11 +285,11 @@ const tree = computed(() => {
           Phase 2: Root Lookahead Unit (c₀ = 0 → Parallel Boundary Carries)
         </text>
         <g v-for="lbl in [
-          { x: 132, name: 'c₁₆', val: tree.c16 },
-          { x: 256, name: 'c₁₂', val: tree.blockCarries[3] },
-          { x: 380, name: 'c₈', val: tree.blockCarries[2] },
-          { x: 504, name: 'c₄', val: tree.blockCarries[1] },
-          { x: 628, name: 'c₀', val: 0 },
+          { x: C16_PIN_X, name: 'c₁₆', val: tree.c16 },
+          { x: BOUNDARY_PIN_X[3], name: 'c₁₂', val: tree.blockCarries[3] },
+          { x: BOUNDARY_PIN_X[2], name: 'c₈', val: tree.blockCarries[2] },
+          { x: BOUNDARY_PIN_X[1], name: 'c₄', val: tree.blockCarries[1] },
+          { x: BOUNDARY_PIN_X[0], name: 'c₀', val: 0 },
         ]" :key="lbl.name">
           <rect
             :x="lbl.x - 42"
@@ -305,7 +316,7 @@ const tree = computed(() => {
         <!-- Orthogonal carry fanout from exact Phase 2 pin bottoms (y=166) to Phase 3 block stubs -->
         <g v-for="blk in tree.blocks" :key="`fanout-${blk.blk}`">
           <path
-            :d="`M ${[628, 504, 380, 256][blk.blk]} 166 L ${[628, 504, 380, 256][blk.blk]} 182 L ${blk.x + 71} 182 L ${blk.x + 71} 200`"
+            :d="`M ${BOUNDARY_PIN_X[blk.blk]} 166 L ${BOUNDARY_PIN_X[blk.blk]} 182 L ${blk.x + 71} 182 L ${blk.x + 71} 200`"
             fill="none"
             :stroke="blk.cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'"
             :stroke-width="selectedBlock === blk.blk || blk.cIn ? 2 : 1.2"

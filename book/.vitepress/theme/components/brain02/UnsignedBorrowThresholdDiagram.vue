@@ -6,12 +6,23 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { evalAdderSubtractor33 } from '../../lib/alu32.ts'
+import { U32_MOD_BIGINT, fmtHex32Underscore as fmtHex32, toU32 } from '../../lib/bitFormat.ts'
 
+/** Operand pair illustrating 33-bit carry/borrow threshold behavior. */
 interface ThresholdPreset {
   label: string
   a: number
   b: number
 }
+
+const ZOOM_HALF_SPAN = 8
+const ZOOM_STEP_PX = 15
+const AXIS_START_X = 50
+const AXIS_CENTER_X = 350
+const AXIS_SPAN_X = 600
+const MARKER_MIN_X = 56
+const MARKER_MAX_X = 644
 
 const presets: ThresholdPreset[] = [
   { label: '0 vs 1 (Borrow)', a: 0, b: 1 },
@@ -24,54 +35,43 @@ const presets: ThresholdPreset[] = [
 const selectedIdx = ref<number>(0)
 const active = computed(() => presets[selectedIdx.value])
 
-function fmtHex32(val: number): string {
-  const s = (val >>> 0).toString(16).toUpperCase().padStart(8, '0')
-  return `0x${s.slice(0, 4)}_${s.slice(4)}`
-}
-
-function fmtHex33(val: number): string {
-  const top = Math.floor(val / 4294967296)
-  const low = (val % 4294967296) >>> 0
-  const s = low.toString(16).toUpperCase().padStart(8, '0')
-  return `0x${top}_${s.slice(0, 4)}_${s.slice(4)}`
+/** Format an unsigned 33-bit BigInt integer as `0x<c32>_XXXX_XXXX`. */
+function fmtHex33(val: bigint): string {
+  const top = Number((val >> 32n) & 1n)
+  const lowHex = fmtHex32(Number(val & 0xffff_ffffn)).slice(2)
+  return `0x${top}_${lowHex}`
 }
 
 const calc = computed(() => {
-  const a = active.value.a >>> 0
-  const b = active.value.b >>> 0
-  const bInv = (~b) >>> 0
+  const a = toU32(active.value.a)
+  const b = toU32(active.value.b)
+  const adder = evalAdderSubtractor33(a, b, true)
   const diff = a - b
-  const TWO32 = 4294967296
-  const s33 = TWO32 + diff // [1, 2^33 - 1]
-  const carryOut = diff >= 0 ? 1 : 0
-  const ltUnsigned = carryOut ^ 1
-  // Axis spans [0, 2^33] horizontally across x in [50, 650] with 2^32 at exact center x=350.
-  const frac = s33 / (2 * TWO32)
-  const markerX = Math.max(56, Math.min(644, 50 + frac * 600))
-  // Zoomed inset covers [2^32 - 8, 2^32 + 8] across x in [230, 470] (15 px per integer step).
-  const inZoomRange = diff >= -8 && diff <= 8
-  const zoomX = inZoomRange ? 350 + diff * 15 : diff < -8 ? 230 : 470
+  const frac = Number(adder.sum33) / Number(2n * U32_MOD_BIGINT)
+  const markerX = Math.max(MARKER_MIN_X, Math.min(MARKER_MAX_X, AXIS_START_X + frac * AXIS_SPAN_X))
+  // Zoomed inset covers [2^32 - 8, 2^32 + 8] centered at x=350 (15 px per integer step).
+  const inZoomRange = diff >= -ZOOM_HALF_SPAN && diff <= ZOOM_HALF_SPAN
+  const zoomMinX = AXIS_CENTER_X - ZOOM_HALF_SPAN * ZOOM_STEP_PX
+  const zoomMaxX = AXIS_CENTER_X + ZOOM_HALF_SPAN * ZOOM_STEP_PX
+  const zoomX = inZoomRange ? AXIS_CENTER_X + diff * ZOOM_STEP_PX : diff < -ZOOM_HALF_SPAN ? zoomMinX : zoomMaxX
   const zoomLabel =
     diff === 0
       ? 'Σ₃₃ = 2³² (on boundary)'
       : diff > 0
-        ? diff <= 8
+        ? diff <= ZOOM_HALF_SPAN
           ? `Σ₃₃ = 2³² + ${diff}`
           : 'out right (> 2³² + 8) ▶'
-        : diff >= -8
+        : diff >= -ZOOM_HALF_SPAN
           ? `Σ₃₃ = 2³² − ${Math.abs(diff)}`
           : '◀ out left (< 2³² − 8)'
   return {
     a,
-    b,
-    bInvHex: fmtHex32(bInv),
-    diff,
+    bInvHex: fmtHex32(adder.bEff),
     s33Label: diff === 0 ? '2³²' : diff > 0 ? `2³² + ${diff}` : `2³² − ${Math.abs(diff)}`,
-    s33Hex: fmtHex33(s33),
-    carryOut,
-    ltUnsigned,
+    s33Hex: fmtHex33(adder.sum33),
+    carryOut: adder.carryOut,
+    ltUnsigned: adder.ltUnsigned ? 1 : 0,
     markerX,
-    inZoomRange,
     zoomX,
     zoomLabel,
   }

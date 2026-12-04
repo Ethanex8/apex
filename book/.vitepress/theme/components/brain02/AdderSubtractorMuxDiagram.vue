@@ -6,6 +6,8 @@
 -->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { evalAdderSubtractor33 } from '../../lib/alu32.ts'
+import { fmtHex32Underscore as hex32 } from '../../lib/bitFormat.ts'
 import HwSvgDefs from '../symbols/HwSvgDefs.vue'
 import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
 
@@ -18,22 +20,17 @@ const presets = [
   { label: '5 vs 5', a: 5, b: 5 },
 ]
 
-function hex32(val: number): string {
-  const u = val >>> 0
-  return `0x${u.toString(16).toUpperCase().padStart(8, '0').replace(/(.{4})(.{4})/, '$1_$2')}`
-}
-
 const trace = computed(() => {
   const p = presets[presetIdx.value]
-  const a = p.a >>> 0
-  const b = p.b >>> 0
-  const bInv = (~b) >>> 0
-  const bEff = isSub.value ? bInv : b
-  const cIn = isSub.value ? 1n : 0n
-  const sum33 = BigInt(a) + BigInt(bEff) + cIn
-  const sum = Number(sum33 & 0xffff_ffffn)
-  const carryOut = Number((sum33 >> 32n) & 1n)
-  return { a, b, bInv, bEff, cIn: Number(cIn), sum, carryOut }
+  const res = evalAdderSubtractor33(p.a, p.b, isSub.value)
+  return {
+    a: res.aU,
+    b: res.bU,
+    bEff: res.bEff,
+    cIn: res.carryIn,
+    sum: res.sum32,
+    carryOut: res.carryOut,
+  }
 })
 </script>
 

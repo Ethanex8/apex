@@ -1,4 +1,11 @@
+/**
+ * Purpose: Markdown-it plugin tagging rendered chapter DOM nodes with 1-indexed Markdown source line attributes.
+ * Usage: Enabled in `book/.vitepress/config.mts` during PR preview builds so the review overlay maps comments to lines.
+ * Invariants: Strictly inactive on production `main` builds; line attributes (`data-src-line`, `data-src-end`, `<wbr data-apex-line>`) are 1-indexed and inclusive.
+ */
 import type MarkdownIt from 'markdown-it'
+
+const NEWLINE_CHAR_CODE = 10
 
 const BLOCK_OPEN_TYPES = new Set([
   'paragraph_open',
@@ -13,6 +20,7 @@ const BLOCK_OPEN_TYPES = new Set([
 const PASCAL_SELF_CLOSING_RE = /^<([A-Z][A-Za-z0-9]*)(?:\s[^>]*)?\/>\s*$/
 const DETAILS_OPEN_RE = /^<details(\b[^>]*)>/i
 
+/** Minimal markdown-it Token structural interface compatible with Node 22 strip-types. */
 type TokenLike = {
   type: string
   tag: string
@@ -23,6 +31,7 @@ type TokenLike = {
   children?: TokenLike[] | null
 }
 
+/** Convert a 0-indexed half-open markdown-it `token.map` into an inclusive 1-indexed `[start, end]` line span. */
 function getLineSpan(token: TokenLike): [number, number] | null {
   if (!token.map || token.map.length < 2) return null
   const start = token.map[0] + 1
@@ -30,6 +39,7 @@ function getLineSpan(token: TokenLike): [number, number] | null {
   return [start, end]
 }
 
+/** Attach `data-src-line` and `data-src-end` HTML attributes to a block opening token when unset. */
 function setLineAttrs(token: TokenLike): void {
   const span = getLineSpan(token)
   if (!span) return
@@ -39,14 +49,16 @@ function setLineAttrs(token: TokenLike): void {
   }
 }
 
+/** Count LF (`\n`) newline characters in `text` without allocating temporary arrays. */
 function countNewlines(text: string): number {
   let count = 0
   for (let i = 0; i < text.length; i += 1) {
-    if (text.charCodeAt(i) === 10) count += 1
+    if (text.charCodeAt(i) === NEWLINE_CHAR_CODE) count += 1
   }
   return count
 }
 
+/** Create an empty inline `<wbr data-apex-line="N">` anchor token for sentence-precision line attribution. */
 function createWbrToken(
   TokenCtor: new (type: string, tag: string, nesting: number) => TokenLike,
   line: number,
@@ -56,6 +68,7 @@ function createWbrToken(
   return wbr
 }
 
+/** Inject `<wbr data-apex-line>` markers across multi-line inline tokens so reviews resolve to exact wrapped lines. */
 function annotateInlineSentences(
   inlineToken: TokenLike,
   TokenCtor: new (type: string, tag: string, nesting: number) => TokenLike,
@@ -79,6 +92,7 @@ function annotateInlineSentences(
   inlineToken.children = nextChildren
 }
 
+/** Wrap rendered block HTML (code fences, math blocks, custom Vue widgets) with line-range container metadata. */
 function wrapBlockHtml(html: string, token: TokenLike, extraClass = ''): string {
   const span = getLineSpan(token)
   if (!span) return html

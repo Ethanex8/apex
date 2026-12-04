@@ -1,4 +1,8 @@
-<!-- Structural Half Adder and Full Adder gate schematic built from distinctive-shape IEEE/ANSI symbols. -->
+<!--
+  Purpose: Structural Half Adder and Full Adder gate schematic built from distinctive-shape IEEE/ANSI symbols.
+  Usage:   Embedded as <HalfFullAdderDiagram /> in Chapter 2 Section 2.
+  Outputs: Interactive input toggles and live 2-gate Half Adder vs. 5-gate Full Adder wire schematic.
+-->
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import LogicGateSymbol from '../symbols/LogicGateSymbol.vue'
