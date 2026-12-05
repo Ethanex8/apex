@@ -115,7 +115,7 @@ def emit_prompts(
         prompts[rub.value] = "\n".join([
             f"You are auditing isolated short passages strictly against `{rub_path}`.",
             "ISOLATION RULE: Do NOT read `docs/calibration/*`, git history, or other repo chapters. Read ONLY `docs/STYLE_DECISIONS.md`, `docs/notation.yaml`, and the rubric above.",
-            "For each passage below, report genuine P0/P1/P2 rule violations citing the exact rule ID (`CR-01`, etc.), or report empty `findings: []` if clean.",
+            "For each passage below, report genuine P0/P1/P2 rule violations citing the exact rule ID (`CE-01`, etc.), or report empty `findings: []` if clean.",
             'Output strictly a JSON object mapping passage_id -> list of {"rule_id": "...", "severity": "P0|P1|P2", "reason": "..."}.',
             "",
             passages,

@@ -11,10 +11,10 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) in bo
 | ↳ `1.2` Expressing Gates and Muxes in SystemVerilog | `L54..L86` (33, 8.0%) | Hardware Description Language, HDL, continuous assignment, `logic`, `assign`, `always_comb`, `case` | 1.3, 2.2, 2.3, 2.4 | — |
 | ↳ `1.3` Fan-In Scaling and Critical Paths | `L87..L105` (19, 4.6%) | propagation delay, critical path, CMOS inverting stages | 2.3, Check Your… | <MuxCriticalPathDiagram /> |
 | **Sec 2: 2. CMOS Latches, Flip-Flops, and Sequential Verilog** | `L106..L236` (131, 31.6%) | — | — | — |
-| ↳ `2.1` Cross-Coupled Feedback and the SR Latch | `L111..L133` (23, 5.5%) | bistable, SR latch, `Inv1`, `Inv2` | 2.2 | — |
+| ↳ `2.1` Cross-Coupled Feedback and the SR Latch | `L111..L133` (23, 5.5%) | bistable, SR latch, `Inv1`, `Inv2` | 2.2 | mermaid:L124 |
 | ↳ `2.2` CMOS D Latches and Master-Slave Flip-Flops | `L134..L175` (42, 10.1%) | transmission gate, level-sensitive D latch, Transparent Phase (`clk = 1`), `clk`, `Q_m`, `always_ff` | 2.3, 2.4, 3.3, 4.2 | <CmosLatchFlipFlopDiagram />, <LatchVsFlipFlopDiagram /> |
 | ↳ `2.3` Clock Period, Setup, and Hold Windows | `L176..L194` (19, 4.6%) | contamination clock-to-Q delay, propagation clock-to-Q delay, contamination delay | — | <ClockTimingBudgetVisualizer /> |
-| ↳ `2.4` Finite-State Machines in Hardware | `L195..L236` (42, 10.1%) | Finite-State Machine, FSM, Moore | — | — |
+| ↳ `2.4` Finite-State Machines in Hardware | `L195..L236` (42, 10.1%) | Finite-State Machine, FSM, Moore | — | mermaid:L203 |
 | **Sec 3: 3. Semiconductor Memory Architecture** | `L237..L296` (60, 14.5%) | — | — | — |
 | ↳ `3.1` The Six-Transistor CMOS SRAM Bitcell | `L242..L255` (14, 3.4%) | 6T SRAM bitcell, Wordline, Bitlines, `Hold`, `Read` | 3.2, 3.3, 4.1, 4.2 | <SramCellDiagram /> |
 | ↳ `3.2` Addressable Memory Arrays and Multi-Port Scaling | `L256..L268` (13, 3.1%) | 2R1W, 1R1W | 3.3, Check Your… | <MemoryArrayDiagram /> |
@@ -23,7 +23,7 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) in bo
 | ↳ `4.1` Configuration SRAM and Lookup Tables | `L302..L320` (19, 4.6%) | lookup tables, LUTs, LUT4, `XOR`, `MUX`, `LUT6`, `LUT8` | 4.2, 4.4 | <FpgaLutVisualizer /> |
 | ↳ `4.2` Complete Configurable Logic Tile Anatomy | `L321..L337` (17, 4.1%) | Configurable Logic Tile, Configurable Function Unit, CFU, `CLS0`, `CLS3`, `CLS2`, `LUT4_0` | Key Ideas | <FpgaLogicTileDiagram /> |
 | ↳ `4.3` Programmable Interconnect and Switch Matrices | `L338..L354` (17, 4.1%) | routing tracks, Connection Box, CB, `West` | 4.4 | <FpgaSwitchMatrixDiagram /> |
-| ↳ `4.4` Whole-Chip Floorplan and Compilation Flow | `L355..L394` (40, 9.6%) | 2,592 Logic Tiles (CFUs), 46 Hardened Block SRAM (BSRAM) Blocks, 4 Phase-Locked Loops (PLLs) and Global Clock Tree, `RAM16SDP4` | Check Your… | <FpgaFabricMatrixDiagram /> |
+| ↳ `4.4` Whole-Chip Floorplan and Compilation Flow | `L355..L394` (40, 9.6%) | 2,592 Logic Tiles (CFUs), 46 Hardened Block SRAM (BSRAM) Blocks, 4 Phase-Locked Loops (PLLs) and Global Clock Tree, `RAM16SDP4` | Check Your… | <FpgaFabricMatrixDiagram />, mermaid:L381 |
 | **Key Ideas: Key Ideas** | `L395..L405` (11, 2.7%) | Complementary CMOS and lumped $RC$ limits, Transistor-level sequential storage, Setup vs. hold asymmetry, `Reg0`, `Reg1` | — | — |
 | **Check Your…: Check Your Understanding** | `L406..L415` (10, 2.4%) | — | — | — |
 
@@ -33,7 +33,7 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) in bo
 | :--- | :--- | :--- | :--- | :--- |
 | **Sec 1: 1. Instruction Execution Loop and Golden Model** | `L17..L78` (62, 9.2%) | — | — | — |
 | ↳ `1.1` Running a Live Array-Sum Loop First | `L22..L49` (28, 4.2%) | registers, assembly syntax, immediate, `x31`, `rs1`, `rs2`, `imm` | 1.2, 2.4, 3.1, 3.2 | <CpuLoopDiagram /> |
-| ↳ `1.2` Instruction Set Architecture Boundaries | `L50..L78` (29, 4.3%) | Central Processing Unit, CPU, softcore processor | 3.1, 3.3, 4.4, 5.2 | — |
+| ↳ `1.2` Instruction Set Architecture Boundaries | `L50..L78` (29, 4.3%) | Central Processing Unit, CPU, softcore processor | 3.1, 3.3, 4.4, 5.2 | mermaid:L66 |
 | **Sec 2: 2. Fixed-Width Binary Arithmetic** | `L79..L204` (126, 18.7%) | — | — | — |
 | ↳ `2.1` Bitwise Wire Gates and Bit Shifts | `L84..L101` (18, 2.7%) | right to left, Bits 3..0, Bit $i$ | 2.2, 2.3, 6.2 | — |
 | ↳ `2.2` Unsigned Binary Integers | `L102..L119` (18, 2.7%) | hexadecimal, unsigned integer interpretation, bijection | 2.5, 2.6, 2.7, 3.3 | — |
@@ -96,7 +96,7 @@ Compact, auto-generated structural and dependency map (`scripts/build.py`) in bo
 | ↳ `3.4` Verilator Simulation and Oracle Lockstep | `L301..L315` (15, 3.4%) | Cocotb, `Makefile`, `oracle_alu_eval`, `expected_alu`, `OP_TO_RV32I` | 5.2 | — |
 | **Sec 4: 4. Dual-Port Register File and FPGA Memory Synthesis** | `L316..L372` (57, 12.8%) | — | — | — |
 | ↳ `4.1` Dual-Port Read, Clocked Write, and Hardwired Zero | `L321..L340` (20, 4.5%) | read-before-write, `rs1`, `rs2`, `rdata1`, `rdata2` | 4.2, 5.2, Key Ideas, Check Your… | <RegfileExplorer /> |
-| ↳ `4.2` FPGA Lookup-Table RAM vs. Flip-Flop Arrays | `L341..L372` (32, 7.2%) | `rst_n`, `RAM16SDP4`, `always_ff`, `synth_gowin` | 5.2, Key Ideas, Check Your… | — |
+| ↳ `4.2` FPGA Lookup-Table RAM vs. Flip-Flop Arrays | `L341..L372` (32, 7.2%) | `rst_n`, `RAM16SDP4`, `always_ff`, `synth_gowin` | 5.2, Key Ideas, Check Your… | mermaid:L355 |
 | **Sec 5: 5. Immediate Bit-Slice Wiring and Sequential Verification** | `L373..L423` (51, 11.5%) | — | — | — |
 | ↳ `5.1` Wiring Five RISC-V Immediate Formats in Hardware | `L378..L404` (27, 6.1%) | `LOAD`, `JALR`, `STORE`, `BRANCH` | 5.2, Key Ideas, Check Your… | <ImmediateWireRouter /> |
 | ↳ `5.2` Clocked Testbench and Oracle Lockstep Verification | `L405..L423` (19, 4.3%) | pre-edge, post-edge, Hardwired Zero & Register Isolation, `Clock`, `x31`, `Oracle._jump_to`, `JAL` | Key Ideas | — |

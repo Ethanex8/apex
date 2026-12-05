@@ -1,7 +1,7 @@
-# Apex Textbook Chapter Template (`v1`)
+# Apex Engineering Companion Chapter Template (`v1`)
 
 Every authored chapter follows this skeleton (`<!-- chapter-template: v1 -->` directly under `# Chapter N Title`).
-Partial M:1 chapters must still follow the full template for the authored sections (listing full-chapter objectives and ending with `::: info Upcoming in Chapter N` in reader terms without step IDs).
+Partial M:1 chapters follow the same template for authored sections and close with `::: info Upcoming in Chapter N` in reader terms without step IDs.
 
 ## Required Structure
 
@@ -9,42 +9,32 @@ Partial M:1 chapters must still follow the full template for the authored sectio
 # Chapter <N> <Concise Title>
 <!-- chapter-template: v1 -->
 
-<Robot motivation: 1 concise paragraph connecting this chapter's engineering problem to the physical quadruped.>
+<Robot motivation: 1 concise paragraph connecting this chapter's engineering problem, constraints, and real hardware to the physical quadruped.>
 
-<Learning objectives lead-in sentence (4–6 items):>
-- <Verb-led objective 1>
-- <Verb-led objective 2>
-- <Verb-led objective 3>
-- <Verb-led objective 4>
+::: tip Prerequisites & Canonical Reading
+<List 1–3 exact external textbook chapters/sections (linking [Canonical Reading List](../../../book/reading-list.md) or linked Appendices) covering standard 101 background assumed by this chapter.>
+:::
 
-<Chapter roadmap: 2–4 sentences (or a compact overview figure) showing how the sections build on each other.>
+<Brief chapter scope & architecture map: 2–4 sentences (or a compact high-level visual) showing the real modules, tradeoffs, and verification boundaries built here.>
 
-## 1. <First Section>
+## 1. <First Engineering Section>
 
-<2–4 sentence conceptual bridge.>
+<2–4 sentence design bridge stating the concrete problem and constraints.>
 
 ### <Subsection 1.1>
 
-<Prose, inline concrete numbers, `notation.yaml` math, widget lead-ins ending in `:` before `<Widget />`, short inline idioms (`<= 12` lines), and `<= 25`-line `<<<` slices.>
+<Prose, concrete numbers, `notation.yaml` math for Apex-specific bounds, widget lead-ins ending in `:` before bespoke interactive `<Widget />` schematics, short inline idioms (`<= 12` lines), and `<= 25`-line live-synced `<<<` slices.>
 
 <1–2 sentence section takeaway closing `## 1.`.>
 
-## <K>. <Final Content Section>
+## <K>. <Final Section / Verification & Hardware Lab>
 ...
 
 ## Key Ideas
 
-Core mental models and invariants from this chapter (5–10 bullets):
+Core engineering invariants and hardware tradeoffs from this chapter (3–8 bullets):
 
-- <Concise bullet capturing a core mental model, invariant, or tradeoff — not a file/chapter map.>
-
-## Check Your Understanding
-
-Verify your grasp of the core ideas by answering each question (3–6 items) and checking the linked section:
-
-1. <Conceptual recall question 1> ([Section 1.1](#section-slug))
-2. <Conceptual recall question 2> ([Section 2.1](#section-slug))
-3. <Conceptual recall question 3> ([Section 3.1](#section-slug))
+- <Concise bullet capturing a concrete hardware/software invariant, part-specific behavior, or design tradeoff.>
 
 ::: info Upcoming in Chapter <N>
 <Present ONLY while M:1 roadmap steps remain pending. Summarize remaining topics in reader language; never cite internal `<system>-NN` step IDs.>
@@ -53,7 +43,7 @@ Verify your grasp of the core ideas by answering each question (3–6 items) and
 
 ## Constraints Summary
 
-- **Length & Reference Split (`SD-01`)**: Target `5,000–7,000` prose words (`<= 9,000` hard cap); place long register/opcode catalogs into a linked `systems/<sys>/reference/<topic>.md` appendix.
-- **Proof Budget (`SD-02`)**: Cap inline multi-step formal proofs at `3` per chapter (move extras to a closing `## Derivations` section or appendix; no `<details>` toggles).
-- **Visual & Widget Framing (`SD-05`)**: Include an early architecture advance organizer for multi-part subsystems and end every `<Widget />` lead-in sentence with `:`.
-- **Cross-references**: Link prior chapters by heading (`./01_...md#...` within a system, `../../brain/chapters/01_...md#...` across systems) instead of re-deriving settled material or using italic-only titles.
+- **Companion Scope & Budget (`SD-01`)**: Target `2,000–5,000` prose words (`<= 6,000` warn, `<= 8,000` hard cap); delegate generic 101 theory to `::: tip Prerequisites & Canonical Reading` and place large register/opcode/platform catalogs in `systems/<sys>/reference/<topic>.md`.
+- **Engineering Register (`SD-02`)**: State invariant -> concrete tradeoff -> verified code/test/bench check; omit generic 101 proofs.
+- **Visual & Widget Framing (`SD-05`)**: Use bespoke interactive `<svg>` Vue components for hardware schematics (never Mermaid box circuits), end every `<Widget />` lead-in with `:`, and keep one focused diagram per visual subsection.
+- **Cross-references**: Link prior chapters or appendices by heading (`./01_...md#...`, `../reference/...md#...`) instead of re-deriving settled material.

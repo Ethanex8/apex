@@ -70,7 +70,7 @@ def test_lib_enums_and_paths_validation(tmp_path: Path) -> None:
     """Verify canonical enum values, root resolution, target containment, and slug guards."""
     assert StepMode.COUCH == "couch"
     assert StepStatus.APPROVED == "approved"
-    assert RubricKey.COLD_READER == "cold_reader"
+    assert RubricKey.COMPANION_EDITOR == "companion_editor"
     assert FeedbackSource.INLINE == "inline"
     assert WatchExitCode.TIMEOUT == 2
     assert ViewportName.DESKTOP == "desktop"

@@ -34,13 +34,13 @@ jobs:
       - name: Run static AST, Ruff, and ShellCheck quality gate
         run: python3 scripts/check_code.py
 
-      - name: Validate roadmap.yaml, book sync, and textbook anchors
+      - name: Validate roadmap.yaml, book sync, and companion anchors
         run: |
           python3 scripts/sync_book.py --check
           python3 scripts/check_book.py
           uv run --with pyyaml python3 scripts/build.py --check
 
-      - name: Build VitePress interactive textbook (strict link & math check)
+      - name: Build VitePress engineering companion (strict link & math check)
         uses: ./.github/actions/build-book
         with:
           book-base: /${{ github.event.repository.name }}/

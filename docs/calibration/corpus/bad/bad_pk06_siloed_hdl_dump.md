@@ -1,7 +1,7 @@
 ---
 id: bad_pk06_siloed_hdl_dump
 rubric: pack_digital_hw
-expect: [PK-06]
+expect: [PK-05]
 source: E032
 ---
 ### Combinational Gates and Multiplexers

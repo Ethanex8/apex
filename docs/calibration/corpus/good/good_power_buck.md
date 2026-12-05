@@ -1,6 +1,6 @@
 ---
 id: good_power_buck
-rubrics: [cold_reader, math_editor]
+rubrics: [companion_editor]
 expect: []
 ---
 ### Synchronous Buck Duty Cycle

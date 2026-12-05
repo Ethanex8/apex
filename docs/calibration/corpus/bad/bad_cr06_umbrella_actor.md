@@ -1,7 +1,7 @@
 ---
 id: bad_cr06_umbrella_actor
-rubric: cold_reader
-expect: [CR-06]
+rubric: companion_editor
+expect: [CE-07]
 source: E022
 ---
 ### Splitting Large Constants

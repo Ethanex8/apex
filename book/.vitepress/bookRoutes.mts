@@ -15,6 +15,7 @@ export const SERIF_CLASS_NAME = 'book-serif-mode'
 export const BOOK_REWRITES: Record<string, string> = {
   'book/index.md': 'index.md',
   'book/notation.md': 'notation.md',
+  'book/reading-list.md': 'reading-list.md',
   'VISION.md': 'vision.md',
   'systems/:sys/chapters/:chapter.md': ':sys/:chapter.md',
   'systems/:sys/reference/:doc.md': ':sys/reference/:doc.md',
@@ -24,6 +25,7 @@ export const BOOK_REWRITES: Record<string, string> = {
 export function mapRepoPathToBookRoute(repoPath: string): string | null {
   if (repoPath === 'book/index.md') return '/'
   if (repoPath === 'book/notation.md') return '/notation'
+  if (repoPath === 'book/reading-list.md') return '/reading-list'
   if (repoPath === 'VISION.md') return '/vision'
 
   const sysChapter = repoPath.match(/^systems\/([a-z0-9_-]+)\/chapters\/([^/]+)\.md$/)

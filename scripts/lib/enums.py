@@ -34,11 +34,9 @@ class StepStatus(StrEnum):
 
 
 class RubricKey(StrEnum):
-    """Canonical clean-room technical writing rubric identifiers."""
+    """Canonical clean-room engineering companion rubric identifiers."""
 
-    COLD_READER = "cold_reader"
-    MATH_EDITOR = "math_editor"
-    MACRO_CRITIC = "macro_critic"
+    COMPANION_EDITOR = "companion_editor"
     VISUAL_CRITIC = "visual_critic"
     DIFF_GUARDIAN = "diff_guardian"
     PACK_DIGITAL_HW = "pack_digital_hw"

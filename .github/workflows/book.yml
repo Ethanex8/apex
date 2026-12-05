@@ -50,7 +50,7 @@ jobs:
             --out /tmp/apex-pr-review-meta.json
           echo "APEX_PR_META_FILE=/tmp/apex-pr-review-meta.json" >> "${GITHUB_ENV}"
 
-      - name: Build VitePress textbook
+      - name: Build VitePress engineering companion
         uses: ./.github/actions/build-book
         with:
           book-base: ${{ github.event_name == 'pull_request' && format('/{0}/pr-{1}/', github.event.repository.name, github.event.pull_request.number) || format('/{0}/', github.event.repository.name) }}
@@ -82,7 +82,7 @@ jobs:
       - name: Commit and push gh-pages state
         uses: ./.github/actions/push-gh-pages
         with:
-          commit-message: "${{ github.event_name == 'pull_request' && format('deploy: update PR #{0} textbook preview ({1})', github.event.pull_request.number, github.sha) || format('deploy: update main textbook ({0})', github.sha) }}"
+          commit-message: "${{ github.event_name == 'pull_request' && format('deploy: update PR #{0} companion preview ({1})', github.event.pull_request.number, github.sha) || format('deploy: update main companion ({0})', github.sha) }}"
 
       - name: Upload Pages Artifact
         uses: actions/upload-pages-artifact@v3
@@ -156,8 +156,8 @@ jobs:
             const merged = Boolean(context.payload.pull_request.merged);
             const sha = context.payload.pull_request.head.sha.slice(0, 7);
             const body = isClosed
-              ? `${marker}\n${merged ? `Merged into \`main\` — live textbook: ${rootUrl}` : 'PR closed — preview removed.'} (preview \`pr-${prNum}\` cleaned up).`
-              : `${marker}\nLive PR textbook preview: ${previewUrl} (commit \`${sha}\`, root \`${rootUrl}\` remains \`main\`-only).`;
+              ? `${marker}\n${merged ? `Merged into \`main\` — live companion: ${rootUrl}` : 'PR closed — preview removed.'} (preview \`pr-${prNum}\` cleaned up).`
+              : `${marker}\nLive PR companion preview: ${previewUrl} (commit \`${sha}\`, root \`${rootUrl}\` remains \`main\`-only).`;
             const { data: comments } = await github.rest.issues.listComments({
               owner,
               repo,

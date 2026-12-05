@@ -1,7 +1,7 @@
 ---
 id: bad_me07_proof_theater
-rubric: math_editor
-expect: [ME-07]
+rubric: companion_editor
+expect: [CE-04]
 source: E024
 ---
 ### Commutativity of Parallel Resistance

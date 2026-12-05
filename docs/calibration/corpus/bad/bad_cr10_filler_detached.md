@@ -1,7 +1,7 @@
 ---
 id: bad_cr10_filler_detached
-rubric: cold_reader
-expect: [CR-10]
+rubric: companion_editor
+expect: [CE-09]
 source: E003
 ---
 ### Bus Arbitration

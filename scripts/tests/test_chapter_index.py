@@ -44,6 +44,7 @@ def test_chapter_index_generation_and_consumers(tmp_path: Path) -> None:
         "<WidgetAlpha />\n"
         "### Second Layer\n"
         "Pure prose sentence with `val` only.\n"
+        "```mermaid\nflowchart TD\n    A --> B\n```\n"
         "## 2. Standalone Hardware\n"
         "Uses `helper_alpha` and **First Concept** plus `novel_beta`.\n",
     )
@@ -51,6 +52,7 @@ def test_chapter_index_generation_and_consumers(tmp_path: Path) -> None:
     assert "**Sec 1: 1. Core Foundations**" in rendered
     assert "| Visuals |" in rendered
     assert "<WidgetAlpha />" in rendered
+    assert "mermaid:L" in rendered
     assert "`helper_alpha`" in rendered
     assert "`novel_beta`" in rendered
     assert "Sec 2" in rendered
@@ -94,9 +96,9 @@ def test_book_ordered_ledger_and_math_symbol_boundaries(tmp_path: Path) -> None:
     write_text(tmp_path / "docs" / "CHAPTER_INDEX.md", render_chapter_index_md(tmp_path))
 
     plan = build_review_plan.build_review_plan(ch2, root_dir=tmp_path)
-    macro = next(t for t in plan.tasks if t.role == "Global Macro & Dependency Critic")
-    assert "Alpha" in macro.prompt
-    assert "First" in macro.prompt
+    editor = next(t for t in plan.tasks if t.role.startswith("Companion Editor"))
+    assert "Alpha" in editor.prompt
+    assert "First" in editor.prompt
 
     math_tokens = MATH_SYMBOL_RE.findall(
         r"$V_{\text{DD}} + S_{t+1} + c_{i+1} + \Sigma_{33} + \sum_{i=0}^{N-1} a_i + \log_2 n + \gg_{\text{log}}$"

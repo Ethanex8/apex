@@ -1,21 +1,21 @@
 # Apex Couch-to-Silicon PR Review Process
 
-This document defines the canonical **3-Tier, 4-Step Subset-Recall PR Review Protocol** governing every human review cycle across `systems/*`, `book/`, and `scripts/`.
+This document defines the canonical **3-Tier PR Review Protocol** governing every human review cycle across `systems/*`, `book/`, and `scripts/`.
 
 ## Overview and Branch Model
 
 - **Protected `main` Branch**: Direct pushes, force-pushes, and deletion are disabled via a GitHub Repository Ruleset (`Protect main`), requiring passing `Apex CI` (`verify-python-roadmap-and-book`) and **100% review thread resolution**.
 - **Single PR per Step (`step/<step-id>`)**: Open one Ready-for-Review PR targeting `main` with `step.py approve <step-id> --pr <URL>` pre-staged on the branch so `main` stays `pending` until human merge—zero shadow `review/*` PRs and zero direct-to-`main` pushes.
 - **Isolated PR Previews with Inline Reviewing**: Root `https://ethanex8.github.io/apex/` remains strictly `main`-only, while `book.yml` deploys same-repo PR previews to `https://ethanex8.github.io/apex/pr-<N>/`. Select any sentence or click `+` beside a heading, equation, diagram, or widget to queue native GitHub PR review comments (via a repo-scoped `Pull requests: Read and write` PAT or Markdown export) and reply to or check threads in the Review drawer.
-- **Core Tier-2 Invariant**: Before editing any deliverable on a systemic (`Tier 2`) comment, enforce:
+- **Lean Clean-Room Companion & Code Audits**: `scripts/build_review_plan.py` emits frozen, content-agnostic prompts using `docs/CHAPTER_INDEX.md`, `docs/BOOK_LEDGER.md`, `docs/notation.yaml`, `docs/STYLE_DECISIONS.md`, and ID-keyed `references/rubric_*.md` rules (`Companion Editor`, `Visual & Schematic Critic`, optional domain pack, and `Diff Guardian` for chapters; `Architecture` and `Code Clarity` for code).
+- **Core Tier-2 Invariant**: Before editing any deliverable on a systemic (`Tier 2`) comment, verify:
 
 $$
 U_{\text{tier2}} \subseteq \text{PanelFindings} \cup \text{GateFindings}
 $$
 
 Here $U_{\text{tier2}}$ denotes approved systemic human comments, `PanelFindings` denotes defects found by frozen-prompt isolated `research` subagents, and `GateFindings` denotes deterministic static/visual check failures (`check_code.py`, `check_book.py`, `check_visuals.py`).
-`scripts/build_review_plan.py` emits frozen, content-agnostic prompts across overlapping section/code shards using `docs/CHAPTER_INDEX.md`, `docs/BOOK_LEDGER.md`, `docs/notation.yaml`, `docs/STYLE_DECISIONS.md`, and ID-keyed `references/rubric_*.md` rules.
-Because calibration logs stay strictly outside `.agents/skills/` in `docs/calibration/`, neither orchestrator hint-steering nor stale calibration ledgers can bias Step 2 recall or Step 3 convergence.
+Calibration logs stay strictly outside `.agents/skills/` in `docs/calibration/` so stale ledgers never bias clean-room review.
 
 ## End-to-End Review Lifecycle
 
@@ -65,7 +65,7 @@ flowchart TD
 
     subgraph S4["4. Fix, Re-Verify, and Reply"]
         direction TB
-        APPLY_FIX["Fix all findings, rebuild tests, book, index, and light/dark images"]
+        APPLY_FIX["Fix all findings, rebuild tests, companion, index, and light/dark images"]
         FULL_PASS["Round 1: Full clean-room re-check and before/after diff guard"]
         CLEAN{"Zero remaining defects or flow regressions?"}
         FOLLOWUP["Fix remaining items and rebuild"]
@@ -113,11 +113,11 @@ flowchart TD
 ## Detailed Step Reference
 
 ### Step 1: Unresolved Comment Triage and 3-Tier Classification (Gate 1)
-1. Harvest **unresolved** grouped inline threads, review summaries, and issue comments **outside** the repository workspace using `python3 scripts/harvest_feedback.py --pr <N> --ack-eyes [--since <ISO_TS>] --out /tmp/apex-feedback/pr-<N>.json` (which skips already-resolved threads/bot banners by default, adds a `👀` `eyes` reaction onto newly picked-up inline/issue comments, and freezes the untouched pre-fix `HEAD` commit hash).
+1. Harvest **unresolved** grouped inline threads, review summaries, and issue comments **outside** the repository workspace using `python3 scripts/harvest_feedback.py --pr <N> --ack-eyes [--since <ISO_TS>] --out /tmp/apex-feedback/pr-<N>.json` (which skips already-resolved threads/bot banners, adds a `👀` reaction onto newly picked-up inline/issue comments, and freezes the untouched pre-fix `HEAD` commit hash).
 2. Evaluate every comment (`U1..Uk`) against the exact deliverable lines (`AGREE`, `CLARIFY`, or respectful `PUSHBACK`), then classify each item:
    - **Tier 0**: Pure mechanical typos or broken links—purge `/tmp` feedback JSON, fix directly, push to the PR branch, and reply across all addressed items (leaving resolution to the reviewer).
    - **Tier 1**: Local editorial phrasing, naming, or single-chapter clarification without rubric edits—if **every** item is unambiguous Tier 1 (`AGREE`, zero `PUSHBACK`/`CLARIFY`), purge `/tmp` feedback JSON and proceed directly to **Step 3**.
-   - **Tier 2**: Systemic pedagogical, mathematical, visual, or engineering gap transferable across unrelated chapters or codebases (or recurring across `2+` chapters).
+   - **Tier 2**: Systemic engineering, visual, or companion-guide gap transferable across unrelated chapters or codebases.
 3. Whenever **any** item is **Tier 2**, `PUSHBACK`, or `CLARIFY`: draft domain-agnostic edits in the canonical `.agents/skills/*/references/rubric_*.md` (or domain pack), `SKILL.md`, `docs/STYLE_DECISIONS.md`, `GEMINI.md`, or `scripts/check_*.py` file alongside a **Rule Conflict & Anti-Pendulum Check** (inspecting `docs/STYLE_DECISIONS.md` history and merging/retiring a rule if a rubric is at its `12`-rule cap).
 4. Publish the triage table, Tier 1/Tier 2 split, conflict check, and proposed diffs in `pr_<N>_step1_triage.md` and pause at **Human Gate 1** until $U_{\text{agreed}}$ and any Tier-2 rules are approved. Immediately delete `/tmp/apex-feedback/pr-<N>.json` once Gate 1 signs off.
 

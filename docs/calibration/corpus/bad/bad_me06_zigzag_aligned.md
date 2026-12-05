@@ -1,7 +1,7 @@
 ---
 id: bad_me06_zigzag_aligned
-rubric: math_editor
-expect: [ME-06]
+rubric: companion_editor
+expect: [CE-06]
 source: E025
 ---
 ### Sample Gain Calculations
