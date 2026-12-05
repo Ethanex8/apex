@@ -39,7 +39,7 @@ uv run --with pyyaml python3 scripts/build.py --check # Validate roadmap invaria
 
 ## Repository Guide
 
-- [**`Apex Interactive Textbook`**](https://ethanex8.github.io/apex/) — 8-part, 34-chapter VitePress textbook ([`book/`](./book/index.md)) compiling `systems/*/chapters/*.md` with synchronized source excerpts and interactive hardware figures.
+- [**`Apex Interactive Textbook`**](https://ethanex8.github.io/apex/) — 8-part, 35-chapter VitePress textbook ([`book/`](./book/index.md)) compiling `systems/*/chapters/*.md` with synchronized source excerpts and interactive hardware figures.
 - [**`VISION.md`**](./VISION.md) — Dual-processor architecture, electrical and protocol interface contracts, safety limits, and bill of materials.
 - [**`docs/DEVELOPMENT.md`**](./docs/DEVELOPMENT.md) — Local environment setup, simulator provisioning, CI gate commands, and generated-doc workflow.
 - [**`docs/REVIEW_PROCESS.md`**](./docs/REVIEW_PROCESS.md) — 3-tier PR review protocol, anti-cheating calibration gates, and workflow flowchart.

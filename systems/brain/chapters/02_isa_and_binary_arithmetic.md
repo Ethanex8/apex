@@ -1,8 +1,8 @@
-# Chapter 1 Instruction Set Architecture
+# Chapter 2 Instruction Set Architecture
 <!-- chapter-template: v1 -->
 
 Every 20 milliseconds, our balancing quadruped samples twelve joint encoders, runs a 24,064-weight neural controller, and dispatches motor torque commands—all encoded as 32-bit binary words executed sequentially by the `brain` processor.
-Before wiring physical transistors inside programmable silicon, every arithmetic rule, instruction bitfield, memory region, and fault handler must be pinned down unambiguously in Python inside [`oracle.py`](../sim/oracle.py) and tested in [`test_oracle.py`](../tb/test_oracle.py).
+Before wiring Chapter 1's transistors, flip-flops, and memory arrays into a full processor core, every arithmetic rule, instruction bitfield, memory region, and fault handler must be pinned down unambiguously in Python inside [`oracle.py`](../sim/oracle.py) and tested in [`test_oracle.py`](../tb/test_oracle.py).
 
 After completing this chapter, you will be able to:
 - Trace a live fetch–decode–execute loop and separate the programmer-visible **Instruction Set Architecture** (**ISA**) from internal hardware cycle latency.
@@ -49,9 +49,8 @@ Even this tiny loop relies on four core mechanisms we formalize across the chapt
 
 ### Instruction Set Architecture Boundaries
 
-A processor core (**Central Processing Unit**, or **CPU**) is written in a **Hardware Description Language** (**HDL**) such as SystemVerilog.
-Hardware designers configure that core onto a reprogrammable **Field-Programmable Gate Array** (**FPGA**) chip as a **softcore processor**.
-Between ticks of a periodic **clock**, storage cells called **flip-flops** capture updated voltages in parallel at every **clock cycle**.
+A processor core (**Central Processing Unit**, or **CPU**) is written in SystemVerilog ([Chapter 1](01_digital_silicon_and_fpga_architecture.md#expressing-gates-and-muxes-in-systemverilog)) and configured onto our GW2A FPGA as a **softcore processor**.
+Between ticks of [Chapter 1](01_digital_silicon_and_fpga_architecture.md#cmos-d-latches-and-master-slave-flip-flops)'s periodic clock, rising-edge flip-flops capture updated state in parallel at every **clock cycle**.
 
 The contract separating compiled programs from physical chip wiring is the **Instruction Set Architecture** (**ISA**).
 An ISA exposes only what machine code observes between completed instructions:
@@ -61,8 +60,8 @@ An ISA exposes only what machine code observes between completed instructions:
    - **Normal Retirement**: One instruction finishes, advancing `PC` and committing at most one register write and one memory write.
    - **Precise Trap**: A fault or timer/external interrupt (**trap**) aborts partial writes of the active instruction and jumps to a trap handler address.
 
-Because an ISA intentionally hides internal clock latency—such as whether division finishes in 1 or 32 cycles—[`oracle.py`](../sim/oracle.py) executes sequentially instruction by instruction following the open-standard **Reduced Instruction Set Computer, Fifth Generation** (**RISC-V**) contract.
-When SystemVerilog hardware later compiles into native C++ via **Verilator**, the verification harness runs compiled binaries through hardware and oracle in lockstep, halting on the first diverging step:
+Because an ISA intentionally hides internal clock latency—such as whether division finishes in 1 or 32 cycles—[`oracle.py`](../sim/oracle.py) executes instruction by instruction under the open-standard **Reduced Instruction Set Computer, Fifth Generation** (**RISC-V**) contract.
+When SystemVerilog hardware later compiles into native C++ via Verilator, the verification harness runs compiled binaries through hardware and oracle in lockstep, halting on the first diverging step:
 
 ```mermaid
 flowchart TD
@@ -387,8 +386,8 @@ Registers hold only 32 words, so programs store code, stacks, neural weights, an
 ### Load, Store, and Address Decoding
 
 Every bus transfer moves 1 byte (`lb`/`lbu`/`sb`), 2 bytes (`lh`/`lhu`/`sh`), or 4 bytes (`lw`/`sw`) around base address `rs1 + offset`, reaching $\pm 2\text{ KB}$ around any pointer (`lb`/`lh` sign-extend; `lbu`/`lhu` zero-extend).
-On-chip storage pairs startup **Read-Only Memory** (**ROM**, 16 KB) with fast internal **Block RAM** (**BRAM**, 64 KB).
-External buses connect 16 MB Quad-SPI flash (QSPI) and 32 MB working **Synchronous Dynamic RAM** (**SDRAM**).
+On-chip storage pairs startup **Read-Only Memory** (**ROM**, 16 KB) with fast internal **Block RAM** (**BRAM**, 64 KB built from [Chapter 1](01_digital_silicon_and_fpga_architecture.md#memory-tiers-and-systemverilog-array-synthesis)'s hardened BSRAM blocks).
+External buses connect 16 MB Quad-SPI flash (QSPI) and 32 MB working SDRAM.
 Our **System-on-Chip** (**SoC**) places the CPU core, memory blocks, and peripheral controllers onto one shared address bus.
 Through **Memory-Mapped Input/Output** (**MMIO**), ordinary `lw` and `sw` instructions read and write hardware control registers.
 Two fixed MMIO windows host the **Core-Local Interruptor** (**CLINT**) timer and **Universal Asynchronous Receiver-Transmitter** serial console (`UART0`).
@@ -503,13 +502,13 @@ Multiplying two Q15 operands yields a Q30 product ($2^{-30}$ scale) accumulated 
 
 Two physical constraints on FPGA silicon shape our custom **Apex Neural Multiply-Accumulate** (**Xapex**) extension (`opcode` `0x0B`, `funct7` `0x00`; non-standard):
 1. **Two-Read, One-Write (2R1W) Operand Budget & Clamping**: Standard RISC-V instructions read at most two source registers (`rs1`, `rs2`) and write one (`rd`) per step.
-   Supporting a third simultaneous source operand would enlarge FPGA storage, so `brain` keeps a dedicated signed 32-bit accumulator (`self.mac_acc`).
+   As [Chapter 1](01_digital_silicon_and_fpga_architecture.md#addressable-memory-arrays-and-multi-port-scaling) showed, supporting a third simultaneous read port balloons storage area, so `brain` keeps a dedicated signed 32-bit accumulator (`self.mac_acc`).
    Overflow clamps to $[\texttt{INT32\_MIN}, \texttt{INT32\_MAX}]$ via [`sat32`](../sim/isa.py#L89-L95) instead of wrapping $+2^{31}-1$ violently negative:
 
 <!-- book-sync: sat32 -->
 <<< @/systems/brain/sim/isa.py#L89-L95
 
-2. **Twin 16-Bit Lanes Inside `18x18` DSP Slices**: FPGA **Digital Signal Processing** (**DSP**) blocks provide hardwired 18-bit × 18-bit multipliers (`18x18`, fitting 16-bit signed inputs with margin).
+2. **Twin 16-Bit Lanes Inside `18x18` DSP Slices**: FPGA **Digital Signal Processing** (**DSP**) blocks ([Chapter 1](01_digital_silicon_and_fpga_architecture.md#whole-chip-floorplan-and-compilation-flow)) provide hardwired 18-bit × 18-bit multipliers (`18x18`, fitting 16-bit signed inputs with margin).
    Packing two weights `(a1, a0)` and inputs `(b1, b0)` feeds dual **Single Instruction, Multiple Data** (**SIMD**) multipliers in parallel.
    Helpers [`s16`](../sim/isa.py#L84-L86) and [`unpack_i16_pair`](../sim/isa.py#L114-L116) extract each signed 16-bit lane uniformly:
 
@@ -527,7 +526,7 @@ Trace halfword slicing (`a0/b0` low, `a1/b1` high), dual multipliers, `0` vs. `m
 <XapexMacDatapath />
 
 Evaluating `mac.clr x3, x1, x2` on `x1 = 0x0003_FFFE` (`+3, -2`) and `x2 = 0x0005_0004` (`+5, +4`) computes `(-2)(4) + (3)(5) = 7` into both `mac_acc` and `x3`.
-Preloading a bias via `mac.set x0, x10` (or clearing via `mac.clr` on pair 0) shrinks the inner loop from 18 base instructions per pair to 7 (`2.6x` fewer ops).
+Preloading a bias via `mac.set x0, x10` (or clearing via `mac.clr` on pair 0) shrinks the inner loop from 18 base RV32IM instructions per pair (halfword unpacking, two multiplies, software saturation clamping, and loop updates) to 7 (`2.6x` fewer ops).
 Here is the resulting seven-instruction dot-product kernel (reading final output with `mac.get`; saturation bounds live in [Derivations](#first-step-saturation-and-accumulation-order)):
 
 ```asm

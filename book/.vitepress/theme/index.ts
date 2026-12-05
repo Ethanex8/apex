@@ -21,6 +21,9 @@ import MemoryMapDiagram from './components/brain01/MemoryMapDiagram.vue'
 import LittleEndianByteLanes from './components/brain01/LittleEndianByteLanes.vue'
 import TrapChoreographyDiagram from './components/brain01/TrapChoreographyDiagram.vue'
 import CmosGateVisualizer from './components/brain02/CmosGateVisualizer.vue'
+import CmosLatchFlipFlopDiagram from './components/brain02/CmosLatchFlipFlopDiagram.vue'
+import SramCellDiagram from './components/brain02/SramCellDiagram.vue'
+import MemoryArrayDiagram from './components/brain02/MemoryArrayDiagram.vue'
 import MuxCriticalPathDiagram from './components/brain02/MuxCriticalPathDiagram.vue'
 import FpgaFabricMatrixDiagram from './components/brain02/FpgaFabricMatrixDiagram.vue'
 import FpgaLogicTileDiagram from './components/brain02/FpgaLogicTileDiagram.vue'
@@ -74,6 +77,9 @@ const THEME_COMPONENTS: Record<string, Component> = {
   LittleEndianByteLanes,
   TrapChoreographyDiagram,
   CmosGateVisualizer,
+  CmosLatchFlipFlopDiagram,
+  SramCellDiagram,
+  MemoryArrayDiagram,
   MuxCriticalPathDiagram,
   FpgaFabricMatrixDiagram,
   FpgaLogicTileDiagram,

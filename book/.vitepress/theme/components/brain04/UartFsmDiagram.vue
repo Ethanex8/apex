@@ -94,7 +94,8 @@ const activeNote = computed(() =>
 
           <!-- Framing err RX_STOP -> RX_WAIT_IDLE -->
           <line x1="544" y1="102" x2="544" y2="136" stroke="var(--hw-sig-critical)" stroke-width="2" marker-end="url(#fsm-arrow-critical)" />
-          <text x="554" y="122" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-critical)">!rx_sync (err)</text>
+          <text x="554" y="116" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-critical)">t=15 &amp;&amp;</text>
+          <text x="554" y="128" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-critical)">!rx_sync (err)</text>
 
           <!-- RX_WAIT_IDLE -> RX_IDLE -->
           <path d="M 484 160 L 70 160 L 70 104" fill="none" stroke="var(--hw-sig-ctrl)" stroke-width="1.8" marker-end="url(#fsm-arrow-ctrl)" />

@@ -6,7 +6,7 @@ Read strictly top to bottom assuming only general programming (`if`/`else`, loop
 Heading word/symbol limits, non-code backticks, bold word counts, one-sentence lines, `40`-word cap, `---` dividers, `<details>`, and `Example`/`Exercise`/`Problem` headings are checked by `check_book.py`.
 
 ## Rules
-- **CR-01 Closed-World Ordering**: Flag any undefined term, symbol, paraphrased code identifier, or bare pointer (*"below"*/*"above"*) ahead of its definition. *Not*: using a term already listed in `BOOK_LEDGER.md`. *Why*: E002, E025, E029.
+- **CR-01 Closed-World Ordering**: Flag undefined terms, symbols, paraphrased identifiers, or bare pointers (*"below"*/*"above"*) ahead of definitions; passing glossary mentions in `BOOK_LEDGER.md` never excuse relying on unbuilt mechanisms. *Not*: using a mechanism already built earlier in `BOOK_LEDGER.md`. *Why*: E002, E025, E029, E032.
 - **CR-02 Simple Before Coupled**: Place stateless primitives ahead of coupled mechanisms, and define underlying operations before invoking derived behavior. *Not*: jumping straight into state machines before wire gates. *Why*: E018, E027.
 - **CR-03 Intuition Before Formalism**: Establish plain-language mechanics and concrete numbers ahead of formal bounds, set notation, or equations. *Not*: opening a section with $\forall x \in \mathbb{Z}$. *Why*: E020, E021.
 - **CR-04 Declared Abstraction Boundary**: Enforce the chapter's opening scope; flag prose leaking lower-layer internals when the boundary restricts to observable contracts. *Not*: noting microarchitecture inside an ISA chapter. *Why*: E007, E015, E025.

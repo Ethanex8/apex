@@ -32,7 +32,7 @@ Write **publication-grade, reader-respecting prose** (*Feynman Lectures*, *The A
 4. **Visual & Code Plan (`SD-05`)**: Place an early advance-organizer diagram for multi-part subsystems, pair spatial `<svg>`/Mermaid figures contiguously with concepts, precede every widget with a `:` lead-in sentence, and keep `<<<` slices `<= 25` lines.
 
 ### Pass 2: First-Principles Engineering Drafting
-1. **Feynman Mechanics & Register (`SD-02`)**: Open directly with physical/algorithmic intuition; follow invariant -> concrete example -> verified code/test, refreshing non-obvious math or physics in 1–2 sentences immediately before use.
+1. **Feynman Mechanics & Register (`SD-02`)**: Open directly with physical/algorithmic intuition; follow invariant -> concrete example -> short inline idiom / verified code slice, refreshing non-obvious math or physics in 1–2 sentences immediately before use.
 2. **Semantic Line Breaks (`SD-04`)**: Write one sentence per Markdown line (no `<br>`) with natural connective tissue, avoiding stock openers (*"N rules govern..."*, *"Notice..."*) and repetitive filler.
 3. **Terminology & Typography**: State what each new term does before placing `(**term**)` adjacent, register canonical symbols in `docs/notation.yaml` (`SD-06`), keep headings concise, reserve backticks for code/paths/tokens, and omit volatile benchmark stats or internal step IDs.
 4. **Closure & Recall (`SD-03`)**: End each `##` section with a 1–2 sentence takeaway, close the chapter with `## Key Ideas` (`5–10` bullets) and `## Check Your Understanding` (`3–6` section-linked conceptual questions), and keep mid-chapter drills and `<details>` out.

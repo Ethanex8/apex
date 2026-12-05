@@ -41,6 +41,7 @@ class RubricKey(StrEnum):
     MACRO_CRITIC = "macro_critic"
     VISUAL_CRITIC = "visual_critic"
     DIFF_GUARDIAN = "diff_guardian"
+    PACK_DIGITAL_HW = "pack_digital_hw"
 
 
 class CorpusKind(StrEnum):

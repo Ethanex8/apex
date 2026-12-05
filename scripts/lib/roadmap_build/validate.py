@@ -277,8 +277,11 @@ def _validate_book_chapter(
             errors.append(f"[{cid or part_id}] Chapter 'review_packs' must be a list of non-empty pack names")
     if "audited_rules" in chap and (not isinstance(chap["audited_rules"], str) or not chap["audited_rules"].strip()):
         errors.append(f"[{cid or part_id}] Chapter 'audited_rules' must be a non-empty string")
+    if "foundation" in chap and not isinstance(chap.get("foundation"), bool):
+        errors.append(f"[{cid or part_id}] Chapter 'foundation' must be a boolean")
+    is_foundation = chap.get("foundation") is True
     c_steps = chap.get("steps")
-    if not isinstance(c_steps, list) or not c_steps:
+    if not isinstance(c_steps, list) or (not c_steps and not is_foundation):
         errors.append(f"[{cid or part_id}] Chapter 'steps' must be a non-empty list")
         return
     for sid in c_steps:
@@ -466,7 +469,8 @@ def _validate_chapter_continuation_footers(
         sys_id = str(part["system"])
         for chap in part.get("chapters") or []:
             steps = chap.get("steps") if isinstance(chap, dict) else None
-            if not isinstance(chap, dict) or not chap.get("slug") or not isinstance(steps, list) or not steps:
+            is_foundation = isinstance(chap, dict) and chap.get("foundation") is True
+            if not isinstance(chap, dict) or not chap.get("slug") or not isinstance(steps, list) or (not steps and not is_foundation):
                 continue
             md_path = root_dir / "systems" / sys_id / "chapters" / f"{chap['slug']}.md"
             if not md_path.is_file():
