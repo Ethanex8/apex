@@ -102,7 +102,7 @@ const hazardActive = computed(() => !useBridge.value && releasePhase.value === '
           font-family="var(--vp-font-family-mono)"
           :fill="useBridge ? 'var(--hw-sig-a)' : 'var(--hw-sig-critical)'"
         >
-          sync_rst_n
+          {{ useBridge ? 'sync_rst_n' : 'core_rst_n' }}
         </text>
         <polyline
           v-if="useBridge"

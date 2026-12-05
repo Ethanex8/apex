@@ -204,7 +204,7 @@ const svgH = computed(() => gndY.value + 26)
               :x="x"
               :y="65"
               :active="inBits[idx] === 0"
-              :gate-len="nandCols.k >= 3 ? 20 : 28"
+              :gate-len="nandCols.k >= 3 ? 26 : 28"
               :gate-label="nandCols.labels[idx]"
               :state-text="nandCols.k <= 2 ? (inBits[idx] === 0 ? 'ON' : 'OFF') : ''"
             />

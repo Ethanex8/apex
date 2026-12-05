@@ -37,6 +37,7 @@ WRITING_RUBRIC_FILES: dict[RubricKey, str] = {
     RubricKey.MACRO_CRITIC: "rubric_macro_critic.md",
     RubricKey.VISUAL_CRITIC: "rubric_visual_critic.md",
     RubricKey.DIFF_GUARDIAN: "rubric_diff_guardian.md",
+    RubricKey.PACK_DIGITAL_HW: "rubric_pack_digital_hw.md",
 }
 
 MAX_CHAPTER_TITLE_WORDS = 6

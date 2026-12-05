@@ -187,8 +187,16 @@ const evaluated = computed(() => {
           stroke-dasharray="4,2"
           marker-end="url(#alu-arrow-ctrl)"
         />
+        <path
+          d="M 194 228 L 208 228"
+          fill="none"
+          stroke="var(--hw-sig-ctrl)"
+          stroke-width="1.3"
+          stroke-dasharray="4,2"
+          marker-end="url(#alu-arrow-ctrl)"
+        />
         <text x="344" y="288" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">
-          op[3:0] selector (drives is_sub, is_left/fill_bit, and Result MUX)
+          op[3:0] selector (drives is_sub, is_left/fill_bit, bitwise gate, and Result MUX)
         </text>
 
         <!-- Unit 1: Adder/Subtractor -->

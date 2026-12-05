@@ -1,4 +1,4 @@
-# Chapter 3 Clock Domains and Serial Framing
+# Chapter 4 Clock Domains and Serial Framing
 <!-- chapter-template: v1 -->
 
 Every robot brain lives inside a clean, periodic digital clock while the physical world around it ignores clock edges completely.
@@ -12,7 +12,7 @@ By the end of this chapter, you will be able to:
 - Connect circular byte queues, a finite-state transmitter and receiver, and memory-mapped registers into a standalone hardware echo circuit.
 - Verify the serialized logic in simulation and validate live 3.3 V waveforms on an FPGA development board with a logic analyzer.
 
-We begin with the physics of an undecided flip-flop and build a reusable **Clock-Domain Crossing** (CDC) two-stage synchronizer and reset bridge.
+We begin with the physics of an undecided flip-flop and build a reusable **Clock-Domain Crossing** (**CDC**) two-stage synchronizer and reset bridge.
 We then add fractional 16x serial framing, circular byte queues, and a standalone FPGA wrapper.
 Filter individual paths across the complete peripheral in the overview schematic before tracing each block from first principles:
 
@@ -20,14 +20,14 @@ Filter individual paths across the complete peripheral in the overview schematic
 
 ## 1. Metastability and Asynchronous Inputs
 
-[Chapter 2](02_combinational_and_sequential_logic.md#clock-period-setup-and-hold-windows) showed how synchronous logic guarantees clean capture by holding every internal wire steady across the capture window $[T_{\text{clk}} - t_{\text{setup}},\, T_{\text{clk}} + t_{\text{hold}}]$.
+[Chapter 1](01_digital_silicon_and_fpga_architecture.md#clock-period-setup-and-hold-windows) showed how synchronous logic guarantees clean capture by holding every internal wire steady across the capture window $[T_{\text{clk}} - t_{\text{setup}},\, T_{\text{clk}} + t_{\text{hold}}]$.
 External wires obey no shared clock, so an edge from a pushbutton or remote transmitter can land squarely inside that forbidden window and trap a flip-flop between logic levels.
 
 ### What Happens Inside an Undecided Flip-Flop
 
-Recall from [Chapter 2](02_combinational_and_sequential_logic.md#from-latches-to-edge-triggered-flip-flops) that a D flip-flop captures input `D` in a cross-coupled master latch and closes that latch at `posedge clk`.
-When `D` changes inside the aperture window $T_W$ around `posedge clk`, the closed feedback loop traps a voltage right near its switching threshold $V_M$ instead of snapping immediately to $0\text{ V}$ or $V_{\text{DD}}$.
-Physically, the cross-coupled inverters act like a ball balanced on top of a symmetric hill.
+Recall from [Chapter 1](01_digital_silicon_and_fpga_architecture.md#cmos-d-latches-and-master-slave-flip-flops) that a D flip-flop captures input `D` in a cross-coupled CMOS inverter master loop and isolates `Q_m` at `posedge clk`.
+When `D` changes inside the aperture window $T_W$ around `posedge clk`, the closed feedback loop traps a voltage right near its switching threshold $V_M$ instead of snapping immediately to `0 V` or $V_{\text{DD}}$.
+Physically, the cross-coupled CMOS inverters act like a ball balanced on top of a symmetric hill.
 
 At the exact peak, opposing transistor currents cancel, leaving the node stuck at an illegal mid-rail voltage known as **metastability**.
 Tiny thermal fluctuations soon nudge the voltage off the peak by a small initial offset $v_0 \ne 0$.
@@ -180,7 +180,7 @@ At $+3.5\%$ remote drift, waiting until $10.0\,T_{\text{rx}}$ reaches $10.35\,T_
 
 ### Exact Fractional Bresenham Oversampling
 
-[Appendix A](../reference/rv32_reference.md#clint-and-uart0-register-map) (introduced in [Chapter 1](01_isa_and_binary_arithmetic.md#monotonic-timer-and-serial-console)) defines `UartReg.BAUDDIV` as the integer number of system clock cycles per serial bit.
+[Appendix A](../reference/rv32_reference.md#clint-and-uart0-register-map) (introduced in [Chapter 2](02_isa_and_binary_arithmetic.md#monotonic-timer-and-serial-console)) defines `UartReg.BAUDDIV` as the integer number of system clock cycles per serial bit.
 That equals 434 at 50 MHz and 115,200 baud, 234 at 27 MHz and 115,200 baud, and 25 at 50 MHz and 2 Mbps.
 Generating a 16x tick by naive integer division (`bauddiv / 16`) introduces dangerous rounding error:
 
@@ -235,13 +235,13 @@ Setting `ALLOW_FULL_PUSH_ON_POP = 1'b1` on `u_rx_fifo` in [`uart.sv`](../rtl/per
 <!-- book-sync: fifo_ctrl -->
 <<< @/systems/brain/rtl/periph/sync_fifo.sv#L79-L102
 
-Just as [Chapter 2](02_combinational_and_sequential_logic.md#fpga-lookup-table-ram-vs-flip-flop-arrays) omitted bulk array resets on `regfile.sv`, `mem` inside `sync_fifo.sv` omits per-byte reset loops.
-Whereas Chapter 2's 1,024-bit `regfile` crossed Gowin's LUT-RAM threshold and mapped to `RAM16SDP4`, each 128-bit `16 x 8` FIFO sits below that threshold.
+Just as [Chapter 3](03_arithmetic_datapath_and_register_file.md#fpga-lookup-table-ram-vs-flip-flop-arrays) omitted bulk array resets on `regfile.sv`, `mem` inside `sync_fifo.sv` omits per-byte reset loops.
+Whereas Chapter 3's 1,024-bit `regfile` crossed Gowin's LUT-RAM threshold and mapped to `RAM16SDP4`, each 128-bit `16 x 8` FIFO sits below that threshold ([Chapter 1](01_digital_silicon_and_fpga_architecture.md#memory-tiers-and-systemverilog-array-synthesis)).
 Yosys therefore maps both the TX and RX `mem` arrays onto compact `DFFE` flip-flop banks while resetting only the pointers and counts.
 
 ### Full-Duplex TX/RX State Machines and MMIO Contract
 
-Independent [`uart_tx`](../rtl/periph/uart_tx.sv) and [`uart_rx`](../rtl/periph/uart_rx.sv) finite-state machines run concurrently inside [`uart`](../rtl/periph/uart.sv) so outgoing transmissions never block incoming frames:
+Independent [`uart_tx`](../rtl/periph/uart_tx.sv) and [`uart_rx`](../rtl/periph/uart_rx.sv) finite-state machines (`typedef enum logic` registers updated in a single `always_ff` block with glitch-free registered outputs, building on [Chapter 1](01_digital_silicon_and_fpga_architecture.md#finite-state-machines-in-hardware)) run concurrently inside [`uart`](../rtl/periph/uart.sv) so outgoing transmissions never block incoming frames:
 - **Transmitter (`TX_IDLE`, `TX_START`, `TX_DATA`, `TX_STOP`)**: Pops front byte (`tx_head`) when `!tx_empty`, drives registered `tx_pin`, shifts `D0..D7` LSB-first every `eff_bauddiv` clocks, and holds Stop (`1'b1`).
 - **Receiver (`RX_IDLE`, `RX_START`, `RX_DATA`, `RX_STOP`, `RX_WAIT_IDLE`)**: Triggers on `!rx_sync`, checks Start at tick `7`, shifts 8 data bits every 16 ticks, and flags Stop errors.
 
@@ -318,7 +318,7 @@ Verify your grasp of each mechanism and tradeoff by answering these questions an
 4. Why does naive integer division `bauddiv // 16` fail at 2 Mbps on a 50 MHz clock, and how does the Bresenham accumulator achieve zero cumulative frequency error? ([Exact Fractional Bresenham Oversampling](#exact-fractional-bresenham-oversampling))
 5. Why must the 16x UART receiver return immediately to `RX_IDLE` after checking the Stop bit at $9.5\,T_{\text{rx}}$ rather than waiting until $10.0\,T_{\text{rx}}$? ([Why 16x Oversampling and Clock-Drift Bounds Matter](#why-16x-oversampling-and-clock-drift-bounds-matter))
 
-::: info Upcoming in Chapter 3
+::: info Upcoming in Chapter 4
 The second half of this chapter moves from Verilator simulation onto physical 3.3 V hardware by flashing the `uart_echo_top` bitstream onto the Tang Primer 20K FPGA dock.
 We will then wire a 24 MHz USB logic analyzer safely without 5 V over-voltage and decode live 115,200-baud 8N1 serial frames on the bench.
 :::

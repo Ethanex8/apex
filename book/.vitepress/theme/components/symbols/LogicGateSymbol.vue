@@ -19,6 +19,7 @@ const props = withDefaults(
     inLabels?: string[]
     selectLabel?: string
     selectWire?: boolean
+    selectBelow?: boolean
     flipX?: boolean
   }>(),
   {
@@ -32,6 +33,7 @@ const props = withDefaults(
     inLabels: () => [],
     selectLabel: '',
     selectWire: false,
+    selectBelow: false,
     flipX: false,
   },
 )
@@ -198,7 +200,7 @@ const inPositions = computed(() => {
     <text
       v-if="selectLabel"
       :x="x + width / 2"
-      :y="selectWire ? y + height + 26 : y + height - 4"
+      :y="selectWire ? y + height + 26 : selectBelow ? y + height + 10 : y + height - 4"
       text-anchor="middle"
       font-size="9.5"
       font-weight="700"

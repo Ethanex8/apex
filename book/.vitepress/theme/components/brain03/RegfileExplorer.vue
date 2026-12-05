@@ -140,27 +140,42 @@ function loadPreset(kind: 'addi' | 'x0' | 'dual' | 'we0'): void {
         <HwSvgDefs prefix="rfe" />
         <rect x="4" y="4" width="652" height="202" rx="8" fill="var(--vp-c-bg)" stroke="var(--vp-c-divider)" stroke-width="1.2" />
 
-        <!-- Left Inputs -->
-        <text x="20" y="38" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">
+        <!-- Left Inputs (cleanly separated vertically: y=44, 96, 128, 156, 184) -->
+        <text x="20" y="44" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">
           we={{ we }}, rd=x{{ rd }}
         </text>
-        <text x="20" y="56" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">
-          wdata={{ hex32(wdata) }}
-        </text>
         <line
-          x1="158"
-          y1="44"
+          x1="138"
+          y1="40"
           x2="206"
-          y2="44"
+          y2="40"
           :stroke="writeActive ? 'var(--hw-sig-active)' : 'var(--hw-sig-ctrl)'"
           stroke-width="2"
           :marker-end="writeActive ? 'url(#rfe-arrow-active)' : 'url(#rfe-arrow-ctrl)'"
         />
 
+        <text x="20" y="96" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">
+          wdata={{ hex32(wdata) }}
+        </text>
+        <line
+          x1="158"
+          y1="92"
+          x2="200"
+          y2="92"
+          :stroke="writeActive ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'"
+          stroke-width="2"
+          :marker-end="writeActive ? 'url(#rfe-arrow-active)' : 'url(#rfe-arrow-muted)'"
+        />
+
+        <text x="20" y="184" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">
+          clk (posedge)
+        </text>
+        <line x1="120" y1="180" x2="204" y2="180" stroke="var(--hw-sig-ctrl)" stroke-width="1.6" />
+
         <!-- Write Guard -->
         <rect
           x="210"
-          y="22"
+          y="20"
           width="110"
           height="46"
           rx="6"
@@ -168,12 +183,12 @@ function loadPreset(kind: 'addi' | 'x0' | 'dual' | 'we0'): void {
           :stroke="writeActive ? 'var(--hw-sig-active)' : 'var(--hw-sig-critical)'"
           stroke-width="1.6"
         />
-        <text x="265" y="41" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+        <text x="265" y="39" text-anchor="middle" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
           we &amp;&amp; rd != 0
         </text>
         <text
           x="265"
-          y="57"
+          y="55"
           text-anchor="middle"
           font-size="9.5"
           font-weight="700"
@@ -182,18 +197,19 @@ function loadPreset(kind: 'addi' | 'x0' | 'dual' | 'we0'): void {
         >
           {{ writeActive ? 'ARMED (posedge)' : 'BLOCKED' }}
         </text>
-        <line x1="265" y1="68" x2="265" y2="86" :stroke="writeActive ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'" stroke-width="1.8" />
+        <line x1="265" y1="66" x2="265" y2="82" :stroke="writeActive ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'" stroke-width="1.8" />
 
         <!-- Register Bank -->
-        <rect x="204" y="86" width="210" height="106" rx="8" fill="var(--vp-c-bg-soft)" stroke="var(--hw-sig-state)" stroke-width="1.8" />
-        <text x="309" y="104" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+        <rect x="204" y="82" width="210" height="114" rx="8" fill="var(--vp-c-bg-soft)" stroke="var(--hw-sig-state)" stroke-width="1.8" />
+        <polygon points="204,174 213,180 204,186" fill="none" stroke="var(--hw-sig-ctrl)" stroke-width="1.5" />
+        <text x="309" y="100" text-anchor="middle" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
           regs[0..31] (32 x 32b)
         </text>
 
         <g v-for="(r, idx) in WATCHED_REGS" :key="`slot-${r}`">
           <rect
             x="216"
-            :y="112 + idx * 15"
+            :y="108 + idx * 16"
             width="186"
             height="13"
             rx="3"
@@ -201,24 +217,24 @@ function loadPreset(kind: 'addi' | 'x0' | 'dual' | 'we0'): void {
             :stroke="rs1 === r ? 'var(--hw-sig-a)' : rs2 === r ? 'var(--hw-sig-b)' : 'var(--vp-c-divider)'"
             stroke-width="1"
           />
-          <text x="224" :y="122 + idx * 15" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
+          <text x="224" :y="118 + idx * 16" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-1)">
             {{ r === 0 ? 'x0 (hardwired)' : `x${r}` }}
           </text>
-          <text x="394" :y="122 + idx * 15" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
+          <text x="394" :y="118 + idx * 16" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
             {{ hex32(regBank[r]) }}
           </text>
         </g>
 
         <!-- Read Address Wires -->
-        <text x="20" y="122" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">
+        <text x="20" y="128" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">
           rs1 = x{{ rs1 }}
         </text>
-        <line x1="94" y1="118" x2="200" y2="118" stroke="var(--hw-sig-a)" stroke-width="1.8" marker-end="url(#rfe-arrow-a)" />
+        <line x1="94" y1="124" x2="200" y2="124" stroke="var(--hw-sig-a)" stroke-width="1.8" marker-end="url(#rfe-arrow-a)" />
 
-        <text x="20" y="160" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-b)">
+        <text x="20" y="156" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-b)">
           rs2 = x{{ rs2 }}
         </text>
-        <line x1="94" y1="156" x2="200" y2="156" stroke="var(--hw-sig-b)" stroke-width="1.8" marker-end="url(#rfe-arrow-b)" />
+        <line x1="94" y1="152" x2="200" y2="152" stroke="var(--hw-sig-b)" stroke-width="1.8" marker-end="url(#rfe-arrow-b)" />
 
         <!-- Right Read Outputs -->
         <line x1="414" y1="118" x2="486" y2="118" stroke="var(--hw-sig-a)" stroke-width="2" marker-end="url(#rfe-arrow-a)" />

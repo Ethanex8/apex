@@ -38,7 +38,7 @@ Booting directly from persistent QSPI flash into 32 MB SDRAM, the graduation bui
 Source files under `systems/brain/` mirror the hardware-to-software dependency order of Parts I through III so simulation models, gate-level hardware, board layout, compiler passes, and kernel code stay cleanly separated.
 Each subdirectory owns one layer of the stack:
 
-- `chapters/` — Parts I to III textbook chapters, starting with [Chapter 1 — Instruction Set Architecture](./chapters/01_isa_and_binary_arithmetic.md).
+- `chapters/` — Parts I to III textbook chapters, starting with [Chapter 1 — Digital Silicon and FPGA Architecture](./chapters/01_digital_silicon_and_fpga_architecture.md).
 - `reference/` — Compact ISA, CSR, and memory-map quick reference in [rv32_reference.md](./reference/rv32_reference.md).
 - `rtl/` — Clocked digital hardware descriptions written at the **Register-Transfer Level** (RTL) in SystemVerilog (`core/`, `mem/`, `periph/`, and `soc_top.sv`).
 - `fpga/` — Board-specific FPGA wrappers, Gowin pin constraints (`.cst`), and weekend bench execution cards (`tang_primer_20k/`).

@@ -38,7 +38,7 @@ const isBranchA = computed(() => selVal.value === 0)
 
     <div class="hw-result-strip hw-mono">
       <span style="color: var(--hw-sig-active); font-weight: 700">y = {{ yVal }}</span>
-      <span style="color: var(--vp-c-text-2)">selected branch: {{ isBranchA ? '~sel &amp; a (3 stages)' : 'sel &amp; b (2 stages)' }}</span>
+      <span style="color: var(--vp-c-text-2)">selected branch: {{ isBranchA ? '~sel & a (3 stages)' : 'sel & b (2 stages)' }}</span>
       <span style="color: var(--hw-sig-critical)">structural critical path: ~sel &amp; a (3 stages, t_pd)</span>
     </div>
 
@@ -212,7 +212,7 @@ const isBranchA = computed(() => selVal.value === 0)
     </div>
 
     <div class="hw-widget-caption">
-      Dashed red trace marks the fixed 3-gate critical path (~sel &amp; a); blue highlights the currently active data branch.
+      Dashed red trace marks the fixed 3-gate critical path (~sel &amp; a: 5 CMOS inverting stages vs. 2-gate / 4-inverting-stage sel &amp; b); blue highlights the active branch.
     </div>
   </div>
 </template>

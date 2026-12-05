@@ -92,8 +92,8 @@ const fullCout = computed(() => (halfAnd.value | fullAnd2.value ? 1 : 0))
           :stroke="halfAnd ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-2)'"
         />
 
-        <line x1="158" y1="71" x2="188" y2="71" :stroke="halfXor ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.8" />
-        <text x="194" y="75" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="halfXor ? 'var(--hw-sig-a)' : 'var(--vp-c-text-2)'">
+        <line x1="158" y1="71" x2="188" y2="71" :stroke="halfXor ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'" stroke-width="1.8" />
+        <text x="194" y="75" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="halfXor ? 'var(--hw-sig-active)' : 'var(--vp-c-text-2)'">
           s₀ = {{ halfXor }}
         </text>
 
@@ -135,7 +135,7 @@ const fullCout = computed(() => (halfAnd.value | fullAnd2.value ? 1 : 0))
           :y="50"
           :width="48"
           :height="32"
-          :stroke="halfXor ? 'var(--hw-sig-a)' : 'var(--vp-c-text-2)'"
+          :stroke="halfXor ? 'var(--hw-sig-active)' : 'var(--vp-c-text-2)'"
         />
         <LogicGateSymbol
           type="AND"
@@ -152,9 +152,9 @@ const fullCout = computed(() => (halfAnd.value | fullAnd2.value ? 1 : 0))
         <path d="M 436 134 L 436 82 L 462 82" fill="none" :stroke="cIn ? 'var(--hw-sig-carry)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
 
         <!-- halfXor wire to XOR2 and AND2 -->
-        <line x1="410" y1="66" x2="462" y2="66" :stroke="halfXor ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
-        <circle cx="426" cy="66" r="2.5" fill="var(--hw-sig-a)" />
-        <path d="M 426 66 L 426 118 L 458 118" fill="none" :stroke="halfXor ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
+        <line x1="410" y1="66" x2="462" y2="66" :stroke="halfXor ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
+        <circle cx="426" cy="66" r="2.5" :fill="halfXor ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'" />
+        <path d="M 426 66 L 426 118 L 458 118" fill="none" :stroke="halfXor ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'" stroke-width="1.5" />
 
         <!-- Stage 2 FA Gates -->
         <LogicGateSymbol
@@ -163,7 +163,7 @@ const fullCout = computed(() => (halfAnd.value | fullAnd2.value ? 1 : 0))
           :y="58"
           :width="48"
           :height="32"
-          :stroke="fullSum ? 'var(--hw-sig-a)' : 'var(--vp-c-text-2)'"
+          :stroke="fullSum ? 'var(--hw-sig-active)' : 'var(--vp-c-text-2)'"
         />
         <LogicGateSymbol
           type="AND"
@@ -175,8 +175,8 @@ const fullCout = computed(() => (halfAnd.value | fullAnd2.value ? 1 : 0))
         />
 
         <!-- s_i Output -->
-        <line x1="506" y1="74" x2="596" y2="74" :stroke="fullSum ? 'var(--hw-sig-a)' : 'var(--vp-c-text-3)'" stroke-width="2" />
-        <text x="602" y="78" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="fullSum ? 'var(--hw-sig-a)' : 'var(--vp-c-text-2)'">
+        <line x1="506" y1="74" x2="596" y2="74" :stroke="fullSum ? 'var(--hw-sig-active)' : 'var(--vp-c-text-3)'" stroke-width="2" />
+        <text x="602" y="78" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="fullSum ? 'var(--hw-sig-active)' : 'var(--vp-c-text-2)'">
           sᵢ = {{ fullSum }}
         </text>
 

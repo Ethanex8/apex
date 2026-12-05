@@ -25,7 +25,7 @@ Partial M:1 chapters must still follow the full template for the authored sectio
 
 ### <Subsection 1.1>
 
-<Prose, inline concrete numbers, `notation.yaml` math, widget lead-ins ending in `:` before `<Widget />`, and `<= 25`-line `<<<` slices.>
+<Prose, inline concrete numbers, `notation.yaml` math, widget lead-ins ending in `:` before `<Widget />`, short inline idioms (`<= 12` lines), and `<= 25`-line `<<<` slices.>
 
 <1–2 sentence section takeaway closing `## 1.`.>
 

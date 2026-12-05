@@ -369,6 +369,8 @@ const tree = computed(() => {
           <text :x="136 + idx * 160" y="314" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-carry)">
             c{{ tree.detail.blk * 4 + bitObj.bit }}={{ bitObj.cHere }} → c{{ tree.detail.blk * 4 + bitObj.bit + 1 }}={{ bitObj.cNext }}
           </text>
+          <line :x1="76 + idx * 160" y1="333" :x2="99 + idx * 160" y2="333" stroke="var(--hw-sig-active)" stroke-width="1.4" />
+          <line :x1="76 + idx * 160" y1="343" :x2="99 + idx * 160" y2="343" stroke="var(--hw-sig-carry)" stroke-width="1.4" />
           <LogicGateSymbol
             type="XOR"
             :x="96 + idx * 160"
@@ -377,7 +379,8 @@ const tree = computed(() => {
             :height="24"
             stroke="var(--hw-sig-active)"
           />
-          <text :x="166 + idx * 160" y="342" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">
+          <line :x1="132 + idx * 160" y1="338" :x2="144 + idx * 160" y2="338" stroke="var(--hw-sig-active)" stroke-width="1.5" />
+          <text :x="171 + idx * 160" y="342" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">
             s{{ tree.detail.blk * 4 + bitObj.bit }}={{ bitObj.si }}
           </text>
           <text :x="136 + idx * 160" y="368" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">

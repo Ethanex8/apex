@@ -153,7 +153,14 @@ function xOf(ns: number): number {
           :stroke="holdOk ? 'var(--hw-sig-ctrl)' : 'var(--hw-sig-critical)'"
           stroke-width="1.4"
         />
-        <text :x="xOf(T_HOLD / 2) + 8" y="128" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="holdOk ? 'var(--hw-sig-ctrl)' : 'var(--hw-sig-critical)'">
+        <text
+          :x="xOf(T_HOLD) + 4"
+          :y="xOf(setupReq) - xOf(T_HOLD) < 165 ? 119 : 128"
+          font-size="9.5"
+          font-weight="700"
+          font-family="var(--vp-font-family-mono)"
+          :fill="holdOk ? 'var(--hw-sig-ctrl)' : 'var(--hw-sig-critical)'"
+        >
           Hold [0..{{ T_HOLD }}]
         </text>
 
@@ -167,7 +174,15 @@ function xOf(ns: number): number {
           :stroke="setupOk ? 'var(--hw-sig-ctrl)' : 'var(--hw-sig-critical)'"
           stroke-width="1.4"
         />
-        <text :x="xOf(setupReq) - 6" y="128" text-anchor="end" font-size="9.5" font-weight="700" font-family="var(--vp-font-family-mono)" :fill="setupOk ? 'var(--hw-sig-ctrl)' : 'var(--hw-sig-critical)'">
+        <text
+          :x="xOf(setupReq) - 6"
+          :y="xOf(setupReq) - xOf(T_HOLD) < 165 ? 136 : 128"
+          text-anchor="end"
+          font-size="9.5"
+          font-weight="700"
+          font-family="var(--vp-font-family-mono)"
+          :fill="setupOk ? 'var(--hw-sig-ctrl)' : 'var(--hw-sig-critical)'"
+        >
           Setup Window
         </text>
 
@@ -187,9 +202,9 @@ function xOf(ns: number): number {
           stroke-width="1.6"
         />
         <text
-          :x="(xOf(arrivalMin) + xOf(arrivalMax)) / 2"
+          :x="xOf(arrivalMax) - xOf(arrivalMin) >= 76 ? (xOf(arrivalMin) + xOf(arrivalMax)) / 2 : xOf(arrivalMax) + 6"
           y="168"
-          text-anchor="middle"
+          :text-anchor="xOf(arrivalMax) - xOf(arrivalMin) >= 76 ? 'middle' : 'start'"
           font-size="9.5"
           font-weight="700"
           font-family="var(--vp-font-family-mono)"
