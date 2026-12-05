@@ -189,46 +189,35 @@ book:
     number: I
     title: Digital Logic and Processor Architecture
     system: brain
-    summary: CMOS transistors, latches, flip-flops, semiconductor memory, FPGA fabric, fixed-width binary algebra,
-      instruction set contracts, arithmetic datapath, single-cycle and 5-stage pipelined processors, and timing closure.
+    summary: Golden RV32IM and Xapex instruction contracts, Gowin FPGA carry-chain and LUT-RAM datapaths,
+      clock-domain synchronizers and fractional UART framing, single-cycle and 5-stage pipelined processors, and timing closure.
     chapters:
     - id: ch-01
       number: 1
-      slug: 01_digital_silicon_and_fpga_architecture
-      title: Digital Silicon and FPGA Architecture
-      summary: Complementary CMOS gates, transmission-gate latches and flip-flops, finite-state machines, 6T SRAM
-        bitcells and memory arrays, Gowin CFU/CLS FPGA tiles, and interleaved SystemVerilog.
-      foundation: true
-      steps: []
-      review_packs:
-      - digital_hw
-      audited_rules: '1ad971e3'
-    - id: ch-02
-      number: 2
-      slug: 02_isa_and_binary_arithmetic
+      slug: 01_isa_and_binary_arithmetic
       title: Instruction Set Architecture
-      summary: Golden reference modeling, modular binary arithmetic and two's complement, 32-bit instruction encoding,
-        memory-mapped device registers, and hardware traps.
+      summary: Golden StepTrace lockstep oracle, Python-vs.-hardware RV32IM semantic traps, 4 GB SoC memory map,
+        atomic M-mode traps, and custom Xapex dual-lane Q15 neural multiply-accumulate.
       steps:
       - brain-01
       review_packs:
       - digital_hw
-      audited_rules: '1ad971e3'
-    - id: ch-03
-      number: 3
-      slug: 03_arithmetic_datapath_and_register_file
+      audited_rules: 'e17c84b0'
+    - id: ch-02
+      number: 2
+      slug: 02_arithmetic_datapath_and_register_file
       title: Arithmetic Datapath and Register File
-      summary: Carry-lookahead and FPGA CFU carry-chain adders, unified 33-bit subtraction and comparisons, barrel
-        shifters, 32x32 LUT-RAM register files, and immediate bit-slice wiring.
+      summary: Gowin CFU carry-chain adders, unified 33-bit subtraction and comparisons, mirror-reversible barrel
+        shifters, duplicated 2R1W RAM16SDP4 register files, and zero-gate immediate wiring.
       steps:
       - brain-02
       - brain-03
       review_packs:
       - digital_hw
-      audited_rules: '1ad971e3'
-    - id: ch-04
-      number: 4
-      slug: 04_clock_domains_and_serial_framing
+      audited_rules: 'e17c84b0'
+    - id: ch-03
+      number: 3
+      slug: 03_clock_domains_and_serial_framing
       title: Clock Domains and Serial Framing
       summary: Flip-flop metastability, two-stage synchronizers, 16x-oversampled serial framing with byte queues,
         and logic-analyzer hardware capture.
@@ -237,10 +226,10 @@ book:
       - brain-05
       review_packs:
       - digital_hw
-      audited_rules: '1ad971e3'
-    - id: ch-05
-      number: 5
-      slug: 05_single_cycle_datapath_and_memory
+      audited_rules: 'e17c84b0'
+    - id: ch-04
+      number: 4
+      slug: 04_single_cycle_datapath_and_memory
       title: Single-Cycle Processor Design
       summary: Control-table decoding, conditional branches, little-endian byte/halfword alignment, on-chip static
         memory, and 10k-instruction lockstep verification.
@@ -250,9 +239,9 @@ book:
       - brain-08
       review_packs:
       - digital_hw
-    - id: ch-06
-      number: 6
-      slug: 06_multicycle_math_neural_simd_and_traps
+    - id: ch-05
+      number: 5
+      slug: 05_multicycle_math_neural_simd_and_traps
       title: Multi-Cycle Arithmetic and Traps
       summary: Valid/ready handshakes, shift-add multiply and restoring divide, two-lane 16-bit dot-product hardware,
         control registers, and 64-bit cycle timers.
@@ -262,9 +251,9 @@ book:
       - brain-11
       review_packs:
       - digital_hw
-    - id: ch-07
-      number: 7
-      slug: 07_pipelined_execution_and_timing_closure
+    - id: ch-06
+      number: 6
+      slug: 06_pipelined_execution_and_timing_closure
       title: Pipelined Processor Design
       summary: Five-stage throughput vs. latency, data-hazard forwarding networks, load-use stalls, precise trap
         flushes, 100k-instruction stress testing, and 50 MHz timing closure.
@@ -283,18 +272,18 @@ book:
     summary: Switching power supplies, transmission-line electromagnetics, 6-layer controlled-impedance circuit-board
       routing, and external flash, dynamic RAM, and real-time controllers.
     chapters:
-    - id: ch-08
-      number: 8
-      slug: 08_power_conversion_and_transmission_lines
+    - id: ch-07
+      number: 7
+      slug: 07_power_conversion_and_transmission_lines
       title: Power Delivery and Transmission Lines
       summary: Synchronous step-down switching physics, USB-C power negotiation, copper traces as waveguides, impedance
         reflections, and multi-stage ceramic capacitor networks.
       steps:
       - brain-17
       - brain-18
-    - id: ch-09
-      number: 9
-      slug: 09_six_layer_controlled_impedance_pcb
+    - id: ch-08
+      number: 8
+      slug: 08_six_layer_controlled_impedance_pcb
       title: Six-Layer Circuit Board Design
       summary: Unbroken ground return planes, four-wire voltage sensing, series damping, 120-ohm differential bus
         termination, test coupons, length matching, and layout verification.
@@ -304,9 +293,9 @@ book:
       - brain-21
       - brain-22
       - brain-23
-    - id: ch-10
-      number: 10
-      slug: 10_bus_crossbars_flash_and_sdram
+    - id: ch-09
+      number: 9
+      slug: 09_bus_crossbars_flash_and_sdram
       title: Memory Bus and External Controllers
       summary: Address-decoded bus crossbars, 4-wire persistent flash direct-execution engines, and dynamic RAM
         capacitor refresh, row/column timing, and burst scheduling.
@@ -316,9 +305,9 @@ book:
       - brain-26
       review_packs:
       - digital_hw
-    - id: ch-11
-      number: 11
-      slug: 11_realtime_peripherals_and_soc_clocking
+    - id: ch-10
+      number: 10
+      slug: 10_realtime_peripherals_and_soc_clocking
       title: System-on-Chip Peripherals and Clocking
       summary: Motion-sensor serial bursts, sub-microsecond camera shutter latching, differential motor-bus framing
         and checksums, phase-shifted clock capture, and dock boot.
@@ -335,9 +324,9 @@ book:
     summary: Two-pass machine assembly, C compilation from lexing to register allocation, preemptive real-time scheduling,
       quantized neural inference, and custom-board bring-up.
     chapters:
-    - id: ch-12
-      number: 12
-      slug: 12_assembly_linking_and_c_parsing
+    - id: ch-11
+      number: 11
+      slug: 11_assembly_linking_and_c_parsing
       title: Assembly and C Front-End Parsing
       summary: Two-pass label resolution, upper/lower address relocations, Flash-to-RAM linker maps, lexical scanning,
         recursive-descent parsing, pointer typing, and intermediate lowering.
@@ -345,9 +334,9 @@ book:
       - brain-30
       - brain-31
       - brain-32
-    - id: ch-13
-      number: 13
-      slug: 13_optimization_register_allocation_and_codegen
+    - id: ch-12
+      number: 12
+      slug: 12_optimization_register_allocation_and_codegen
       title: Compiler Optimization and Code Generation
       summary: Fixed-point optimization with hardware-register ordering barriers, backward liveness, linear-scan
         register allocation, stack frames, dot-product emission, and equivalence checks.
@@ -355,18 +344,18 @@ book:
       - brain-33
       - brain-34
       - brain-35
-    - id: ch-14
-      number: 14
-      slug: 14_preemptive_rtos_and_synchronization
+    - id: ch-13
+      number: 13
+      slug: 13_preemptive_rtos_and_synchronization
       title: Preemptive Real-Time Kernel
       summary: Bare-metal startup, Flash-to-RAM bootloading, 31-register trap context switching, priority-inheritance
         locks, and single-producer ring buffers.
       steps:
       - brain-36
       - brain-37
-    - id: ch-15
-      number: 15
-      slug: 15_fixed_point_control_and_board_bringup
+    - id: ch-14
+      number: 14
+      slug: 14_fixed_point_control_and_board_bringup
       title: Fixed-Point Control and Bring-Up
       summary: Scaled-integer attitude filtering, 1 kHz feedback jitter histograms, interactive serial shell, sub-millisecond
         16-bit neural inference, trace-reflection sweeps, and board graduation.
@@ -383,9 +372,9 @@ book:
     summary: Permanent-magnet motor physics, rotating-frame current control, 24V 3-phase inverter hardware, 20 kHz
       embedded firmware, 8:1 planetary gearing, and haptic bench validation.
     chapters:
-    - id: ch-16
-      number: 16
-      slug: 16_brushless_electromechanics_and_foc
+    - id: ch-15
+      number: 15
+      slug: 15_brushless_electromechanics_and_foc
       title: Field-Oriented Motor Control
       summary: Three-phase motor induced voltage and magnetic torque, rotating coordinate transforms, space-vector
         modulation headroom, and nested 20 kHz current plus 1 kHz stiffness loops.
@@ -394,9 +383,9 @@ book:
       - drive-02
       - drive-03
       - drive-04
-    - id: ch-17
-      number: 17
-      slug: 17_three_phase_inverters_and_switching
+    - id: ch-16
+      number: 16
+      slug: 16_three_phase_inverters_and_switching
       title: Three-Phase Power Inverters
       summary: Low-side resistor current sampling, scaled-integer motor packets, transistor switching losses and
         gate-drive charge pumps, ringing damping, and 4-layer circular board layout.
@@ -410,9 +399,9 @@ book:
       - drive-11
       - drive-12
       - drive-14
-    - id: ch-18
-      number: 18
-      slug: 18_realtime_motor_firmware_and_observers
+    - id: ch-17
+      number: 17
+      slug: 17_realtime_motor_firmware_and_observers
       title: Real-Time Motor Control Firmware
       summary: Shift-add fixed-point trigonometry, timer-triggered analog sampling, 14-bit magnetic angle speed
         tracking, coil resistance/inductance calibration, cogging compensation, and zero-wait RAM execution.
@@ -425,9 +414,9 @@ book:
       - drive-19
       - drive-20
       - drive-21
-    - id: ch-19
-      number: 19
-      slug: 19_planetary_transmissions_and_actuator_bringup
+    - id: ch-18
+      number: 18
+      slug: 18_planetary_transmissions_and_actuator_bringup
       title: Planetary Geartrains and Actuator Bring-Up
       summary: Reflected rotor inertia, 8:1 gear-tooth geometry, parametric 3D CAD, finite-element tooth stress
         analysis, tolerance stack-ups, oscilloscope switching checks, and haptic wheel graduation.
@@ -448,9 +437,9 @@ book:
     summary: Lithium-iron-phosphate battery modeling, capacitive surge physics, nonlinear Kalman charge estimation,
       microsecond solid-state circuit breakers, and fault-injection testing.
     chapters:
-    - id: ch-20
-      number: 20
-      slug: 20_battery_dynamics_and_kalman_estimation
+    - id: ch-19
+      number: 19
+      slug: 19_battery_dynamics_and_kalman_estimation
       title: Battery Dynamics and State Estimation
       summary: Six-cell lithium-iron-phosphate internal impedance and flat voltage plateaus, capacitive startup
         surge and regenerative braking energy, and nonlinear Kalman fuel-gauge estimation.
@@ -458,9 +447,9 @@ book:
       - power-01
       - power-02
       - power-03
-    - id: ch-21
-      number: 21
-      slug: 21_solid_state_breakers_and_power_layout
+    - id: ch-20
+      number: 20
+      slug: 20_solid_state_breakers_and_power_layout
       title: Solid-State Circuit Breakers
       summary: Back-to-back transistor current blocking, transient-clamped inductive turn-off, 5V step-down loop
         stability, emergency-stop latching, and thick-copper thermal board layout.
@@ -474,9 +463,9 @@ book:
       - power-10
       - power-11
       - power-14
-    - id: ch-22
-      number: 22
-      slug: 22_power_supervision_and_fault_bringup
+    - id: ch-21
+      number: 21
+      slug: 21_power_supervision_and_fault_bringup
       title: Power Supervision and Fault Testing
       summary: Numerically stable C covariance updates, pre-trigger black-box fault logs, soft pre-charge short-circuit
         guards, thermistor temperature calibration, and sub-5 us short-circuit bench tests.
@@ -500,9 +489,9 @@ book:
     summary: 3D rigid-body transformations, screw-axis kinematics, recursive dynamics, foot-space spring-damper
       control, hopping control, low-inertia leg mechanics, and rail bring-up.
     chapters:
-    - id: ch-23
-      number: 23
-      slug: 23_rigid_body_motion_and_screw_kinematics
+    - id: ch-22
+      number: 22
+      slug: 22_rigid_body_motion_and_screw_kinematics
       title: Rigid-Body Kinematics
       summary: 3D rotation matrices and rigid-body twists, exponential-map forward kinematics, closed-form geometric
         inverse kinematics with singularity clamping, and virtual-work Jacobian torque mapping.
@@ -511,9 +500,9 @@ book:
       - limb-02
       - limb-03
       - limb-04
-    - id: ch-24
-      number: 24
-      slug: 24_inverse_dynamics_and_cartesian_impedance
+    - id: ch-23
+      number: 23
+      slug: 23_inverse_dynamics_and_cartesian_impedance
       title: Inverse Dynamics and Impedance Control
       summary: Linear-time Newton-Euler gravity and inertia sweeps, 3D foot-space spring-damper control, and physics-engine
         verification with 64x reflected rotor inertia.
@@ -521,9 +510,9 @@ book:
       - limb-05
       - limb-06
       - limb-07
-    - id: ch-25
-      number: 25
-      slug: 25_contact_estimation_and_hopping_control
+    - id: ch-24
+      number: 24
+      slug: 24_contact_estimation_and_hopping_control
       title: Contact Estimation and Hopping Control
       summary: Sensorless momentum-based impact detection, smooth polynomial foot swing paths, spring-loaded pogo
         energy control, fixed-point C kinematics, and hardware-to-physics co-simulation.
@@ -533,9 +522,9 @@ book:
       - limb-10
       - limb-11
       - limb-12
-    - id: ch-26
-      number: 26
-      slug: 26_low_inertia_limb_mechanics_and_buckling
+    - id: ch-25
+      number: 25
+      slug: 25_low_inertia_limb_mechanics_and_buckling
       title: Low-Inertia Limb Mechanics
       summary: Hip-mounted belt transmissions, landing impulse and column buckling, neutral-axis cable routing,
         4g landing stress analysis, vertical rail test stand CAD, and software torque limits.
@@ -549,9 +538,9 @@ book:
       - limb-19
       - limb-20
       - limb-21
-    - id: ch-27
-      number: 27
-      slug: 27_embedded_impedance_and_rail_hopping
+    - id: ch-26
+      number: 26
+      slug: 26_embedded_impedance_and_rail_hopping
       title: Embedded Leg Control and Hopping
       summary: 1 kHz C leg control loop, joint zero-offset calibration, dynamic friction identification, weightless
         gravity float, soft drop landings, and 30-hop rail graduation.
@@ -570,9 +559,9 @@ book:
     summary: Floating-base state estimation, constrained quadratic-program balance, receding-horizon predictive
       control, parallel reinforcement learning, 16-bit quantization, and untethered walking.
     chapters:
-    - id: ch-28
-      number: 28
-      slug: 28_floating_base_estimation_and_qp_balance
+    - id: ch-27
+      number: 27
+      slug: 27_floating_base_estimation_and_qp_balance
       title: Floating-Base State Estimation
       summary: Unanchored 18-degree-of-freedom body modeling, foot-contact Kalman speed/height estimation, friction-cone
         force optimization, capture-point footholds, motor voltage limits, and fall reflexes.
@@ -584,9 +573,9 @@ book:
       - walker-05
       - walker-06
       - walker-07
-    - id: ch-29
-      number: 29
-      slug: 29_centroidal_dynamics_and_convex_mpc
+    - id: ch-28
+      number: 28
+      slug: 28_centroidal_dynamics_and_convex_mpc
       title: Centroidal Model Predictive Control
       summary: Single-rigid-body linearization, 200 ms receding-horizon convex force optimization, predictive diagonal
         trotting, slip reflexes, and energy-efficiency benchmarks.
@@ -598,9 +587,9 @@ book:
       - walker-12
       - walker-13
       - walker-14
-    - id: ch-30
-      number: 30
-      slug: 30_reinforcement_learning_and_quantized_policy
+    - id: ch-29
+      number: 29
+      slug: 29_reinforcement_learning_and_quantized_policy
       title: Learned Locomotion Policies
       summary: Partially observable locomotion formulation, from-scratch policy-gradient reinforcement learning,
         parallel physics domain randomization, 16-bit dot-product export, and cycle-accurate walking simulation.
@@ -613,9 +602,9 @@ book:
       - walker-20
       - walker-21
       - walker-22
-    - id: ch-31
-      number: 31
-      slug: 31_quadruped_chassis_and_sim_to_real_walking
+    - id: ch-30
+      number: 30
+      slug: 30_quadruped_chassis_and_sim_to_real_walking
       title: Quadruped Chassis and Field Walking
       summary: Carbon sandwich torso CAD, diagonal-trot torsional stress analysis, twisted-pair motor-bus harnesses,
         overhead safety gantry, actuator system identification, and untethered walking graduation.
@@ -639,9 +628,9 @@ book:
     summary: Camera projection and stereo depth, inertial motion integration, visual-inertial odometry and factor-graph
       mapping, 3D obstacle grids, motion planning, and autonomous navigation.
     chapters:
-    - id: ch-32
-      number: 32
-      slug: 32_projective_geometry_stereo_and_preintegration
+    - id: ch-31
+      number: 31
+      slug: 31_projective_geometry_stereo_and_preintegration
       title: Stereo Camera Geometry
       summary: Pinhole optics and lens distortion, stereo image rectification and quadratic depth error, feature
         optical flow with outlier rejection, inertial integration, and sub-50 us shutter sync.
@@ -652,9 +641,9 @@ book:
       - sight-04
       - sight-05
       - sight-06
-    - id: ch-33
-      number: 33
-      slug: 33_visual_inertial_odometry_slam_and_mapping
+    - id: ch-32
+      number: 32
+      slug: 32_visual_inertial_odometry_slam_and_mapping
       title: Visual-Inertial Odometry and Mapping
       summary: Rotation-manifold visual-inertial state estimation, sparse bundle adjustment, loop closure, probabilistic
         2.5D/3D obstacle grids, metric scale observability, and the 2 Mbps vision-to-spine link.
@@ -666,9 +655,9 @@ book:
       - sight-11
       - sight-12
       - sight-13
-    - id: ch-34
-      number: 34
-      slug: 34_motion_planning_and_semantic_safety
+    - id: ch-33
+      number: 33
+      slug: 33_motion_planning_and_semantic_safety
       title: Motion Planning and Navigation Safety
       summary: Robot-radius obstacle inflation with graph/tree path search, dynamic-window velocity tracking, 8-bit
         neural safety margins, 150 ms communication-timeout safe stops, and full autonomy simulation.
@@ -678,9 +667,9 @@ book:
       - sight-16
       - sight-17
       - sight-18
-    - id: ch-35
-      number: 35
-      slug: 35_synchronized_stereo_hardware_and_autonomy
+    - id: ch-34
+      number: 34
+      slug: 34_synchronized_stereo_hardware_and_autonomy
       title: Stereo Vision Hardware and Autonomy
       summary: Global-shutter stereo baseline sizing, rigid head pod CAD, shutter-sync cable interface, calibration
         target geometry, handheld room mapping, and untethered obstacle-avoiding quadruped graduation.
@@ -696,8 +685,12 @@ book:
       - sight-27
       - sight-28
   appendices:
+  - id: app-gw2a-fpga
+    title: Appendix A — Gowin GW2A FPGA Platform & Synthesis
+    system: brain
+    path: systems/brain/reference/gw2a_fpga_platform.md
   - id: app-rv32-ref
-    title: Appendix A — RV32IM, Zicsr, Xapex & MMIO Reference
+    title: Appendix B — RV32IM, Zicsr, Xapex & MMIO Reference
     system: brain
     path: systems/brain/reference/rv32_reference.md
 steps:

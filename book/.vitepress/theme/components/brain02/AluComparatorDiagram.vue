@@ -78,6 +78,13 @@ const evalState = computed(() => {
     zero: result === 0 ? 1 : 0,
   }
 })
+
+function fmtSignedCompact(v: number): string {
+  const s = toSigned32(v)
+  if (s === -2147483648) return '−2³¹'
+  if (s === 2147483647) return '2³¹−1'
+  return String(s)
+}
 </script>
 
 <template>
@@ -120,8 +127,8 @@ const evalState = computed(() => {
     </div>
 
     <div class="hw-result-strip hw-mono">
-      <span style="color: var(--hw-sig-a)">a={{ hex32(evalState.a) }} ({{ toSigned32(evalState.a) }})</span>
-      <span style="color: var(--hw-sig-b)">b={{ hex32(evalState.b) }} ({{ toSigned32(evalState.b) }})</span>
+      <span style="color: var(--hw-sig-a)">a={{ hex32(evalState.a) }} ({{ fmtSignedCompact(evalState.a) }})</span>
+      <span style="color: var(--hw-sig-b)">b={{ hex32(evalState.b) }} ({{ fmtSignedCompact(evalState.b) }})</span>
       <span style="color: var(--hw-sig-active); font-weight: 700">
         {{ mode }} result={{ mode === 'SUB' ? hex32(evalState.result) : evalState.result }} (zero={{ evalState.zero }})
       </span>
@@ -225,13 +232,13 @@ const evalState = computed(() => {
 
         <!-- Branch 3 (Bottom): SLT = sum[31] ^ V wired cleanly into XOR concave pins -->
         <polyline
-          points="208,154 252,154 252,175 289,175"
+          points="208,154 250,154 250,175 289,175"
           fill="none"
           :stroke="mode === 'SLT' ? 'var(--hw-sig-state)' : 'var(--vp-c-text-3)'"
           :stroke-width="mode === 'SLT' ? 1.8 : 1.2"
         />
         <polyline
-          points="208,176 252,176 252,189 289,189"
+          points="208,176 236,176 236,189 289,189"
           fill="none"
           :stroke="mode === 'SLT' ? 'var(--hw-sig-critical)' : 'var(--vp-c-text-3)'"
           :stroke-width="mode === 'SLT' ? 1.8 : 1.2"

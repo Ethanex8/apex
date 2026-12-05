@@ -373,18 +373,20 @@ const trace = computed(() => {
         </template>
 
         <!-- FEEDBACK LOOP: mac_acc output -> bottom rail -> MUX2 lower input (0:acc) -->
-        <path
-          d="M 684 168 L 684 278 L 194 278 L 194 232 L 208 232"
-          fill="none"
-          stroke="var(--hw-sig-state)"
-          stroke-width="2"
-          :stroke-dasharray="trace.isClr ? '4 3' : undefined"
-          marker-end="url(#ch1-mac-arrow-state)"
-        />
-        <rect x="306" y="266" width="288" height="20" rx="4" fill="var(--vp-c-bg)" stroke="var(--hw-sig-state)" stroke-width="1" />
-        <text x="450" y="280" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-sig-state)">
-          mac_acc feedback loop (prior: {{ fmtNum(cur.priorAcc) }})
-        </text>
+        <g :opacity="trace.isMac ? 1 : 0.25">
+          <path
+            d="M 684 168 L 684 278 L 194 278 L 194 232 L 208 232"
+            fill="none"
+            stroke="var(--hw-sig-state)"
+            stroke-width="2"
+            :stroke-dasharray="trace.isClr || !trace.isMac ? '4 3' : undefined"
+            marker-end="url(#ch1-mac-arrow-state)"
+          />
+          <rect x="306" y="266" width="288" height="20" rx="4" fill="var(--vp-c-bg)" stroke="var(--hw-sig-state)" stroke-width="1" />
+          <text x="450" y="280" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--hw-sig-state)">
+            mac_acc feedback loop (prior: {{ fmtNum(cur.priorAcc) }})
+          </text>
+        </g>
 
         <text x="380" y="303" text-anchor="middle" font-size="10" fill="var(--vp-c-text-2)">
           Dedicated mac_acc feedback preserves the two-read, one-write (2R1W) rs1/rs2/rd operand budget.

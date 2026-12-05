@@ -109,7 +109,7 @@ test('sourceLineMapPlugin emits exact block line attrs, sentence wbr offsets, an
     'Sentence two.',
     'Sentence three.',
     '',
-    '<UnsignedClockRing />',
+    '<CpuLoopDiagram />',
     '',
     '<details><summary>Sol</summary>',
     '',
@@ -131,7 +131,7 @@ test('sourceLineMapPlugin emits exact block line attrs, sentence wbr offsets, an
   assert.match(html, /<wbr data-apex-line="3">Sentence one\./)
   assert.match(html, /<wbr data-apex-line="4">Sentence two\./)
   assert.match(html, /<wbr data-apex-line="5">Sentence three\./)
-  assert.match(html, /<div class="apex-review-block apex-review-widget" data-src-line="7" data-src-end="7">\s*<UnsignedClockRing \/>/)
+  assert.match(html, /<div class="apex-review-block apex-review-widget" data-src-line="7" data-src-end="7">\s*<CpuLoopDiagram \/>/)
   assert.match(html, /<details data-src-line="9" data-src-end="9"><summary>Sol<\/summary>/)
   assert.match(html, /<div class="apex-review-block apex-review-math" data-src-line="15" data-src-end="17">/)
   assert.match(html, /<div class="apex-review-block" data-src-line="19" data-src-end="21">/)

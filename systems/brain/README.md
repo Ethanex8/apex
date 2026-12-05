@@ -38,8 +38,8 @@ Booting directly from persistent QSPI flash into 32 MB SDRAM, the graduation bui
 Source files under `systems/brain/` mirror the hardware-to-software dependency order of Parts I through III so simulation models, gate-level hardware, board layout, compiler passes, and kernel code stay cleanly separated.
 Each subdirectory owns one layer of the stack:
 
-- `chapters/` — Parts I to III textbook chapters, starting with [Chapter 1 — Digital Silicon and FPGA Architecture](./chapters/01_digital_silicon_and_fpga_architecture.md).
-- `reference/` — Compact ISA, CSR, and memory-map quick reference in [rv32_reference.md](./reference/rv32_reference.md).
+- `chapters/` — Parts I to III engineering companion chapters, starting with [Chapter 1 — Instruction Set Architecture](./chapters/01_isa_and_binary_arithmetic.md).
+- `reference/` — Target Gowin GW2A FPGA silicon reference in [gw2a_fpga_platform.md](./reference/gw2a_fpga_platform.md) and compact ISA, CSR, and memory-map lookup tables in [rv32_reference.md](./reference/rv32_reference.md).
 - `rtl/` — Clocked digital hardware descriptions written at the **Register-Transfer Level** (RTL) in SystemVerilog (`core/`, `mem/`, `periph/`, and `soc_top.sv`).
 - `fpga/` — Board-specific FPGA wrappers, Gowin pin constraints (`.cst`), and weekend bench execution cards (`tang_primer_20k/`).
 - `sim/` — Instruction-accurate Python reference processor (`oracle.py`) and machine-code assembler and linker.
@@ -62,10 +62,9 @@ yosys -q -p "read_verilog -sv systems/brain/rtl/core/alu.sv; synth_gowin -top al
 
 ## Reference Reading
 
-Every derivation in Parts I through III is self-contained inside its textbook chapter, requiring no external books to follow the build.
-For readers who want additional breadth across processor architecture, electromagnetics, compilers, or operating systems, four classic references complement `brain`:
+Parts I through III focus on Apex's real-hardware tradeoffs and verified RTL/code, delegating foundational 101 theory to the [Canonical Reading List](../../book/reading-list.md):
 
 - Harris and Harris, *Digital Design and Computer Architecture (RISC-V Edition)*, Ch. 1–8.
-- Clayton Paul, *Introduction to Electromagnetic Compatibility*, Ch. 1–11.
-- Cooper and Torczon, *Engineering a Compiler*, Ch. 1–13.
-- Cox, Kaashoek, and Morris, *xv6: A Simple, Unix-Like Teaching Operating System (RISC-V)*.
+- Eric Bogatin, *Signal and Power Integrity — Simplified* (plus Clayton Paul, *Introduction to Electromagnetic Compatibility*).
+- Cooper and Torczon, *Engineering a Compiler*, Ch. 1–13 (plus Robert Nystrom, *Crafting Interpreters*).
+- Remzi & Andrea Arpaci-Dusseau, *Operating Systems: Three Easy Pieces* (plus MIT *xv6-riscv*).

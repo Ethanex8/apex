@@ -30,7 +30,9 @@ def _minimal_valid_v1_chapter(body: str) -> str:
     return (
         "# Chapter 1\n<!-- chapter-template: v1 -->\n\n"
         "Introductory prose explains the architecture.\n\n"
-        "Objectives:\n- One.\n- Two.\n- Three.\n- Four.\n\n"
+        "::: tip Prerequisites & Canonical Reading\n"
+        "See the [Canonical Reading List](/reading-list).\n"
+        ":::\n\n"
         "## 1. Core Mechanism\n\n"
         f"{body}\n\n"
         "## Key Ideas\n\nSummary points follow below:\n\n"
@@ -462,11 +464,12 @@ def test_rubric_ids_cap_retired_and_stale_skill_refs(tmp_path: Path) -> None:
 
 
 def test_mandatory_chapter_template_v1_gate() -> None:
-    """Verify real chapters (>40 lines) fail if missing chapter-template: v1 while <=40-line stubs stay exempt."""
+    """Verify real chapters (>40 lines) fail if missing chapter-template: v1 or Prerequisites tip."""
     long_lines = ["# Chapter 9 Test", "", "Short sentence.", ""] + [f"Line {idx} text." for idx in range(42)]
     errs_long: list[str] = []
     validate_template_and_budget(long_lines, Path("systems/brain/chapters/09_test.md"), errs_long, [], False)
     assert any("Missing required '<!-- chapter-template: v1 -->'" in e for e in errs_long)
+    assert any("Missing '::: tip Prerequisites & Canonical Reading'" in e for e in errs_long)
     errs_short: list[str] = []
     validate_template_and_budget(["# Short Test", "", "Short sentence."], Path("systems/brain/chapters/09_stub.md"), errs_short, [], False)
     assert errs_short == []

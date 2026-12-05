@@ -86,7 +86,7 @@ const summary = computed(() => {
             stroke-dasharray="5 4"
           />
           <text x="354" y="42" text-anchor="middle" font-size="10" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">
-            async_reg + keep (single tile)
+            async_reg + keep (CDC chain)
           </text>
 
           <!-- Async input vs reset-bridge 1'b1 -->
@@ -96,8 +96,8 @@ const summary = computed(() => {
             <line x1="88" y1="82" x2="232" y2="82" stroke="var(--hw-sig-critical)" stroke-width="2" marker-end="url(#sync-arrow-critical)" />
           </template>
           <template v-else>
-            <text x="172" y="79" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">1'b1</text>
-            <line x1="202" y1="76" x2="232" y2="76" stroke="var(--hw-sig-a)" stroke-width="2" marker-end="url(#sync-arrow-a)" />
+            <text x="172" y="85" font-size="10.5" font-weight="700" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-a)">1'b1</text>
+            <line x1="202" y1="82" x2="232" y2="82" stroke="var(--hw-sig-a)" stroke-width="2" marker-end="url(#sync-arrow-a)" />
           </template>
 
           <!-- Domain split line -->

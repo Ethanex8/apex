@@ -110,10 +110,44 @@ const sim = computed(() => {
         <text x="269" y="86" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-ctrl)">MPIE = 1, MIE = 0</text>
 
         <!-- Explicit 2-to-1 vector selector (base vs base+4×code) -->
-        <line x1="212" y1="120" x2="242" y2="120" stroke="var(--vp-c-text-2)" stroke-width="1.4" />
-        <line x1="212" y1="138" x2="242" y2="138" stroke="var(--hw-sig-active)" stroke-width="1.4" />
-        <text x="208" y="114" font-size="9.5" text-anchor="end" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">base</text>
-        <text x="236" y="156" font-size="9.5" text-anchor="end" font-family="var(--vp-font-family-mono)" fill="var(--hw-sig-active)">base+4c</text>
+        <line
+          x1="212"
+          y1="120"
+          x2="242"
+          y2="120"
+          :stroke="isInterrupt && isVectored ? 'var(--vp-c-text-2)' : 'var(--hw-sig-active)'"
+          :stroke-width="isInterrupt && isVectored ? 1.3 : 2"
+        />
+        <line
+          x1="212"
+          y1="138"
+          x2="242"
+          y2="138"
+          :stroke="isInterrupt && isVectored ? 'var(--hw-sig-active)' : 'var(--vp-c-text-2)'"
+          :stroke-width="isInterrupt && isVectored ? 2 : 1.3"
+        />
+        <text
+          x="208"
+          y="114"
+          font-size="9.5"
+          text-anchor="end"
+          font-family="var(--vp-font-family-mono)"
+          :font-weight="isInterrupt && isVectored ? '400' : '700'"
+          :fill="isInterrupt && isVectored ? 'var(--vp-c-text-2)' : 'var(--hw-sig-active)'"
+        >
+          base
+        </text>
+        <text
+          x="236"
+          y="156"
+          font-size="9.5"
+          text-anchor="end"
+          font-family="var(--vp-font-family-mono)"
+          :font-weight="isInterrupt && isVectored ? '700' : '400'"
+          :fill="isInterrupt && isVectored ? 'var(--hw-sig-active)' : 'var(--vp-c-text-2)'"
+        >
+          base+4c
+        </text>
         <LogicGateSymbol
           type="MUX2"
           :x="242"

@@ -7,7 +7,7 @@ Purpose:
   `lib.review_plan`.
 
 Usage:
-  python3 scripts/build_review_plan.py --chapter systems/brain/chapters/01_digital_silicon_and_fpga_architecture.md
+  python3 scripts/build_review_plan.py --chapter systems/brain/chapters/01_isa_and_binary_arithmetic.md
   python3 scripts/build_review_plan.py --code systems/brain/sim/oracle.py --base-ref HEAD~1
   python3 scripts/build_review_plan.py --chapter <chap> --base-ref <pre_fix> --changed-since <r1_sha>
 

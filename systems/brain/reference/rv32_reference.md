@@ -1,6 +1,6 @@
-# Appendix A: RV32IM, Zicsr, Xapex, and MMIO Reference
+# Appendix B: RV32IM, Zicsr, Xapex, and MMIO Reference
 
-This lookup appendix consolidates the complete binary encodings, register ABI conventions, memory-mapped device offsets, control register bitfields, and trap priorities implemented by [`oracle.py`](../sim/oracle.py) for [Chapter 2](../chapters/02_isa_and_binary_arithmetic.md) and later hardware chapters.
+This lookup appendix consolidates the complete binary encodings, register ABI conventions, memory-mapped device offsets, control register bitfields, and trap priorities implemented by [`oracle.py`](../sim/oracle.py) for [Chapter 1](../chapters/01_isa_and_binary_arithmetic.md) and later hardware chapters.
 
 Toggle individual bit columns in the interactive decoder below to inspect how primary 7-bit opcodes, secondary selectors, and illegal-instruction traps partition all 32-bit machine words:
 

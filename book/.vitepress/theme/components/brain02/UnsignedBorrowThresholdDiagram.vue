@@ -49,6 +49,7 @@ const calc = computed(() => {
   const diff = a - b
   const frac = Number(adder.sum33) / Number(2n * U32_MOD_BIGINT)
   const markerX = Math.max(MARKER_MIN_X, Math.min(MARKER_MAX_X, AXIS_START_X + frac * AXIS_SPAN_X))
+  const markerLabelX = Math.max(105, Math.min(595, markerX))
   // Zoomed inset covers [2^32 - 8, 2^32 + 8] centered at x=350 (15 px per integer step).
   const inZoomRange = diff >= -ZOOM_HALF_SPAN && diff <= ZOOM_HALF_SPAN
   const zoomMinX = AXIS_CENTER_X - ZOOM_HALF_SPAN * ZOOM_STEP_PX
@@ -72,6 +73,7 @@ const calc = computed(() => {
     carryOut: adder.carryOut,
     ltUnsigned: adder.ltUnsigned ? 1 : 0,
     markerX,
+    markerLabelX,
     zoomX,
     zoomLabel,
   }
@@ -171,7 +173,7 @@ const calc = computed(() => {
         <!-- Scaled Value Marker on Axis -->
         <circle :cx="calc.markerX" cy="112" r="5.5" :fill="calc.carryOut === 0 ? 'var(--hw-sig-carry)' : 'var(--hw-sig-a)'" stroke="var(--vp-c-bg)" stroke-width="1.2" />
         <text
-          :x="calc.markerX"
+          :x="calc.markerLabelX"
           y="155"
           text-anchor="middle"
           font-size="9.5"

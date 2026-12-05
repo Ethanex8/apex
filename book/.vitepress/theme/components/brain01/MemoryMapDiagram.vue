@@ -237,6 +237,10 @@ const selectedId = ref<string>('bram')
 const showDecoder = ref<boolean>(true)
 
 const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? regions[2])
+const activeArrowId = computed(() => {
+  const token = active.value.color.replace(/^var\(--hw-sig-|\)$/g, '')
+  return `url(#ch1-memmap-arrow-${token})`
+})
 </script>
 
 <template>
@@ -349,7 +353,7 @@ const active = computed(() => regions.find((r) => r.id === selectedId.value) ?? 
             fill="none"
             :stroke="active.color"
             stroke-width="2"
-            :marker-end="active.fault ? 'url(#ch1-memmap-arrow-critical)' : 'url(#ch1-memmap-arrow-active)'"
+            :marker-end="activeArrowId"
           />
 
           <rect x="410" y="34" width="284" height="232" rx="8" fill="var(--vp-c-bg)" :stroke="active.color" stroke-width="1.5" />
