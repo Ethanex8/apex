@@ -1,7 +1,7 @@
 ---
 id: bad_cr12_volatile_step_id
-rubric: cold_reader
-expect: [CR-12]
+rubric: companion_editor
+expect: [CE-10]
 source: Audit
 ---
 ### Verification Summary

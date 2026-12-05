@@ -1,7 +1,7 @@
 ---
 id: bad_cr09_negative_foil
-rubric: cold_reader
-expect: [CR-09]
+rubric: companion_editor
+expect: [CE-09]
 source: E020
 ---
 ### Fixed-Point Scaling

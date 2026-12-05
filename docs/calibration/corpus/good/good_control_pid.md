@@ -1,6 +1,6 @@
 ---
 id: good_control_pid
-rubrics: [cold_reader, math_editor]
+rubrics: [companion_editor]
 expect: []
 ---
 ### Virtual Spring-Damper Joint Stiffness

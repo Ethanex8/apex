@@ -2,7 +2,7 @@
 
 All automation under `scripts/` keeps CLI interfaces CWD-independent. Scripts marked **stdlib** run with bare `python3`; others need packages listed in [`requirements-dev.txt`](../requirements-dev.txt).
 
-## Roadmap & Textbook Build
+## Roadmap & Companion Build
 
 | Script | Deps | Purpose & Common Invocation |
 | :--- | :---: | :--- |

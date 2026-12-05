@@ -1,7 +1,7 @@
 ---
 id: bad_me09_alias_literals
-rubric: math_editor
-expect: [ME-09]
+rubric: companion_editor
+expect: [CE-06]
 source: E029
 ---
 ### Signed Overflow Condition

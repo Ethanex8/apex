@@ -1,6 +1,6 @@
 ---
 id: good_kinematics_se3
-rubrics: [cold_reader, math_editor]
+rubrics: [companion_editor]
 expect: []
 ---
 ### Rigid-Body Transformations in SE(3)

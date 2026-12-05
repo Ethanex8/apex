@@ -114,9 +114,12 @@ export function buildTextbookSidebar(repoRoot: string): DefaultTheme.SidebarItem
   const data = loadValidatedRoadmap(resolvedRoot)
 
   const frontItems: DefaultTheme.SidebarItem[] = [
-    { text: 'About This Book', link: '/' },
+    { text: 'About This Companion', link: '/' },
     { text: 'Prologue — System Architecture and Contracts', link: '/vision' },
   ]
+  if (fs.existsSync(path.join(resolvedRoot, 'book', 'reading-list.md'))) {
+    frontItems.push({ text: 'Canonical Reading List', link: '/reading-list' })
+  }
   if (fs.existsSync(path.join(resolvedRoot, 'book', 'notation.md'))) {
     frontItems.push({ text: 'Notation and Symbols', link: '/notation' })
   }

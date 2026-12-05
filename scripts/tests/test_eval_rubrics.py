@@ -34,38 +34,38 @@ def test_eval_rubrics_scoring_and_cli_paths(
     corpus_dir = tmp_path / "corpus"
     write_text(
         corpus_dir / "bad" / "b1.md",
-        "---\nid: b1\nrubric: cold_reader\nexpect: [CR-06]\n---\nSoftware does X.\n",
+        "---\nid: b1\nrubric: companion_editor\nexpect: [CE-07]\n---\nSoftware does X.\n",
     )
     write_text(
         corpus_dir / "good" / "g1.md",
-        "---\nid: g1\nrubric: cold_reader\nexpect: []\n---\nThe compiler emits X.\n",
+        "---\nid: g1\nrubric: companion_editor\nexpect: []\n---\nThe compiler emits X.\n",
     )
     cases = eval_rubrics.load_corpus(corpus_dir)
-    assert "b1" in eval_rubrics.emit_prompts(cases)["cold_reader"]
+    assert "b1" in eval_rubrics.emit_prompts(cases)["companion_editor"]
 
     score_ok = eval_rubrics.score_results(
-        cases, {"b1": [{"rule_id": "CR-06", "severity": "P1"}], "g1": []}
+        cases, {"b1": [{"rule_id": "CE-07", "severity": "P1"}], "g1": []}
     )
     assert score_ok.caught_bad == 1
     assert score_ok.noisy_good == 0
 
-    assert eval_rubrics.main(["--emit", "--rubric", "cold_reader"], corpus_dir=corpus_dir) == 0
+    assert eval_rubrics.main(["--emit", "--rubric", "companion_editor"], corpus_dir=corpus_dir) == 0
     assert "### Passage `b1`" in capsys.readouterr().out
 
     res_warn = write_text(
         tmp_path / "warn.json",
-        json.dumps({"b1": [{"rule_id": "BAD_ID", "severity": "P1"}, {"rule_id": "CR-06", "severity": "P1"}]}),
+        json.dumps({"b1": [{"rule_id": "BAD_ID", "severity": "P1"}, {"rule_id": "CE-07", "severity": "P1"}]}),
     )
     assert eval_rubrics.main(["--score", str(res_warn)], corpus_dir=corpus_dir) == 0
     assert "WARNING: Non-standard rule_id 'BAD_ID'" in capsys.readouterr().err
 
     res_fail = write_text(
         tmp_path / "fail.json",
-        json.dumps({"b1": [], "g1": [{"rule_id": "CR-01", "severity": "P1"}]}),
+        json.dumps({"b1": [], "g1": [{"rule_id": "CE-01", "severity": "P1"}]}),
     )
     assert eval_rubrics.main(["--score", str(res_fail)], corpus_dir=corpus_dir) == 1
     fail_err = capsys.readouterr().err
-    assert "expected ['CR-06'], got []" in fail_err
+    assert "expected ['CE-07'], got []" in fail_err
     assert "unexpected P0/P1" in fail_err
 
     assert eval_rubrics.main(["--score", str(tmp_path / "missing.json")], corpus_dir=corpus_dir) == 1

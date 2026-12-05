@@ -5,7 +5,7 @@ This guide covers setting up a local workspace and running the same automated ga
 ## 1. Prerequisites
 
 - **Python 3.11+** and [`uv`](https://docs.astral.sh/uv/) (manages isolated tool runs and the local testbench environment)
-- **Node.js 22** and `npm` (for building the VitePress textbook under `book/`)
+- **Node.js 22** and `npm` (for building the VitePress Engineering Companion under `book/`)
 - **GitHub CLI (`gh`)** (for PR feedback harvesting/watching scripts)
 - **Static & HDL linters**: `shellcheck` (plus `ruff`, `mypy`, `playwright`, `pytest`, `pytest-cov`, `pyyaml` via [`requirements-dev.txt`](../requirements-dev.txt) or `uv run`)
 

@@ -57,6 +57,7 @@ from lib.book_lint.config import (
     MIN_OBJECTIVES_BULLETS,
     MULTI_SENTENCE_RE,
     PRACTICE_HEADING_RE,
+    PREREQ_CALLOUT_RE,
     SECTION_NUM_PREFIX_RE,
     SOFT_CHAPTER_PROSE_WORDS,
     SOFT_SENTENCE_WORDS,
@@ -524,8 +525,10 @@ def validate_widget_leadins(lines: list[str], rel_chap: Path, errors: list[str])
             )
 
 
-def validate_template_sections(lines: list[str], rel_chap: Path, errors: list[str]) -> None:
-    """Enforce `CHAPTER_TEMPLATE.md` (`v1`) objectives, `## Key Ideas`, and linked `## Check Your Understanding`."""
+def validate_template_sections(
+    lines: list[str], rel_chap: Path, errors: list[str], warnings: list[str] | None = None
+) -> None:
+    """Enforce `CHAPTER_TEMPLATE.md` (`v1`) `## Key Ideas`, optional objectives/CYU, and Prerequisites tip."""
     slugs: set[str] = set()
     sections: dict[str, list[str]] = {}
     pre_h2: list[str] = []
@@ -545,12 +548,17 @@ def validate_template_sections(lines: list[str], rel_chap: Path, errors: list[st
         else:
             sections[cur_h2].append(stripped)
 
+    if warnings is not None and not any(PREREQ_CALLOUT_RE.match(ln) for ln in pre_h2):
+        append_unique(
+            warnings,
+            f"[{rel_chap}] Missing '::: tip Prerequisites & Canonical Reading' callout before first '##' (SD-01)",
+        )
     obj_bullets = [ln for ln in pre_h2 if re.match(r"^[-*+]\s+\S+", ln)]
-    if not (MIN_OBJECTIVES_BULLETS <= len(obj_bullets) <= MAX_OBJECTIVES_BULLETS):
+    if obj_bullets and not (MIN_OBJECTIVES_BULLETS <= len(obj_bullets) <= MAX_OBJECTIVES_BULLETS):
         append_unique(
             errors,
-            f"[{rel_chap}] Template v1 requires {MIN_OBJECTIVES_BULLETS}–{MAX_OBJECTIVES_BULLETS} "
-            f"learning-objective bullets before first '##', found {len(obj_bullets)}",
+            f"[{rel_chap}] Template v1 pre-section objectives must have {MIN_OBJECTIVES_BULLETS}–{MAX_OBJECTIVES_BULLETS} "
+            f"bullets when present, found {len(obj_bullets)}",
         )
     if "Key Ideas" not in sections:
         append_unique(errors, f"[{rel_chap}] Template v1 requires a closing '## Key Ideas' section")
@@ -562,15 +570,13 @@ def validate_template_sections(lines: list[str], rel_chap: Path, errors: list[st
                 f"[{rel_chap}] '## Key Ideas' requires {MIN_KEY_IDEAS_BULLETS}–{MAX_KEY_IDEAS_BULLETS} bullets, "
                 f"found {len(ki_bullets)}",
             )
-    if "Check Your Understanding" not in sections:
-        append_unique(errors, f"[{rel_chap}] Template v1 requires '## Check Your Understanding' (SD-03)")
-    else:
+    if "Check Your Understanding" in sections:
         cyu = [ln for ln in sections["Check Your Understanding"] if re.match(r"^\d+\.\s+\S+", ln)]
         if not (MIN_CYU_QUESTIONS <= len(cyu) <= MAX_CYU_QUESTIONS):
             append_unique(
                 errors,
                 f"[{rel_chap}] '## Check Your Understanding' requires {MIN_CYU_QUESTIONS}–{MAX_CYU_QUESTIONS} "
-                f"numbered questions, found {len(cyu)}",
+                f"numbered questions when present, found {len(cyu)}",
             )
         for q in cyu:
             anchors = re.findall(r"\(#([A-Za-z0-9_-]+)\)", q)
@@ -605,5 +611,5 @@ def validate_template_and_budget(
                 errors,
                 f"[{rel_chap}] Missing required '<!-- chapter-template: v1 -->' declaration near top of chapter",
             )
-        validate_template_sections(lines, rel_chap, errors)
+        validate_template_sections(lines, rel_chap, errors, warnings)
         validate_widget_leadins(lines, rel_chap, errors)

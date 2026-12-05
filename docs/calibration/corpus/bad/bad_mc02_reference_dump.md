@@ -1,7 +1,7 @@
 ---
 id: bad_mc02_reference_dump
-rubric: macro_critic
-expect: [MC-01, MC-02]
+rubric: companion_editor
+expect: [CE-02, CE-03]
 source: Audit
 ---
 # Chapter 9 Peripheral Reference

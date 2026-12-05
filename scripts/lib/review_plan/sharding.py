@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 from pathlib import Path
+from typing import NamedTuple
 
 from lib.markdown import (
     H2_RE,
@@ -131,6 +132,14 @@ def _resolve_transclusion_target(chapter_path: Path, raw_target: str, root_dir: 
     return relativize_path(resolved, root_dir).as_posix() if resolved is not None else raw_target
 
 
+class ShardSeams(NamedTuple):
+    """Collected Vue widget, transclusion slice, and Mermaid seams for one shard."""
+
+    widgets: list[str]
+    transclusions: list[str]
+    mermaids: list[str]
+
+
 def _collect_shard_seams(
     lines: list[str],
     start_line: int,
@@ -138,12 +147,24 @@ def _collect_shard_seams(
     chapter_path: Path,
     root_dir: Path,
     vue_map: dict[str, str],
-) -> tuple[list[str], list[str]]:
-    """Return `(widget_seams, transclusion_seams)` occurring within `[start_line, end_line]`."""
+) -> ShardSeams:
+    """Return `ShardSeams` occurring inside `[start_line, end_line]`."""
     widgets: list[str] = []
     transclusions: list[str] = []
+    mermaids: list[str] = []
+    pending_mermaid_line: int | None = None
     for ml in iter_markdown_lines(lines[start_line - 1 : end_line], start_line=start_line):
-        if ml.fence_toggled or ml.in_fence:
+        if ml.fence_toggled:
+            if ml.in_fence and ml.stripped.lstrip("`~").strip().lower().startswith("mermaid"):
+                pending_mermaid_line = ml.line_no
+            elif not ml.in_fence and pending_mermaid_line is not None:
+                mermaids.append(f"L{pending_mermaid_line}: mermaid")
+                pending_mermaid_line = None
+            continue
+        if ml.in_fence:
+            if pending_mermaid_line is not None and ml.stripped:
+                mermaids.append(f"L{pending_mermaid_line}: mermaid ({ml.stripped[:60]})")
+                pending_mermaid_line = None
             continue
         idx, stripped = ml.line_no, ml.stripped
         if wm := VUE_TAG_RE.match(stripped):
@@ -154,7 +175,7 @@ def _collect_shard_seams(
             rel_src = _resolve_transclusion_target(chapter_path, tm.group(1), root_dir)
             frag = f"#L{tm.group(2)}-L{tm.group(3)}" if tm.group(2) and tm.group(3) else ""
             transclusions.append(f"L{idx}: {rel_src}{frag}")
-    return widgets, transclusions
+    return ShardSeams(widgets=widgets, transclusions=transclusions, mermaids=mermaids)
 
 
 def _dedupe_capped(items: list[str], limit: int) -> tuple[list[str], int]:
@@ -217,7 +238,7 @@ def build_prior_ledger(
 def build_shards(
     resolved_chap: Path, resolved_root: Path, lines: list[str], target_lines: int, overlap_lines: int
 ) -> list[ShardSpec]:
-    """Pack `lines` into overlapping `ShardSpec` ranges with widget and code seams."""
+    """Pack `lines` into overlapping `ShardSpec` ranges with widget, Mermaid, and code seams."""
     total_lines = len(lines)
     vue_map = _index_vue_components(resolved_root)
     packed = pack_units_into_ranges(collect_section_units(lines, target_lines), target_lines)
@@ -225,8 +246,23 @@ def build_shards(
     for idx, span in enumerate(packed, start=1):
         ov_prev = (max(1, span.start_line - overlap_lines), span.start_line - 1) if overlap_lines > 0 and span.start_line > 1 else None
         ov_next = (span.end_line + 1, min(total_lines, span.end_line + overlap_lines)) if overlap_lines > 0 and span.end_line < total_lines else None
-        widgets, transclusions = _collect_shard_seams(lines, span.start_line, span.end_line, resolved_chap, resolved_root, vue_map)
-        shards.append(ShardSpec(idx, len(packed), span.start_line, span.end_line, ov_prev, ov_next, span.headings, widgets, transclusions))
+        seams = _collect_shard_seams(
+            lines, span.start_line, span.end_line, resolved_chap, resolved_root, vue_map
+        )
+        shards.append(
+            ShardSpec(
+                idx,
+                len(packed),
+                span.start_line,
+                span.end_line,
+                ov_prev,
+                ov_next,
+                span.headings,
+                seams.widgets,
+                seams.transclusions,
+                seams.mermaids,
+            )
+        )
     return shards
 
 

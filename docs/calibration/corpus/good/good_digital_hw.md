@@ -1,6 +1,6 @@
 ---
 id: good_digital_hw
-rubrics: [cold_reader, math_editor]
+rubrics: [companion_editor]
 expect: []
 ---
 ### Signed Overflow Detection

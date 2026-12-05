@@ -68,7 +68,7 @@ class SectionUnit:
 
 @dataclass
 class ShardSpec:
-    """One overlapping review shard plus its exact widget and code-slice seams."""
+    """One overlapping review shard plus its exact widget, Mermaid, and code-slice seams."""
 
     index: int
     total: int
@@ -79,6 +79,7 @@ class ShardSpec:
     headings: list[str] = field(default_factory=list)
     widgets: list[str] = field(default_factory=list)
     transclusions: list[str] = field(default_factory=list)
+    mermaids: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -161,7 +162,7 @@ def format_plan_markdown(plan: ReviewPlan) -> str:
         out.append(
             f"- **Shard {s.index}/{s.total}** (`L{s.start_line}..L{s.end_line}`, "
             f"prev={s.overlap_prev}, next={s.overlap_next}): {len(s.widgets)} widget(s), "
-            f"{len(s.transclusions)} code slice(s)"
+            f"{len(s.mermaids)} mermaid(s), {len(s.transclusions)} code slice(s)"
         )
     if plan.code_files:
         out.append(f"- **Code Targets**: {', '.join(f'`{c}`' for c in plan.code_files)}")

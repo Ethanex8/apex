@@ -217,8 +217,12 @@ def _populate_meta_tokens(
     symbols: list[str] = []
     widgets: list[str] = []
 
-    for ml in iter_markdown_lines(slice_lines):
-        if ml.fence_toggled or ml.in_fence:
+    for ml in iter_markdown_lines(slice_lines, start_line=meta.start_line):
+        if ml.fence_toggled:
+            if ml.in_fence and ml.stripped.lstrip("`~").strip().lower().startswith("mermaid"):
+                widgets.append(f"mermaid:L{ml.line_no}")
+            continue
+        if ml.in_fence:
             continue
         stripped = ml.stripped
         if wm := VUE_TAG_RE.match(stripped):

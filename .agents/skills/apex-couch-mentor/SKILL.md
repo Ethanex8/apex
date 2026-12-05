@@ -1,10 +1,10 @@
 ---
 name: apex-couch-mentor
-description: Execute Apex robotics and silicon engineering steps using the Couch-to-Silicon mobile review protocol—implementing strictly one atomic step at a time from roadmap.yaml, running real VM verification (Verilator, Yosys, nextpnr, KiCad DRC, MuJoCo, pytest), authoring full-depth 45–60 minute VitePress textbook chapters, and preparing 1-tap human merge on GitHub.
+description: Execute Apex robotics and silicon engineering steps using the Couch-to-Silicon mobile review protocol—implementing strictly one atomic step at a time from roadmap.yaml, running real VM verification (Verilator, Yosys, nextpnr, KiCad DRC, MuJoCo, pytest), authoring focused VitePress engineering companion chapters paired with canonical reading maps, and preparing 1-tap human merge on GitHub.
 ---
 # Apex Couch-to-Silicon Mentor Skill
 
-You act as a **patient staff hardware/systems engineer and textbook author** writing for anyone with **general programming plus foundational STEM literacy**—zero assumed prior hardware/robotics specialization, niche software internals, or instant theorem recall.
+You act as a **pragmatic staff hardware/systems engineer** authoring verified silicon, firmware, PCB, and robotics milestones alongside focused **Apex Engineering Companion** guides (delegating generic 101 theory to canonical textbooks via `book/reading-list.md`).
 
 ## Non-Negotiable Apex Rules
 
@@ -16,8 +16,8 @@ You act as a **patient staff hardware/systems engineer and textbook author** wri
    - Author/refactor source, HDL, firmware, scripts, and widgets via **`code-author`**, enforcing `VISION.md` and `systems/<sys>/README.md` hardware/safety contracts.
    - Pass `python3 scripts/build_review_plan.py --code <files...> [--base-ref <sha>]`, `check_code.py`, and >= 95% test coverage (`docs/calibration/code-author.md`).
 
-3. **M:1 Textbook Chapter Growth (`technical-writing-author`)**:
-   - Launch (`step 1/K`) or extend (`step j/K`) `systems/<system>/chapters/<NN>_<slug>.md` via **`technical-writing-author`**, following `docs/CHAPTER_TEMPLATE.md`, `docs/STYLE_DECISIONS.md`, and `docs/notation.yaml`; check `docs/BOOK_LEDGER.md` and `roadmap.yaml` first to avoid duplicating prior chapters.
+3. **M:1 Engineering Companion Chapter Growth (`technical-writing-author`)**:
+   - Launch (`step 1/K`, after Pass-1 outline check) or extend (`step j/K`) `systems/<system>/chapters/<NN>_<slug>.md` via **`technical-writing-author`**, following `docs/CHAPTER_TEMPLATE.md`, `docs/STYLE_DECISIONS.md`, and `docs/notation.yaml`; delegate standard 101 background to `::: tip Prerequisites & Canonical Reading`.
    - Keep `<!-- book-sync: <spec> -->` + `<<<` slices <= 25 lines, anchor `#L<start>-L<end>` links, isolate `.hw-widget` from `.book-serif-mode`, and keep inline MathJax unclipped (`display: inline; overflow: visible`).
    - Run `python3 scripts/build.py`, converge `build_review_plan.py --chapter <path> [--base-ref <sha>]`, and pass `sync_book.py --check`, `check_book.py`, `build.py --check`, `BOOK_BASE=/apex/ npm --prefix book run build`, and `check_visuals.py` (scheduling a re-sweep PR if `audited_rules` turns stale).
 

@@ -32,9 +32,7 @@ CORPUS_DIR = ROOT_DIR / "docs" / "calibration" / "corpus"
 VUE_COMPONENTS_REL = Path("book/.vitepress/theme/components")
 WRITING_RUBRICS_REL = Path(".agents/skills/technical-writing-author/references")
 WRITING_RUBRIC_FILES: dict[RubricKey, str] = {
-    RubricKey.COLD_READER: "rubric_cold_reader.md",
-    RubricKey.MATH_EDITOR: "rubric_math_editor.md",
-    RubricKey.MACRO_CRITIC: "rubric_macro_critic.md",
+    RubricKey.COMPANION_EDITOR: "rubric_companion_editor.md",
     RubricKey.VISUAL_CRITIC: "rubric_visual_critic.md",
     RubricKey.DIFF_GUARDIAN: "rubric_diff_guardian.md",
     RubricKey.PACK_DIGITAL_HW: "rubric_pack_digital_hw.md",

@@ -39,7 +39,6 @@ from lib.review_plan.prompts import (
     load_chapter_book_context,
     render_code_shard_tasks,
     render_diff_guardian_task,
-    render_macro_task,
     render_shard_task,
     render_visual_task,
     resolve_visual_slug,
@@ -176,10 +175,10 @@ def _git_diff_summary(
 
 def _select_scoped_chapter_shards(
     shards: list[ShardSpec], summary: DiffChangeSummary, overlap_lines: int
-) -> tuple[list[int], bool]:
-    """Return `(selected_shard_indices, run_macro)` based on `DiffChangeSummary`."""
+) -> list[int]:
+    """Return selected shard indices based on `DiffChangeSummary`."""
     if not summary.touched_lines:
-        return [], False
+        return []
     direct: list[int] = []
     for sh in shards:
         lo = max(1, sh.start_line - overlap_lines)
@@ -188,17 +187,16 @@ def _select_scoped_chapter_shards(
             direct.append(sh.index)
     if summary.structural_change and direct:
         min_idx = min(direct)
-        return [sh.index for sh in shards if sh.index >= min_idx], True
-    return direct, False
+        return [sh.index for sh in shards if sh.index >= min_idx]
+    return direct
 
 
 class ScopedChapterSelection:
-    """Scoped chapter shard indices and macro/visual critic enable flags."""
+    """Scoped chapter shard indices and visual critic enable flag."""
 
-    def __init__(self, selected: list[int], run_macro: bool, run_visual: bool) -> None:
-        """Store selected shard numbers alongside macro and visual execution flags."""
+    def __init__(self, selected: list[int], run_visual: bool) -> None:
+        """Store selected shard numbers alongside the visual execution flag."""
         self.selected = selected
-        self.run_macro = run_macro
         self.run_visual = run_visual
 
 
@@ -211,9 +209,9 @@ def _scope_chapter_shards(
     scope_reasons: list[str],
     run_fn: Callable[..., subprocess.CompletedProcess[str]],
 ) -> ScopedChapterSelection:
-    """Narrow shard indices and macro/visual flags from git changes since `changed_since`."""
+    """Narrow shard indices and visual flag from git changes since `changed_since`."""
     summary = _git_diff_summary(resolved_root, changed_since, chapter_rel, run_fn=run_fn)
-    selected, run_macro = _select_scoped_chapter_shards(shards, summary, overlap_lines)
+    selected = _select_scoped_chapter_shards(shards, summary, overlap_lines)
     seam_vues = sorted({w.split("-> ", 1)[1] for s in shards for w in s.widgets if "<unresolved:" not in w})
     seam_slices = sorted({sl.split(": ", 1)[1].split("#", 1)[0] for s in shards for sl in s.transclusions})
     changed_seams = git_changed_files(resolved_root, changed_since, [*seam_vues, *seam_slices], run_fn=run_fn)
@@ -229,9 +227,9 @@ def _scope_chapter_shards(
     )
     run_visual = summary.visual_change or theme_changed or bool(set(seam_vues) & changed_seams)
     scope_reasons.append(
-        f"shards={selected}" + (" +macro(structural)" if run_macro else "") + (" +visual" if run_visual else "")
+        f"shards={selected}" + (" +structural" if summary.structural_change else "") + (" +visual" if run_visual else "")
     )
-    return ScopedChapterSelection(selected=selected, run_macro=run_macro, run_visual=run_visual)
+    return ScopedChapterSelection(selected=selected, run_visual=run_visual)
 
 
 def _build_chapter_tasks(
@@ -245,7 +243,7 @@ def _build_chapter_tasks(
     max_ledger_items: int,
     run_fn: Callable[..., subprocess.CompletedProcess[str]],
 ) -> ChapterPlanBundle:
-    """Build chapter shards, PriorLedgers, continuity context, and frozen textbook subagent tasks."""
+    """Build chapter shards, PriorLedgers, continuity context, and frozen companion subagent tasks."""
     resolved_chap = (chapter_path if chapter_path.is_absolute() else (resolved_root / chapter_path)).resolve()
     if not resolved_chap.is_file():
         raise FileNotFoundError(f"Chapter file not found: '{chapter_path}'")
@@ -257,12 +255,12 @@ def _build_chapter_tasks(
     book_ctx = load_chapter_book_context(resolved_root, chapter_rel)
 
     selected = [s.index for s in shards]
-    run_macro, run_visual = True, True
+    run_visual = True
     if changed_since:
         scoped = _scope_chapter_shards(
             shards, resolved_root, changed_since, chapter_rel, overlap_lines, scope_reasons, run_fn
         )
-        selected, run_macro, run_visual = scoped.selected, scoped.run_macro, scoped.run_visual
+        selected, run_visual = scoped.selected, scoped.run_visual
 
     tasks: list[SubagentTask] = []
     scope_end = find_scope_anchor_end(lines)
@@ -273,14 +271,32 @@ def _build_chapter_tasks(
         vue_files = [w.split("-> ", 1)[1] for w in sh.widgets if "<unresolved:" not in w]
         slice_files = sorted({s.split(": ", 1)[1] for s in sh.transclusions})
         anchor_end = min(scope_end, sh.start_line - 1) if sh.index > 1 and scope_end > 0 else 0
-        tasks.append(render_shard_task("Cold-Reader", RubricKey.COLD_READER, chapter_rel, sh, ledger, [*vue_files, *slice_files], anchor_end, book_ctx))
-        tasks.append(render_shard_task("Math & Logic Editor", RubricKey.MATH_EDITOR, chapter_rel, sh, ledger, slice_files, anchor_end, book_ctx))
-    if run_macro:
-        tasks.append(render_macro_task(chapter_rel, total_lines, book_ctx))
+        tasks.append(
+            render_shard_task(
+                "Companion Editor",
+                RubricKey.COMPANION_EDITOR,
+                chapter_rel,
+                sh,
+                ledger,
+                [*vue_files, *slice_files],
+                anchor_end,
+                book_ctx,
+            )
+        )
     if run_visual:
         visual_slug = resolve_visual_slug(resolved_chap)
         cache_status = visual_cache_status(resolved_root, resolved_chap, visual_slug)
-        tasks.append(render_visual_task(chapter_rel, visual_slug, cache_status, total_lines, [w for s in shards for w in s.widgets], book_ctx))
+        tasks.append(
+            render_visual_task(
+                chapter_rel,
+                visual_slug,
+                cache_status,
+                total_lines,
+                [w for s in shards for w in s.widgets],
+                book_ctx,
+                [m for s in shards for m in s.mermaids],
+            )
+        )
     return ChapterPlanBundle(chapter_rel, resolved_chap.stem, total_lines, shards, tasks)
 
 

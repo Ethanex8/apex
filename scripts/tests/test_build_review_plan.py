@@ -37,6 +37,7 @@ def test_build_review_plan_sharding_ledgers_and_seams(tmp_path: Path) -> None:
         "Introduce **Beta Term** and `op_b`.\n"
         "### Second Topic\n"
         "<WidgetA />\n"
+        "```mermaid\nflowchart TD\n    A --> B\n```\n"
         "<<< @/systems/demo/sim/core.py#L1-L2\n"
         + ("Filler line for section splitting.\n" * 12)
         + "## 2. Advanced System\n"
@@ -53,17 +54,19 @@ def test_build_review_plan_sharding_ledgers_and_seams(tmp_path: Path) -> None:
     assert plan.shards[0].overlap_next is not None
     assert plan.shards[1].overlap_prev is not None
     assert "WidgetA.vue" in plan.shards[1].widgets[0]
+    assert "mermaid (flowchart TD)" in plan.shards[1].mermaids[0]
     assert "systems/demo/sim/core.py#L1-L2" in plan.shards[1].transclusions[0]
     assert any("Alpha Term" in t.prompt and "`op_a`" in t.prompt for t in plan.tasks if "Shard 2" in t.role)
     assert any("U_N" in t.prompt and "\\lfloor" in t.prompt for t in plan.tasks if "Shard 2" in t.role)
-    shard1_cold = next(t for t in plan.tasks if t.role.startswith("Cold-Reader (Shard 1/"))
-    shard2_cold = next(t for t in plan.tasks if t.role.startswith("Cold-Reader (Shard 2/"))
-    assert "Chapter Scope Anchor" not in shard1_cold.prompt
-    assert "Chapter Scope Anchor `systems/demo/chapters/01_intro.md#L1-L" in shard2_cold.prompt
-    assert any(f.startswith("systems/demo/chapters/01_intro.md#L1-L") for f in shard2_cold.allowed_files)
+    shard1_ed = next(t for t in plan.tasks if t.role.startswith("Companion Editor (Shard 1/"))
+    shard2_ed = next(t for t in plan.tasks if t.role.startswith("Companion Editor (Shard 2/"))
+    assert "Chapter Scope Anchor" not in shard1_ed.prompt
+    assert "Chapter Scope Anchor `systems/demo/chapters/01_intro.md#L1-L" in shard2_ed.prompt
+    assert any(f.startswith("systems/demo/chapters/01_intro.md#L1-L") for f in shard2_ed.allowed_files)
     assert any("<unresolved:MissingWidget.vue>" in w for w in plan.shards[-1].widgets)
-    vis_task = next(t for t in plan.tasks if t.role == "Visual Pedagogy Critic")
+    vis_task = next(t for t in plan.tasks if t.role == "Visual & Schematic Critic")
     assert "WidgetA.vue" in vis_task.prompt
+    assert "mermaid (flowchart TD)" in vis_task.prompt
     assert "book/.vitepress/theme/components/WidgetA.vue" in vis_task.allowed_files
     diff_task = next(t for t in plan.tasks if t.role == "Diff & Flow Regression Guardian")
     assert diff_task.type_name == "research"
@@ -93,9 +96,9 @@ def test_build_review_plan_diff_patch_generation(tmp_path: Path, monkeypatch: py
     patch_txt = (tmp_path / ".cache" / "review-diff" / "01_git.patch").read_text(encoding="utf-8")
     assert "+Updated prose." in patch_txt
     assert "+++ b/book/.vitepress/theme/components/NewWidget.vue" in patch_txt
-    macro_task = next(t for t in plan.tasks if t.role == "Global Macro & Dependency Critic")
-    assert "opening theory" not in macro_task.prompt.lower()
-    vis_task = next(t for t in plan.tasks if t.role == "Visual Pedagogy Critic")
+    editor_task = next(t for t in plan.tasks if t.role.startswith("Companion Editor"))
+    assert "opening theory" not in editor_task.prompt.lower()
+    vis_task = next(t for t in plan.tasks if t.role == "Visual & Schematic Critic")
     assert "MISSING" in vis_task.prompt
     shot_dir = write_text(tmp_path / ".cache" / "visual-audit" / "demo__01_git" / "widget_0.png", "png").parent
     write_text(shot_dir / "widget_0_dark.png", "png_dark")
@@ -104,10 +107,10 @@ def test_build_review_plan_diff_patch_generation(tmp_path: Path, monkeypatch: py
     for item in (tmp_path / "book" / ".vitepress" / "theme" / "custom.css", untracked_vue, chap):
         os.utime(item, (old_t, old_t))
     fresh_plan = build_review_plan.build_review_plan(chap, root_dir=tmp_path)
-    assert "FRESH (2 PNGs, 1 dark)" in next(t for t in fresh_plan.tasks if t.role == "Visual Pedagogy Critic").prompt
+    assert "FRESH (2 PNGs, 1 dark)" in next(t for t in fresh_plan.tasks if t.role == "Visual & Schematic Critic").prompt
     os.utime(chap, (old_t + 100, old_t + 100))
     stale_plan = build_review_plan.build_review_plan(chap, root_dir=tmp_path)
-    assert "STALE" in next(t for t in stale_plan.tasks if t.role == "Visual Pedagogy Critic").prompt
+    assert "STALE" in next(t for t in stale_plan.tasks if t.role == "Visual & Schematic Critic").prompt
     monkeypatch.setattr(build_review_plan, "ROOT_DIR", tmp_path)
     assert build_review_plan.main(["--chapter", str(chap), "--base-ref", "bad-ref"]) == 1
 
@@ -174,9 +177,9 @@ def test_build_review_plan_scoped_round_r_plus_1(tmp_path: Path) -> None:
     assert p_local.shards[1].overlap_next is None
     assert len(p_local.code_files) == 1
     roles_local = [t.role for t in p_local.tasks]
-    assert "Cold-Reader (Shard 2/3)" in roles_local
-    assert "Cold-Reader (Shard 1/3)" not in roles_local
-    assert "Global Macro & Dependency Critic" not in roles_local
+    assert "Companion Editor (Shard 2/3)" in roles_local
+    assert "Companion Editor (Shard 1/3)" not in roles_local
+    assert "Visual & Schematic Critic" not in roles_local
     assert "Diff & Flow Regression Guardian" in roles_local
 
     chap.write_text(chap.read_text(encoding="utf-8").replace("Line A.", "Define **NewTerm**."), encoding="utf-8")
@@ -184,8 +187,7 @@ def test_build_review_plan_scoped_round_r_plus_1(tmp_path: Path) -> None:
         chap, root_dir=tmp_path, target_lines=5, overlap_lines=0, base_ref=base_sha, changed_since=base_sha
     )
     roles_struct = [t.role for t in p_struct.tasks]
-    assert "Cold-Reader (Shard 3/3)" in roles_struct
-    assert "Global Macro & Dependency Critic" in roles_struct
+    assert "Companion Editor (Shard 3/3)" in roles_struct
     with pytest.raises(ValueError, match="--target-lines"):
         build_review_plan.build_review_plan(chap, root_dir=tmp_path, target_lines=0)
     with pytest.raises(ValueError, match="--overlap-lines"):

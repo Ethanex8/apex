@@ -113,15 +113,16 @@ def render_shard_task(
     scope_anchor_end: int = 0,
     book_ctx: ChapterBookContext | None = None,
 ) -> SubagentTask:
-    """Render one deterministic, content-agnostic shard audit task."""
+    """Render one deterministic, content-agnostic companion-editor shard audit task."""
     ctx = book_ctx or ChapterBookContext()
     rubric_rel = RUBRIC_PATHS[rubric_key]
     prev_txt = f"L{shard.overlap_prev[0]}-L{shard.overlap_prev[1]}" if shard.overlap_prev else "none"
     next_txt = f"L{shard.overlap_next[0]}-L{shard.overlap_next[1]}" if shard.overlap_next else "none"
     widget_txt = "\n".join(f"  - {w}" for w in shard.widgets) if shard.widgets else "  - (none in this shard)"
+    mermaid_txt = "\n".join(f"  - {m}" for m in shard.mermaids) if shard.mermaids else "  - (none in this shard)"
     slice_txt = "\n".join(f"  - {s}" for s in shard.transclusions) if shard.transclusions else "  - (none in this shard)"
     anchor_ref = f"{chapter_rel}#L1-L{scope_anchor_end}" if scope_anchor_end > 0 else ""
-    ctx_docs = [d for d in ctx.extra_docs if d != "docs/CHAPTER_TEMPLATE.md"]
+    ctx_docs = list(ctx.extra_docs) if shard.index == 1 else [d for d in ctx.extra_docs if d != "docs/CHAPTER_TEMPLATE.md"]
     allowed = [
         "GEMINI.md",
         "docs/CHAPTER_INDEX.md",
@@ -146,44 +147,17 @@ def render_shard_task(
             f"2. Audit `{chapter_rel}` primary lines **L{shard.start_line}..L{shard.end_line}** "
             f"(read-only boundary context: previous overlap `{prev_txt}`, next overlap `{next_txt}`)."
         ),
-        "3. Inspect every widget and code slice listed below at its exact Markdown insertion line:",
+        "3. Inspect every widget, Mermaid diagram, and code slice listed below at its exact Markdown line:",
         "Widgets:\n" + widget_txt,
+        "Mermaid diagrams:\n" + mermaid_txt,
         "Transcluded code slices:\n" + slice_txt,
+        *([ctx.syllabus_note] if ctx.syllabus_note else []),
         *([ctx.prior_ledger_note] if ctx.prior_ledger_note else []),
         _format_ledger_summary(ledger),
         READER_IMPACT_STEP4,
     ])
     return SubagentTask(
         role=f"{role_prefix} (Shard {shard.index}/{shard.total})",
-        type_name="research",
-        rubric_path=rubric_rel,
-        allowed_files=allowed,
-        prompt=prompt,
-    )
-
-
-def render_macro_task(
-    chapter_rel: str, total_lines: int, book_ctx: ChapterBookContext | None = None
-) -> SubagentTask:
-    """Render the dedicated whole-chapter macro architecture and continuity audit task."""
-    ctx = book_ctx or ChapterBookContext()
-    rubric_rel = RUBRIC_PATHS[RubricKey.MACRO_CRITIC]
-    allowed = ["GEMINI.md", "docs/CHAPTER_INDEX.md", *ctx.extra_docs, rubric_rel, *ctx.pack_rubrics, chapter_rel]
-    read_list = ", ".join(f"`{f}`" for f in ["GEMINI.md", "docs/CHAPTER_INDEX.md", *ctx.extra_docs, rubric_rel, *ctx.pack_rubrics])
-    prompt = "\n".join([
-        f"You are `Global Macro & Continuity Critic` auditing `{chapter_rel}` (`1..{total_lines}`).",
-        ISOLATION_PROHIBITION,
-        f"1. Read {read_list} completely.",
-        (
-            f"2. Check whole-chapter template completeness (`CHAPTER_TEMPLATE.md`), scope/word budget (`SD-01`), "
-            f"section layering (`CHAPTER_INDEX.md`), and cross-chapter continuity (`{chapter_rel}` vs. prior chapters)."
-        ),
-        *([ctx.syllabus_note] if ctx.syllabus_note else []),
-        *([ctx.prior_ledger_note] if ctx.prior_ledger_note else []),
-        READER_IMPACT_STEP4,
-    ])
-    return SubagentTask(
-        role="Global Macro & Dependency Critic",
         type_name="research",
         rubric_path=rubric_rel,
         allowed_files=allowed,
@@ -225,13 +199,16 @@ def render_visual_task(
     total_lines: int,
     all_widgets: list[str],
     book_ctx: ChapterBookContext | None = None,
+    all_mermaids: list[str] | None = None,
 ) -> SubagentTask:
-    """Render the visual pedagogy, widget surface, CSS, and MathJax audit task."""
+    """Render the visual, schematic, Mermaid, CSS, and MathJax audit task."""
     ctx = book_ctx or ChapterBookContext()
     rubric_rel = RUBRIC_PATHS[RubricKey.VISUAL_CRITIC]
     shot_rel = f".cache/visual-audit/{visual_slug}/"
     vue_files = sorted({w.split("-> ", 1)[1] for w in all_widgets if "-> " in w and "<unresolved:" not in w})
     widget_txt = "\n".join(f"  - {w}" for w in all_widgets) if all_widgets else "  - (none in chapter)"
+    mermaid_list = all_mermaids or []
+    mermaid_txt = "\n".join(f"  - {m}" for m in mermaid_list) if mermaid_list else "  - (none in chapter)"
     ctx_docs = [d for d in ctx.extra_docs if d in ("docs/STYLE_DECISIONS.md", "docs/notation.yaml")]
     allowed = [
         "GEMINI.md",
@@ -245,16 +222,17 @@ def render_visual_task(
     ]
     read_list = ", ".join(f"`{f}`" for f in ["GEMINI.md", *ctx_docs, rubric_rel, *ctx.pack_rubrics])
     prompt = "\n".join([
-        f"You are `Visual Pedagogy Critic` auditing `{chapter_rel}` (`1..{total_lines}`).",
+        f"You are `Visual & Schematic Critic` auditing `{chapter_rel}` (`1..{total_lines}`).",
         ISOLATION_PROHIBITION,
         f"1. Read {read_list} completely.",
-        "2. Inspect `.vue` widgets at their exact Markdown insertion lines plus `book/.vitepress/theme/custom.css`:",
-        widget_txt,
+        "2. Inspect every `.vue` widget and `mermaid` block at its exact Markdown line plus `book/.vitepress/theme/custom.css`:",
+        "Vue widgets:\n" + widget_txt,
+        "Mermaid diagrams (verify zero hardware circuit box diagrams per VC-01/PK-03 and zero duplicates per VC-06):\n" + mermaid_txt,
         f"3. Inspect light/dark desktop and mobile screenshots in `{shot_rel}` [Status: {cache_status}] using `{rubric_rel}`.",
         READER_IMPACT_STEP4,
     ])
     return SubagentTask(
-        role="Visual Pedagogy Critic",
+        role="Visual & Schematic Critic",
         type_name="research",
         rubric_path=rubric_rel,
         allowed_files=allowed,

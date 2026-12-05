@@ -39,14 +39,14 @@ uv run --with pyyaml python3 scripts/build.py --check # Validate roadmap invaria
 
 ## Repository Guide
 
-- [**`Apex Interactive Textbook`**](https://ethanex8.github.io/apex/) — 8-part, 35-chapter VitePress textbook ([`book/`](./book/index.md)) compiling `systems/*/chapters/*.md` with synchronized source excerpts and interactive hardware figures.
+- [**`Apex Engineering Companion`**](https://ethanex8.github.io/apex/) — 8-part, 35-chapter VitePress companion ([`book/`](./book/index.md)) pairing canonical textbook reading maps with synchronized source excerpts, real-hardware tradeoffs, and interactive schematics.
 - [**`VISION.md`**](./VISION.md) — Dual-processor architecture, electrical and protocol interface contracts, safety limits, and bill of materials.
 - [**`docs/DEVELOPMENT.md`**](./docs/DEVELOPMENT.md) — Local environment setup, simulator provisioning, CI gate commands, and generated-doc workflow.
 - [**`docs/REVIEW_PROCESS.md`**](./docs/REVIEW_PROCESS.md) — 3-tier PR review protocol, anti-cheating calibration gates, and workflow flowchart.
 - [**`GEMINI.md`**](./GEMINI.md) & [**`docs/STYLE_DECISIONS.md`**](./docs/STYLE_DECISIONS.md) — Platform invariants, [`CHAPTER_TEMPLATE.md`](./docs/CHAPTER_TEMPLATE.md), and [`notation.yaml`](./docs/notation.yaml).
 - [**`docs/CHAPTER_INDEX.md`**](./docs/CHAPTER_INDEX.md) & [**`docs/BOOK_LEDGER.md`**](./docs/BOOK_LEDGER.md) — Auto-generated chapter structure, defined symbols, and cross-reference map.
 - [**`ROADMAP.md`**](./ROADMAP.md) — Phase breakdowns, procurement schedule, and all 186 step checklists.
-- [**`roadmap.yaml`**](./roadmap.yaml) — Declarative manifest of subsystems, milestones, textbook outline, and verification state.
+- [**`roadmap.yaml`**](./roadmap.yaml) — Declarative manifest of subsystems, milestones, companion outline, and verification state.
 - [**`systems/`**](./systems/brain/README.md) — Subsystem workspaces (`brain`, `drive`, `power`, `limb`, `walker`, `sight`), including [`systems/brain/pcb/BOM.md`](./systems/brain/pcb/BOM.md).
 - [**`scripts/`**](./scripts/README.md) — Index of all roadmap, doc-sync, static/visual check, and PR review scripts.
 
@@ -55,5 +55,5 @@ uv run --with pyyaml python3 scripts/build.py --check # Validate roadmap invaria
 ## Engineering Methodology
 
 1. **Incremental Specification & Simulation**: Each design milestone implements a bounded module verified in `Verilator` digital simulation, `Yosys`/`nextpnr` FPGA synthesis, KiCad electrical/layout checks (`ERC`/`DRC`), transmission-line solvers, `MuJoCo` rigid-body dynamics, or `pytest`.
-2. **First-Principles Textbook Documentation**: Design milestones pair verified source code and hardware descriptions with chapters in `systems/<system>/chapters/`, linking code anchors directly to the analytical derivations.
+2. **Engineering Companion Documentation**: Design milestones pair verified source code and hardware descriptions with focused companion chapters in `systems/<system>/chapters/`, delegating 101 theory to canonical reading lists and linking live code anchors directly to real-hardware tradeoffs.
 3. **Staged Hardware Bring-Up**: Subsystems pass automated simulation and board-level verification gates before physical assembly, current-limited power-on testing, and system integration.
