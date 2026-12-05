@@ -4,17 +4,12 @@ symbols:
   - symbol: "V_{\\text{DD}},\\; R_{\\text{sw}},\\; C_{\\text{sw}}"
     code_form: ""
     meaning: Supply voltage rail, switch-matrix pass resistance, and parasitic drain capacitance
-    introduced_in: ch-01
+    introduced_in: app-gw2a-fpga
     avoid: []
   - symbol: "T_{\\text{clk}},\\; t_{\\text{pcq}},\\; t_{\\text{ccq}},\\; t_{\\text{pd}},\\; t_{\\text{cd}},\\; t_{\\text{setup}},\\; t_{\\text{hold}}"
     code_form: "CLK_PERIOD_NS"
     meaning: Clock period, flip-flop propagation/contamination clock-to-Q delays, logic propagation/contamination delays, and setup/hold windows
-    introduced_in: ch-01
-    avoid: []
-  - symbol: "\\text{WL},\\; \\text{BL},\\; \\overline{\\text{BL}}"
-    code_form: ""
-    meaning: SRAM wordline select signal and complementary differential bitline pair
-    introduced_in: ch-01
+    introduced_in: ch-03
     avoid: []
   - symbol: "\\land,\\; \\lor,\\; \\lnot,\\; \\oplus"
     code_form: "&, |, ~, ^"
@@ -26,33 +21,33 @@ symbols:
   - symbol: "U_N(b),\\; S_N(b)"
     code_form: "u32(b), s32(b)"
     meaning: Unsigned and two's complement N-bit integer interpretations of bit vector b
-    introduced_in: ch-02
+    introduced_in: ch-01
     avoid: []
   - symbol: "\\text{Bits } hi..lo"
     code_form: "b[hi:lo]"
     meaning: Inclusive bit slice from MSB index hi down to LSB index lo
-    introduced_in: ch-02
+    introduced_in: ch-01
     avoid:
       - "imm["
   - symbol: "\\lfloor x \\rfloor,\\; \\lceil x \\rceil"
     code_form: "x // m"
     meaning: Floor and ceiling integer rounding
-    introduced_in: ch-02
+    introduced_in: ch-01
     avoid: []
   - symbol: "t_{\\text{FA}},\\; t_{\\text{carry}}"
     code_form: ""
     meaning: Propagation delay of one full adder stage and one dedicated FPGA carry slice
-    introduced_in: ch-03
+    introduced_in: ch-02
     avoid: []
   - symbol: "\\tau,\\; T_W,\\; t_{\\text{res}},\\; \\text{MTBF}"
     code_form: ""
     meaning: Flip-flop regeneration time constant, aperture window, metastability resolution margin, and Mean Time Between Failures
-    introduced_in: ch-04
+    introduced_in: ch-03
     avoid: []
   - symbol: "f_{\\text{clk}},\\; f_{\\text{data}},\\; f_{\\text{baud}},\\; T_{\\text{bit}}"
     code_form: "CLK_HZ, DEFAULT_BAUD"
     meaning: System clock frequency, asynchronous transition rate, serial bit rate, and one-bit duration
-    introduced_in: ch-04
+    introduced_in: ch-03
     avoid: []
 prose_terms:
   - HDL

@@ -23,18 +23,24 @@ const hazardActive = computed(() => !useBridge.value && releasePhase.value === '
       Compare raw asynchronous pushbutton release against the two-flip-flop reset bridge across clock edges
     </div>
 
-    <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px">
-      <button type="button" class="hw-btn" :class="{ active: useBridge }" @click="useBridge = true">With 2-FF Reset Bridge</button>
-      <button type="button" class="hw-btn" :class="{ active: !useBridge }" @click="useBridge = false">Raw Async Reset (No Bridge)</button>
-      <button type="button" class="hw-btn" :class="{ active: releasePhase === 'near_edge' }" @click="releasePhase = 'near_edge'">Release Near Rising Edge</button>
-      <button type="button" class="hw-btn" :class="{ active: releasePhase === 'mid_cycle' }" @click="releasePhase = 'mid_cycle'">Release Mid-Cycle</button>
+    <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; align-items: center">
+      <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
+        <span class="hw-label" style="margin: 0">Circuit:</span>
+        <button type="button" class="hw-btn" :class="{ active: useBridge }" @click="useBridge = true">With 2-FF Reset Bridge</button>
+        <button type="button" class="hw-btn" :class="{ active: !useBridge }" @click="useBridge = false">Raw Async Reset</button>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
+        <span class="hw-label" style="margin: 0">Release:</span>
+        <button type="button" class="hw-btn" :class="{ active: releasePhase === 'near_edge' }" @click="releasePhase = 'near_edge'">Near Rising Edge</button>
+        <button type="button" class="hw-btn" :class="{ active: releasePhase === 'mid_cycle' }" @click="releasePhase = 'mid_cycle'">Mid-Cycle</button>
+      </div>
     </div>
 
     <div class="hw-result-strip hw-mono">
       <span>Assert: <strong>Immediate (0 cycles)</strong></span>
       <span>Deassert: <strong>{{ useBridge ? (releasePhase === 'near_edge' ? 'Synchronous on Edge 5 (3rd edge after release)' : 'Synchronous on Edge 4 (2nd edge)') : 'Unsynchronized pin edge' }}</strong></span>
       <span :style="{ color: hazardActive ? 'var(--hw-sig-critical)' : (!useBridge ? 'var(--hw-sig-ctrl)' : 'var(--hw-sig-a)'), fontWeight: 700 }">
-        {{ hazardActive ? 'HAZARD: FSM stages split across edges' : (!useBridge ? 'CAUTION: Setup cleared, glitch-sensitive' : 'SAFE: All FFs wake up together') }}
+        {{ hazardActive ? 'HAZARD: FSM stages split across edges' : (!useBridge ? 'CAUTION: Recovery cleared, glitch-sensitive' : 'SAFE: All FFs wake up together') }}
       </span>
     </div>
 
@@ -90,7 +96,7 @@ const hazardActive = computed(() => !useBridge.value && releasePhase.value === '
           font-size="10"
           fill="var(--hw-sig-critical)"
         >
-          {{ releasePhase === 'near_edge' ? 'Releases inside E3 setup' : 'Mid-cycle release' }}
+          {{ releasePhase === 'near_edge' ? 'Releases inside E3 recovery' : 'Mid-cycle release' }}
         </text>
 
         <!-- Bridge / core reset -->
@@ -136,7 +142,7 @@ const hazardActive = computed(() => !useBridge.value && releasePhase.value === '
           {{
             useBridge
               ? (releasePhase === 'near_edge' ? 'Stage 0 misses E3 -> safe wake at E5' : 'Clean 2-cycle wake at E4')
-              : (hazardActive ? 'Skewed wake: FF0 @ E3, FF1 @ E4!' : 'Clears E3 setup, but unbridged')
+              : (hazardActive ? 'Skewed wake: FF0 @ E3, FF1 @ E4!' : 'Clears E3 recovery, but unbridged')
           }}
         </text>
 

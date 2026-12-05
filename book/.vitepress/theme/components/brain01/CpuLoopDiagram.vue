@@ -133,7 +133,7 @@ const cur = computed(() => traceSteps[stepIdx.value])
     <div class="hw-result-strip hw-mono">
       <span style="color: var(--hw-sig-active); font-weight: 700">Step {{ cur.step }}: {{ cur.asm }}</span>
       <span style="color: var(--hw-sig-ctrl)">PC: {{ cur.pc }} → {{ cur.nextPc }}</span>
-      <span style="color: var(--hw-sig-a)">x10={{ cur.regs.x10 }}, x12={{ cur.regs.x12 }}, x13={{ cur.regs.x13 }}</span>
+      <span style="color: var(--hw-sig-a)">x10={{ cur.regs.x10 }}, x11={{ cur.regs.x11 }}, x12={{ cur.regs.x12 }}, x13={{ cur.regs.x13 }}</span>
     </div>
 
     <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px">
@@ -218,7 +218,7 @@ const cur = computed(() => traceSteps[stepIdx.value])
         />
 
         <!-- 4. Execution & Data Memory -->
-        <rect x="576" y="20" width="110" height="58" rx="8" fill="var(--vp-c-bg)" :stroke="cur.step > 0 && !cur.usesMem ? 'var(--hw-sig-b)' : 'var(--vp-c-divider)'" :stroke-width="cur.step > 0 && !cur.usesMem ? 1.8 : 1.2" />
+        <rect x="576" y="20" width="110" height="58" rx="8" fill="var(--vp-c-bg)" :stroke="cur.step > 0 ? 'var(--hw-sig-b)' : 'var(--vp-c-divider)'" :stroke-width="cur.step > 0 ? 1.8 : 1.2" />
         <text x="631" y="41" text-anchor="middle" font-size="10" font-weight="700" fill="var(--hw-sig-b)">Math / Compare</text>
         <text x="631" y="58" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-2)">
           {{ cur.isBranch ? 'x12 != 0' : cur.usesMem ? 'addr+0' : cur.step === 0 ? 'Idle' : '32-bit add' }}

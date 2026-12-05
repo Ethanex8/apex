@@ -214,7 +214,7 @@ const curvePoints = computed(() => {
         <text x="630" y="172" text-anchor="middle" font-size="9.5" font-family="var(--vp-font-family-mono)" fill="var(--vp-c-text-3)">20 ns</text>
 
         <text x="498" y="190" text-anchor="middle" font-size="10" font-weight="700" :fill="isSafe ? 'var(--hw-sig-a)' : 'var(--hw-sig-critical)'">
-          Capture edge @ t_res = {{ effectiveTRes.toFixed(1) }} ns ({{ effectiveTRes < 6 ? 'unresolved tail!' : 'well settled' }})
+          Capture edge @ t_res = {{ effectiveTRes.toFixed(1) }} ns ({{ !isSafe ? (effectiveTRes < 6 ? 'unresolved tail!' : 'below 1 Myr MTBF target') : 'well settled' }})
         </text>
       </svg>
     </div>

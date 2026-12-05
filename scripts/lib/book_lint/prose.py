@@ -525,9 +525,7 @@ def validate_widget_leadins(lines: list[str], rel_chap: Path, errors: list[str])
             )
 
 
-def validate_template_sections(
-    lines: list[str], rel_chap: Path, errors: list[str], warnings: list[str] | None = None
-) -> None:
+def validate_template_sections(lines: list[str], rel_chap: Path, errors: list[str]) -> None:
     """Enforce `CHAPTER_TEMPLATE.md` (`v1`) `## Key Ideas`, optional objectives/CYU, and Prerequisites tip."""
     slugs: set[str] = set()
     sections: dict[str, list[str]] = {}
@@ -548,9 +546,9 @@ def validate_template_sections(
         else:
             sections[cur_h2].append(stripped)
 
-    if warnings is not None and not any(PREREQ_CALLOUT_RE.match(ln) for ln in pre_h2):
+    if not any(PREREQ_CALLOUT_RE.match(ln) for ln in pre_h2):
         append_unique(
-            warnings,
+            errors,
             f"[{rel_chap}] Missing '::: tip Prerequisites & Canonical Reading' callout before first '##' (SD-01)",
         )
     obj_bullets = [ln for ln in pre_h2 if re.match(r"^[-*+]\s+\S+", ln)]
@@ -611,5 +609,5 @@ def validate_template_and_budget(
                 errors,
                 f"[{rel_chap}] Missing required '<!-- chapter-template: v1 -->' declaration near top of chapter",
             )
-        validate_template_sections(lines, rel_chap, errors, warnings)
+        validate_template_sections(lines, rel_chap, errors)
         validate_widget_leadins(lines, rel_chap, errors)
